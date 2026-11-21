@@ -211,290 +211,38 @@ if IS_LINUX:
 elif IS_WINDOWS:
     from pynput import keyboard as win_keyboard
 
-if IS_WINDOWS:
-    # Standart Windows Uygulama Veri Dizini: %APPDATA%\PianoStudioPro
-    appdata = os.environ.get("APPDATA") or os.path.expanduser(r"~\AppData\Roaming")
-    CONFIG_DIR = os.path.join(appdata, "PianoStudioPro")
-elif sys.platform == "darwin":
-    CONFIG_DIR = os.path.expanduser("~/Library/Application Support/PianoStudioPro")
-else:
-    # Standart Linux XDG Veri Dizini: ~/.config/PianoStudioPro
-    xdg_config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-    CONFIG_DIR = os.path.join(xdg_config, "PianoStudioPro")
+from src.utils.constants import (
+    CONFIG_DIR,
+    PROFILES_DIR,
+    CALIB_PROFILES_DIR,
+    SOUND_PROFILES_DIR,
+    FX_PROFILES_DIR,
+    RECORDINGS_DIR,
+    PIECES_DIR,
+    LOG_FILE_PATH,
+    SFIZZ_LOG_PATH,
+)
+from src.utils.logger import (
+    SessionLogger,
+    logger,
+    SENTRY_DSN,
+    sentry_sdk,
+    format_crash_with_locals,
+    install_global_exception_hook,
+)
+from src.utils.music_theory import (
+    NOTE_NAMES,
+    SCALES_DICT,
+    CHORDS_DICT,
+    ALL_88_NOTES_SPN,
+    INTERVAL_NAMES_TR,
+    CHORD_RECOGNITION_TEMPLATES,
+    midi_to_spn,
+    spn_to_midi,
+    detect_live_chord,
+)
 
-# Kısıtlı veya salt-okunur ortamlarda güvenli yerel veri dizini geri dönüşü
-try:
-    os.makedirs(CONFIG_DIR, exist_ok=True)
-    _t_f = os.path.join(CONFIG_DIR, ".write_check")
-    with open(_t_f, "w") as _f:
-        _f.write("1")
-    os.remove(_t_f)
-except Exception:
-    CONFIG_DIR = os.path.join(BASE_DIR, "data")
-    os.makedirs(CONFIG_DIR, exist_ok=True)
-
-PROFILES_DIR = os.path.join(CONFIG_DIR, "profiles")
-CALIB_PROFILES_DIR = os.path.join(CONFIG_DIR, "calibration_profiles")
-SOUND_PROFILES_DIR = os.path.join(CONFIG_DIR, "sound_profiles")
-FX_PROFILES_DIR = os.path.join(CONFIG_DIR, "fx_profiles")
-RECORDINGS_DIR = os.path.join(CONFIG_DIR, "recordings")
-PIECES_DIR = os.path.join(CONFIG_DIR, "pieces")
-LOG_FILE_PATH = os.path.join(CONFIG_DIR, "last_session.log")
-SFIZZ_LOG_PATH = os.path.join(CONFIG_DIR, "sfizz_engine.log")
-
-for _d in [PROFILES_DIR, CALIB_PROFILES_DIR, SOUND_PROFILES_DIR, FX_PROFILES_DIR, RECORDINGS_DIR, PIECES_DIR]:
-    os.makedirs(_d, exist_ok=True)
-
-
-# --- ARKA PLAN SESSİZ LOG SİSTEMİ ---
-class SessionLogger:
-    def __init__(self, log_path: str):
-        self.log_path = log_path
-        os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
-        try:
-            with open(self.log_path, "w", encoding="utf-8") as f:
-                ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                f.write(f"=== Piano Studio Pro Oturum Başlangıcı: {ts} ({sys.platform}) ===\n")
-        except Exception:
-            pass
-
-    def info(self, msg: str):
-        self._write("INFO", msg)
-
-    def warn(self, msg: str):
-        self._write("WARN", msg)
-
-    def error(self, msg: str):
-        self._write("ERROR", msg)
-
-    def _write(self, level: str, msg: str):
-        ts = datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3]
-        try:
-            with open(self.log_path, "a", encoding="utf-8") as f:
-                f.write(f"[{ts}] [{level}] {msg}\n")
-        except Exception:
-            pass
-
-logger = SessionLogger(LOG_FILE_PATH)
-
-# --- SENTRY VE YEREL DEĞİŞKEN YAKALAYICI (CRASH INSPECTOR) ---
-SENTRY_DSN = os.environ.get("PIANO_SENTRY_DSN", "").strip()
-try:
-    import sentry_sdk
-    if SENTRY_DSN:
-        sentry_sdk.init(
-            dsn=SENTRY_DSN,
-            traces_sample_rate=0.2,
-            include_local_variables=True,
-            release="piano-studio-pro@1.0.0"
-        )
-        logger.info("Sentry hata izleme sistemi aktif edildi.")
-except Exception:
-    sentry_sdk = None
-
-def _safe_repr_value(val, max_len: int = 180) -> str:
-    try:
-        if isinstance(val, np.ndarray):
-            return f"<ndarray shape={val.shape} dtype={val.dtype}>"
-        r = repr(val)
-        return (r[:max_len] + "...[kesildi]") if len(r) > max_len else r
-    except Exception:
-        return "<repr hatası>"
-
-def format_crash_with_locals(exc_type, exc_value, exc_tb) -> str:
-    lines = ["=== DETAYLI HATA VE DEĞİŞKEN RAPORU (CRASH DUMP) ==="]
-    lines.extend(traceback.format_exception(exc_type, exc_value, exc_tb))
-    lines.append("\n--- ÇÖKME ANINDAKİ YEREL DEĞİŞKENLER (LOCAL VARIABLES) ---")
-    tb_curr = exc_tb
-    frame_idx = 0
-    while tb_curr is not None:
-        frame = tb_curr.tb_frame
-        func_name = frame.f_code.co_name
-        file_name = os.path.basename(frame.f_code.co_filename)
-        line_no = tb_curr.tb_lineno
-        lines.append(f"\n[Kare #{frame_idx}] {file_name}:{line_no} -> {func_name}()")
-        for k, v in list(frame.f_locals.items())[:25]:
-            if k.startswith("__"):
-                continue
-            lines.append(f"    {k} = {_safe_repr_value(v)}")
-        tb_curr = tb_curr.tb_next
-        frame_idx += 1
-    return "\n".join(lines)
-
-def _global_exception_hook(exc_type, exc_value, exc_tb):
-    if issubclass(exc_type, KeyboardInterrupt):
-        sys.__excepthook__(exc_type, exc_value, exc_tb)
-        return
-    detailed_report = format_crash_with_locals(exc_type, exc_value, exc_tb)
-    logger.error(detailed_report)
-    crash_file = os.path.join(
-        CONFIG_DIR,
-        f"crash_report_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
-    )
-    try:
-        with open(crash_file, "w", encoding="utf-8") as cf:
-            cf.write(detailed_report)
-    except Exception:
-        pass
-    if sentry_sdk is not None and SENTRY_DSN:
-        try:
-            sentry_sdk.capture_exception((exc_type, exc_value, exc_tb))
-        except Exception:
-            pass
-    sys.__excepthook__(exc_type, exc_value, exc_tb)
-
-sys.excepthook = _global_exception_hook
-
-
-# --- BİLİMSEL PERDE NOTASYONU (SPN) VE MÜZİK TEORİSİ VERİ TABANI ---
-NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-
-SCALES_DICT = {
-    "Majör (Ionian)": [0, 2, 4, 5, 7, 9, 11, 12],
-    "Doğal Minör (Aeolian)": [0, 2, 3, 5, 7, 8, 10, 12],
-    "Harmonik Minör": [0, 2, 3, 5, 7, 8, 11, 12],
-    "Melodik Minör": [0, 2, 3, 5, 7, 9, 11, 12],
-    "Dorian": [0, 2, 3, 5, 7, 9, 10, 12],
-    "Phrygian": [0, 1, 3, 5, 7, 8, 10, 12],
-    "Lydian": [0, 2, 4, 6, 7, 9, 11, 12],
-    "Mixolydian": [0, 2, 4, 5, 7, 9, 10, 12],
-    "Majör Pentatonik": [0, 2, 4, 7, 9, 12],
-    "Minör Pentatonik": [0, 3, 5, 7, 10, 12],
-    "Blues Gamı": [0, 3, 5, 6, 7, 10, 12],
-    "Kromatik (Yarım Ses)": list(range(13))
-}
-
-CHORDS_DICT = {
-    "Majör Üçlü (Maj)": [0, 4, 7],
-    "Minör Üçlü (Min)": [0, 3, 7],
-    "Eksik Üçlü (Dim)": [0, 3, 6],
-    "Artmış Üçlü (Aug)": [0, 4, 8],
-    "Askıda İkili (Sus2)": [0, 2, 7],
-    "Askıda Dörtlü (Sus4)": [0, 5, 7],
-    "Majör Yedili (Maj7)": [0, 4, 7, 11],
-    "Minör Yedili (Min7)": [0, 3, 7, 10],
-    "Dominant Yedili (Dom7)": [0, 4, 7, 10],
-    "Yarı Eksik Yedili (m7b5)": [0, 3, 6, 10],
-    "Tam Eksik Yedili (Dim7)": [0, 3, 6, 9]
-}
-
-def midi_to_spn(midi_val: int) -> str:
-    if not (0 <= midi_val <= 127):
-        return "---"
-    return f"{NOTE_NAMES[midi_val % 12]}{(midi_val // 12) - 1}"
-
-def spn_to_midi(spn_str: str) -> int:
-    if not isinstance(spn_str, str):
-        return None
-    spn = spn_str.strip().upper()
-    if not spn:
-        return None
-    if len(spn) >= 3 and spn[1] in ['#', 'B']:
-        note_part, oct_part = spn[:2], spn[2:]
-        if note_part.endswith('B'):
-            note_part = {'DB': 'C#', 'EB': 'D#', 'GB': 'F#', 'AB': 'G#', 'BB': 'A#'}.get(note_part, note_part)
-    else:
-        note_part, oct_part = spn[:1], spn[1:]
-    try:
-        if note_part in NOTE_NAMES:
-            m = (int(oct_part) + 1) * 12 + NOTE_NAMES.index(note_part)
-            if 0 <= m <= 127:
-                return m
-    except ValueError:
-        pass
-    return None
-
-ALL_88_NOTES_SPN = [midi_to_spn(m) for m in range(21, 109)]
-
-INTERVAL_NAMES_TR = {
-    0: "Tam Birli (Unison)",
-    1: "Küçük İkili (m2)",
-    2: "Büyük İkili (M2)",
-    3: "Küçük Üçlü (m3)",
-    4: "Büyük Üçlü (M3)",
-    5: "Tam Dörtlü (P4)",
-    6: "Artmış Dörtlü / Triton (TT)",
-    7: "Tam Beşli (P5)",
-    8: "Küçük Altılı (m6)",
-    9: "Büyük Altılı (M6)",
-    10: "Küçük Yedili (m7)",
-    11: "Büyük Yedili (M7)",
-    12: "Tam Sekizli (Oktav)"
-}
-
-CHORD_RECOGNITION_TEMPLATES = [
-    ({0, 4, 7}, ""),
-    ({0, 3, 7}, "m"),
-    ({0, 3, 6}, "dim"),
-    ({0, 4, 8}, "aug"),
-    ({0, 2, 7}, "sus2"),
-    ({0, 5, 7}, "sus4"),
-    ({0, 7}, "5"),
-    ({0, 4, 7, 11}, "maj7"),
-    ({0, 4, 11}, "maj7(no5)"),
-    ({0, 3, 7, 10}, "m7"),
-    ({0, 3, 10}, "m7(no5)"),
-    ({0, 4, 7, 10}, "7"),
-    ({0, 4, 10}, "7(no5)"),
-    ({0, 3, 6, 10}, "m7b5"),
-    ({0, 3, 6, 9}, "dim7"),
-    ({0, 3, 7, 11}, "m(maj7)"),
-    ({0, 4, 7, 9}, "6"),
-    ({0, 3, 7, 9}, "m6"),
-    ({0, 2, 4, 7}, "add9"),
-    ({0, 2, 3, 7}, "m(add9)"),
-    ({0, 2, 4, 7, 10}, "9"),
-    ({0, 2, 4, 7, 11}, "maj9"),
-    ({0, 2, 3, 7, 10}, "m9"),
-    ({0, 5, 7, 10}, "7sus4"),
-]
-
-def detect_live_chord(midi_notes) -> str:
-    notes = sorted(set(int(n) for n in midi_notes if 0 <= int(n) <= 127))
-    if not notes:
-        return "---"
-    if len(notes) == 1:
-        return f"{midi_to_spn(notes[0])} (Tek Nota)"
-    if len(notes) == 2:
-        semi = abs(notes[1] - notes[0])
-        iv_name = INTERVAL_NAMES_TR.get(semi if semi <= 12 else (semi % 12), f"{semi} Yarım Ses")
-        return f"{midi_to_spn(notes[0])}-{midi_to_spn(notes[1])} [{iv_name}]"
-
-    bass_note = notes[0]
-    bass_pc = bass_note % 12
-    pcs = {n % 12 for n in notes}
-
-    best_match = None
-    best_score = -999
-
-    for root_pc in range(12):
-        rel_pcs = {(pc - root_pc) % 12 for pc in pcs}
-        if 0 not in rel_pcs:
-            continue
-        for tmpl_set, suffix in CHORD_RECOGNITION_TEMPLATES:
-            if rel_pcs == tmpl_set:
-                score = 100 + len(tmpl_set) * 5 + (15 if root_pc == bass_pc else 0)
-                if score > best_score:
-                    best_score = score
-                    best_match = (root_pc, suffix)
-            elif tmpl_set.issubset(rel_pcs) and len(rel_pcs) - len(tmpl_set) == 1:
-                extra = list(rel_pcs - tmpl_set)[0]
-                ext_lbl = {1: "(b9)", 2: "(add9)", 5: "(11)", 6: "(#11)", 8: "(b13)", 9: "(13)"}.get(extra)
-                if ext_lbl:
-                    score = 75 + len(tmpl_set) * 4 + (15 if root_pc == bass_pc else 0)
-                    if score > best_score:
-                        best_score = score
-                        best_match = (root_pc, f"{suffix}{ext_lbl}")
-
-    if best_match is not None:
-        root_pc, suffix = best_match
-        root_name = NOTE_NAMES[root_pc]
-        bass_name = NOTE_NAMES[bass_pc]
-        if root_pc != bass_pc:
-            return f"{root_name}{suffix}/{bass_name}"
-        return f"{root_name}{suffix}"
-
-    return " + ".join(NOTE_NAMES[n % 12] for n in notes[:4])
+install_global_exception_hook()
 
 
 # Standart Gam & Akor Parmak Numarası Motoru (1: Başparmak ... 5: Serçe Parmak)
