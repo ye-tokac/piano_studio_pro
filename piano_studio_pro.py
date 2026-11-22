@@ -1551,7 +1551,7 @@ class CustomSynthAudioDriver:
             effective_width = width * (1.0 - 0.55 * bass_focus * low_bass_weight)
 
         tilt_shift = float(np.clip(p.get("pan_curve_tilt", 0) / 100.0, -1.0, 1.0)) * 0.45
-        pan_pos = float(np.clip(bridge_pos * effective_width * dir_sign + tilt_shift, -0.98, 0.98))
+        pan_pos = float(np.clip(bridge_pos * (effective_width * 0.52) * dir_sign + tilt_shift, -0.85, 0.85))
 
         # Sabit Güç (Constant-Power Sin/Cos) Pan Yasası (Merkezde L=R=0.58, L^2+R^2=0.6728)
         angle = (pan_pos + 1.0) * (np.pi * 0.25)
@@ -1738,7 +1738,7 @@ class CustomSynthAudioDriver:
 
         treble_harm_damping = 1.0 + high_t_ness * float(np.clip(1.35 - 0.35 * timbre_tilt, 0.35, 3.5)) * ((k_arr - 1.0) ** 1.65)
         gamma_vertical = (
-            (0.055 + 0.68 * np.exp((note - 60.0) / 21.0))
+            (0.055 + 0.55 * np.exp(min(note - 60.0, 26.0) / 23.0))
             + (0.00028 + 0.00022 * float(np.clip(1.0 - bright_raw, 0.0, 2.5))) * fk_arr * treble_harm_damping
             + (2.4e-8 + 5.0e-8 * B * 1e4) * (fk_arr ** 2)
             + (0.35 - 0.10 * high_t_ness) * np.interp(fk_arr, self.bridge_freqs_grid, self.bridge_admittance_curve) * ((f0 / 260.0) ** 0.48)
@@ -1995,19 +1995,22 @@ class CustomSynthAudioDriver:
                 vel_norm = float(np.clip(vel / 127.0, 0.01, 1.0))
                 amp = (vel_norm ** 1.32)
                 if note <= 36:
-                    amp *= float(np.clip(1.0 + ((37 - note) / 16.0) * (1.6 * sub_boost), 0.10, 4.5))
+                    amp *= float(np.clip(1.0 + ((37 - note) / 16.0) * (0.75 * sub_boost), 0.10, 3.0))
                 elif note <= 52:
-                    amp *= float(np.clip(1.0 + ((53 - note) / 16.0) * (0.45 * warmth), 0.15, 3.5))
-                elif note > 60:
-                    t_ness = (note - 60.0) / 48.0
-                    amp *= float(np.clip(1.0 + t_ness * (0.38 + 0.50 * treble_boost), 0.10, 3.5))
+                    amp *= float(np.clip(1.0 + ((53 - note) / 16.0) * (0.35 * warmth) + 0.18, 0.15, 2.8))
+                elif note <= 64:
+                    # Orta bölge (F3-E4) ses çukurunu kapatan pürüzsüz gövde dengesi
+                    amp *= float(np.clip(1.26 + 0.14 * warmth, 0.20, 2.8))
+                else:
+                    t_ness = (note - 64.0) / 44.0
+                    amp *= float(np.clip(1.20 + t_ness * (0.28 + 0.38 * treble_boost), 0.10, 3.0))
 
                 pan = (note - 21) / 87.0
                 l_pan, r_pan = self._compute_note_stereo_pan(note, is_mech=False)
                 if abs(m_kd_amt) > 0.005 and len(self.voices) < 32:
                     self._mech_round_robin += 1
                     kd_l, kd_r = self._compute_note_stereo_pan(note, is_mech=True)
-                    kd_gain = m_kd_amt * (0.08 + 0.92 * (vel_norm ** 1.65)) * (1.10 - 0.30 * pan)
+                    kd_gain = m_kd_amt * (vel_norm ** 1.85) * (1.05 - 0.30 * pan)
                     self._spawn_mech_voice(self.mech_key_down_bank[self._mech_round_robin & 3], kd_gain * kd_l, kd_gain * kd_r)
 
                 if self.soft_level > 0.01:
@@ -2048,8 +2051,8 @@ class CustomSynthAudioDriver:
                 t_boost = float(np.clip((note - 60.0) / 48.0, 0.0, 1.0))
                 f0_est = 440.0 * (2.0 ** ((note - 69.0) / 12.0))
                 br_factor = float(np.clip(0.6 + 0.65 * bright_param, 0.05, 3.2))
-                fc_steady = float(np.clip(f0_est * (1.85 + (5.2 - 1.6 * t_boost) * (vel_norm ** 1.15) * br_factor) + 650.0, 260.0, self.sr * 0.43))
-                fc_strike = float(np.clip(fc_steady * (1.40 + 1.05 * vel_norm) * retrig_bright_boost, 350.0, self.sr * 0.45))
+                fc_steady = float(np.clip(f0_est * (1.05 + (7.8 - 2.0 * t_boost) * (vel_norm ** 1.45) * br_factor) + 140.0 + 750.0 * (vel_norm ** 1.5), 200.0, self.sr * 0.43))
+                fc_strike = float(np.clip(fc_steady * (1.25 + 1.35 * vel_norm) * retrig_bright_boost, 280.0, self.sr * 0.45))
                 lp_coeff_base = float(1.0 - np.exp(-2.0 * np.pi * fc_steady / float(self.sr)))
                 lp_coeff_init = float(1.0 - np.exp(-2.0 * np.pi * fc_strike / float(self.sr)))
 
