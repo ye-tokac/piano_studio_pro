@@ -245,132 +245,12 @@ from src.utils.music_theory import (
 install_global_exception_hook()
 
 
-# Standart Gam & Akor Parmak Numarası Motoru (1: Başparmak ... 5: Serçe Parmak)
-SCALE_RH_FINGERS = {
-    "C": [1, 2, 3, 1, 2, 3, 4, 5],
-    "G": [1, 2, 3, 1, 2, 3, 4, 5],
-    "D": [1, 2, 3, 1, 2, 3, 4, 5],
-    "A": [1, 2, 3, 1, 2, 3, 4, 5],
-    "E": [1, 2, 3, 1, 2, 3, 4, 5],
-    "B": [1, 2, 3, 1, 2, 3, 4, 5],
-    "F": [1, 2, 3, 4, 1, 2, 3, 4],
-    "C#": [2, 3, 1, 2, 3, 4, 1, 2],
-    "D#": [3, 1, 2, 3, 4, 1, 2, 3],
-    "F#": [2, 3, 4, 1, 2, 3, 1, 2],
-    "G#": [3, 4, 1, 2, 3, 1, 2, 3],
-    "A#": [2, 1, 2, 3, 1, 2, 3, 4],
-}
-
-SCALE_LH_FINGERS = {
-    "C": [5, 4, 3, 2, 1, 3, 2, 1],
-    "G": [5, 4, 3, 2, 1, 3, 2, 1],
-    "D": [5, 4, 3, 2, 1, 3, 2, 1],
-    "A": [5, 4, 3, 2, 1, 3, 2, 1],
-    "E": [5, 4, 3, 2, 1, 3, 2, 1],
-    "F": [5, 4, 3, 2, 1, 3, 2, 1],
-    "B": [4, 3, 2, 1, 4, 3, 2, 1],
-    "C#": [3, 2, 1, 4, 3, 2, 1, 3],
-    "D#": [2, 1, 4, 3, 2, 1, 3, 2],
-    "F#": [4, 3, 2, 1, 3, 2, 1, 4],
-    "G#": [3, 2, 1, 4, 3, 2, 1, 3],
-    "A#": [3, 2, 1, 4, 3, 2, 1, 2],
-}
-
-def compute_scale_or_chord_Traversal_fingers(seq: list, is_chord: bool, root_name: str = "C", dir_text: str = "") -> list:
-    if not seq:
-        return []
-    is_lh = (sum(seq) / len(seq)) < 60
-    if is_chord:
-        n_cnt = len(seq)
-        if not is_lh:
-            if n_cnt == 2:
-                return [1, 3]
-            if n_cnt == 3:
-                return [1, 2, 5] if "1. Çevrim" in dir_text else [1, 3, 5]
-            return [1, 2, 3, 5][:n_cnt] + [5] * max(0, n_cnt - 4)
-        else:
-            if n_cnt == 2:
-                return [3, 1]
-            if n_cnt == 3:
-                return [5, 3, 1]
-            return [5, 3, 2, 1][:n_cnt] + [1] * max(0, n_cnt - 4)
-
-    base_pat = (SCALE_LH_FINGERS if is_lh else SCALE_RH_FINGERS).get(root_name, [1, 2, 3, 1, 2, 3, 4, 5])
-    if "Yalnızca İnici" in dir_text:
-        rev_pat = list(reversed(base_pat))
-        return [rev_pat[i % len(rev_pat)] for i in range(len(seq))]
-    elif "Yalnızca Çıkıcı" in dir_text:
-        return [base_pat[i % len(base_pat)] for i in range(len(seq))]
-    else:
-        asc_len = (len(seq) + 1) // 2
-        asc_f = [base_pat[i % len(base_pat)] for i in range(asc_len)]
-        return asc_f + list(reversed(asc_f[:-1]))[:max(0, len(seq) - asc_len)]
-
-
-def compute_smart_hand_fingerings_for_steps(steps: list, xml_finger_map: dict = None):
-    if xml_finger_map is None:
-        xml_finger_map = {}
-
-    def assign_hand_stream(hand_key: str, is_right: bool):
-        prev_note = None
-        prev_finger = None
-        for st in steps:
-            fingers_dict = st.setdefault("fingers", {})
-            h_notes = sorted(st.get(hand_key, set()))
-            if not h_notes:
-                continue
-            t_key = round(float(st.get("time", 0.0)), 3)
-            # Çoklu ses (akor) ise:
-            if len(h_notes) >= 2:
-                n_cnt = len(h_notes)
-                chord_f = ([1, 3, 5] if n_cnt == 3 else ([1, 2, 3, 5] if n_cnt >= 4 else [1, 3])) if is_right else (
-                          ([5, 3, 1] if n_cnt == 3 else ([5, 3, 2, 1] if n_cnt >= 4 else [3, 1])))
-                for idx_n, m_val in enumerate(h_notes):
-                    explicit_f = xml_finger_map.get((t_key, m_val))
-                    fingers_dict[m_val] = explicit_f if explicit_f else chord_f[min(idx_n, len(chord_f) - 1)]
-                prev_note = h_notes[-1 if is_right else 0]
-                prev_finger = fingers_dict[prev_note]
-                continue
-
-            m_val = h_notes[0]
-            explicit_f = xml_finger_map.get((t_key, m_val))
-            if explicit_f:
-                f_val = explicit_f
-            elif prev_note is None:
-                f_val = 2 if (m_val % 12) in (1, 3, 6, 8, 10) else (1 if is_right else 5)
-            else:
-                diff = m_val - prev_note
-                if diff == 0:
-                    f_val = prev_finger
-                elif is_right:
-                    if diff > 0:
-                        step_f = 1 if abs(diff) <= 2 else (2 if abs(diff) <= 4 else 3)
-                        f_val = prev_finger + step_f
-                        if f_val > 5:
-                            f_val = 1 if (m_val % 12) not in (1, 3, 6, 8, 10) else 2
-                    else:
-                        step_f = 1 if abs(diff) <= 2 else 2
-                        f_val = prev_finger - step_f
-                        if f_val < 1:
-                            f_val = 3 if abs(diff) <= 3 else 4
-                else:
-                    if diff > 0:
-                        step_f = 1 if abs(diff) <= 2 else 2
-                        f_val = prev_finger - step_f
-                        if f_val < 1:
-                            f_val = 3 if (m_val % 12) not in (1, 3, 6, 8, 10) else 2
-                    else:
-                        step_f = 1 if abs(diff) <= 2 else (2 if abs(diff) <= 4 else 3)
-                        f_val = prev_finger + step_f
-                        if f_val > 5:
-                            f_val = 1
-            f_val = int(np.clip(f_val, 1, 5))
-            fingers_dict[m_val] = f_val
-            prev_note = m_val
-            prev_finger = f_val
-
-    assign_hand_stream("rh", True)
-    assign_hand_stream("lh", False)
+from src.education.fingering import (
+    SCALE_RH_FINGERS,
+    SCALE_LH_FINGERS,
+    compute_scale_or_chord_Traversal_fingers,
+    compute_smart_hand_fingerings_for_steps,
+)
 
 
 class PerformanceMetricsTracker:
@@ -3754,12 +3634,26 @@ class PieceStepParser:
             parts_list = part_staves
         else:
             parts_list = list(score.parts) if hasattr(score, "parts") and len(score.parts) > 0 else [score]
+
+        non_ossia_parts = [
+            p for p in parts_list
+            if "ossia" not in str(getattr(p, "partName", "") or "").lower()
+        ]
+        if non_ossia_parts:
+            parts_list = non_ossia_parts
+
         for m_idx, m_obj in enumerate(parts_list[0].getElementsByClass(music21.stream.Measure)):
             measure_ql_map[m_idx] = float(m_obj.offset)
 
         raw_notes = []  # (onset_sec, dur_sec, midi_note, staff_id, vel, ql_start)
         for part_idx, part in enumerate(parts_list):
-            default_staff_id = 1 if part_idx == 0 else 2
+            p_id_str = str(getattr(part, "id", "") or "")
+            if p_id_str.endswith("-Staff1") or p_id_str.endswith("Staff1"):
+                default_staff_id = 1
+            elif p_id_str.endswith("-Staff2") or p_id_str.endswith("Staff2"):
+                default_staff_id = 2
+            else:
+                default_staff_id = 1 if part_idx == 0 else 2
             try:
                 p_stripped = part.stripTies(inPlace=False)
             except Exception:
@@ -3870,13 +3764,33 @@ class PieceStepParser:
         tempo_changes.sort(key=lambda x: x[0])
 
         active_tracks = [i for i, tr in enumerate(mid.tracks) if any(m.type == 'note_on' and m.velocity > 0 for m in tr)]
+        track_staff_map = {}
+        if len(active_tracks) >= 2:
+            track_avgs = []
+            for ti in active_tracks:
+                tr = mid.tracks[ti]
+                t_name = " ".join(
+                    str(getattr(m, "name", "") or "") for m in tr if m.type == "track_name"
+                ).lower()
+                pitches = [m.note for m in tr if m.type == "note_on" and m.velocity > 0]
+                avg_p = (sum(pitches) / len(pitches)) if pitches else 60.0
+                if any(k in t_name for k in ("left", "bass", "lh", "sol")):
+                    track_staff_map[ti] = 2
+                elif any(k in t_name for k in ("right", "treble", "rh", "sağ", "sag")):
+                    track_staff_map[ti] = 1
+                else:
+                    track_avgs.append((avg_p, ti))
+            if track_avgs:
+                track_avgs.sort(key=lambda x: x[0], reverse=True)
+                for rank_idx, (_avg_p, ti) in enumerate(track_avgs):
+                    track_staff_map[ti] = 1 if rank_idx == 0 else 2
+
         raw_notes = []
         cc_events = []
 
         for t_idx, tr in enumerate(mid.tracks):
             abs_tick = 0
             open_notes = {}
-            t_rank = active_tracks.index(t_idx) if t_idx in active_tracks else 0
             for msg in tr:
                 abs_tick += msg.time
                 curr_sec = cls._ticks_to_sec_with_map(abs_tick, tempo_changes, tpb)
@@ -3885,7 +3799,7 @@ class PieceStepParser:
                     continue
                 ch = getattr(msg, 'channel', 0)
                 if len(active_tracks) >= 2:
-                    staff_id = 1 if t_rank == 0 else 2
+                    staff_id = track_staff_map.get(t_idx, 1)
                 else:
                     staff_id = 2 if (ch == 1 or getattr(msg, 'note', 60) < 60) else 1
 
@@ -3936,7 +3850,7 @@ class PieceStepParser:
     @classmethod
     def _build_steps_and_events(cls, title: str, raw_notes: list, cc_events: list, is_midi: bool, quantize_sec: float, musicxml_str: str = None) -> dict:
         staves_present = {item[3] for item in raw_notes}
-        if len(staves_present) <= 1 and raw_notes:
+        if is_midi and len(staves_present) <= 1 and raw_notes:
             min_n = min(item[2] for item in raw_notes)
             max_n = max(item[2] for item in raw_notes)
             split_point = 60 if (min_n < 60 <= max_n) else int((min_n + max_n) // 2)
@@ -3951,13 +3865,14 @@ class PieceStepParser:
 
         for onset, dur, note, staff, vel, ql in raw_notes:
             vel_clamped = max(1, min(127, int(vel)))
-            events.append({"time": onset, "type": "note_on", "note": note, "vel": vel_clamped, "staff": staff, "dur": dur, "ql": ql})
-            events.append({"time": round(onset + dur, 4), "type": "note_off", "note": note, "vel": 0, "staff": staff, "dur": 0.0, "ql": ql})
             if steps and abs(onset - steps[-1]["time"]) <= quantize_sec:
                 step = steps[-1]
             else:
                 step = {"time": onset, "ql": ql, "rh": set(), "lh": set(), "all": set(), "durs": {}, "vels": {}, "pedals": {}, "pedal_vals": {}}
                 steps.append(step)
+            step_idx = len(steps) - 1
+            events.append({"time": onset, "type": "note_on", "note": note, "vel": vel_clamped, "staff": staff, "dur": dur, "ql": ql, "_step_idx": step_idx})
+            events.append({"time": round(onset + dur, 4), "type": "note_off", "note": note, "vel": 0, "staff": staff, "dur": 0.0, "ql": ql})
             if staff == 1:
                 step["rh"].add(note)
             else:
@@ -3976,14 +3891,13 @@ class PieceStepParser:
         xml_f_map = getattr(cls, "_temp_xml_fingers", {})
         compute_smart_hand_fingerings_for_steps(steps, xml_f_map)
         cls._temp_xml_fingers = {}
-        step_finger_lookup = {}
-        for st in steps:
-            t_k = round(float(st["time"]), 3)
-            for m_n, f_n in st.get("fingers", {}).items():
-                step_finger_lookup[(t_k, m_n)] = f_n
         for ev in events:
             if ev.get("type") == "note_on":
-                ev["finger"] = step_finger_lookup.get((round(float(ev["time"]), 3), ev["note"]), 0)
+                s_idx = ev.pop("_step_idx", None)
+                if s_idx is not None and 0 <= s_idx < len(steps):
+                    ev["finger"] = steps[s_idx].get("fingers", {}).get(ev["note"], 0)
+                else:
+                    ev["finger"] = 0
 
         total_piece_dur = max((e["time"] for e in events), default=1.0)
         pedal_spans = cls.extract_pedal_spans_from_events(events, total_dur=total_piece_dur)
