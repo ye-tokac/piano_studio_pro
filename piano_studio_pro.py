@@ -1277,12 +1277,14 @@ class SfizzPedalboardBridge:
         self._remove_null_sink()
 
 class CustomSynthAudioDriver:
-    def __init__(self):
+    def __init__(self, prewarm: bool = True):
         self.sr = get_native_samplerate(None)
         self.blocksize = 1024
         self.stream = None
         self.active = False
         self.output_device = None
+        self.mute_strings = False
+        self.bypass_fx = False
         self.acoustic_params = DEFAULT_ACOUSTIC_PARAMS.copy()
         self.fx_rack = PedalboardMasterRack(self.sr)
         self.cmd_queue = deque()
@@ -1313,7 +1315,8 @@ class CustomSynthAudioDriver:
         self._look_r = np.zeros(self._look_len, dtype=np.float32)
         self._look_ptr_c = ctypes.c_int32(0)
         self._init_DSP_tables_and_reverb()
-        threading.Thread(target=self._prewarm_cache_worker, args=(self.cache_version,), daemon=True).start()
+        if prewarm:
+            threading.Thread(target=self._prewarm_cache_worker, args=(self.cache_version,), daemon=True).start()
 
     def _convolve_with_soundboard(self, sig: np.ndarray, wet: float = 0.55) -> np.ndarray:
         n = len(sig)
@@ -1881,9 +1884,10 @@ class CustomSynthAudioDriver:
             h_eff = 1.8 * np.tanh(hammer_raw / 1.8)
             thump_gain_base = h_eff * (0.16 + 0.14 * (1.0 - 0.4 * high_t_ness)) * float(np.clip(0.80 + 0.20 * warmth_raw, 0.35, 1.4))
 
-            # pp için çok yumuşak kadife gövde darbesi, ff için perküsyif tokmak vuruşu
+            # pp için çok yumuşak kadife gövde darbesi, ff için perküsyif tokmak vuruşu (baslarda daha net atak)
+            bass_attack_boost = 1.0 + 0.40 * max(0.0, (48.0 - note) / 27.0)
             body_wave[:w_len] += wood_thump_soft * (thump_gain_base * 0.20)
-            bright_wave[:w_len] += wood_thump_hard * (thump_gain_base * 1.15)
+            bright_wave[:w_len] += wood_thump_hard * (thump_gain_base * 1.15 * bass_attack_boost)
 
         # Tablo başına bağımsız akustik kalibrasyon
         norm_b = max(0.05, float(np.max(np.abs(body_wave))))
@@ -2021,9 +2025,8 @@ class CustomSynthAudioDriver:
                 # Hız (velocity) değerine göre doğrusal olmayan (non-linear) enterpolasyon:
                 # pp tuşede yumuşak darbe tablosu (w_soft) tam hakimdir;
                 # Hız arttıkça sert darbe tablosu (w_hard) doğal akustik üssel oranla devreye girer.
-                vel_curve = float(vel_norm ** 1.70)
-                w_soft = float(max(0.10, 1.0 - 0.90 * (vel_curve ** 0.85)))
-                w_hard = float(min(1.35, 1.25 * (vel_curve ** 1.15)))
+                w_soft = float(max(0.05, 1.0 - 0.95 * (vel_norm ** 1.40)))
+                w_hard = float(min(1.55, 1.50 * (vel_norm ** 2.20)))
 
                 existing_energy = 0.0
                 inherited_lp_state = 0.0
@@ -2051,8 +2054,8 @@ class CustomSynthAudioDriver:
                 t_boost = float(np.clip((note - 60.0) / 48.0, 0.0, 1.0))
                 f0_est = 440.0 * (2.0 ** ((note - 69.0) / 12.0))
                 br_factor = float(np.clip(0.6 + 0.65 * bright_param, 0.05, 3.2))
-                fc_steady = float(np.clip(f0_est * (1.05 + (7.8 - 2.0 * t_boost) * (vel_norm ** 1.45) * br_factor) + 140.0 + 750.0 * (vel_norm ** 1.5), 200.0, self.sr * 0.43))
-                fc_strike = float(np.clip(fc_steady * (1.25 + 1.35 * vel_norm) * retrig_bright_boost, 280.0, self.sr * 0.45))
+                fc_steady = float(np.clip(f0_est * (0.95 + (10.5 - 2.5 * t_boost) * (vel_norm ** 2.10) * br_factor) + 90.0 + 950.0 * (vel_norm ** 2.20), 160.0, self.sr * 0.43))
+                fc_strike = float(np.clip(fc_steady * (1.10 + 1.85 * (vel_norm ** 1.40)) * retrig_bright_boost, 220.0, self.sr * 0.45))
                 lp_coeff_base = float(1.0 - np.exp(-2.0 * np.pi * fc_steady / float(self.sr)))
                 lp_coeff_init = float(1.0 - np.exp(-2.0 * np.pi * fc_strike / float(self.sr)))
 
@@ -2185,7 +2188,7 @@ class CustomSynthAudioDriver:
         p = self.acoustic_params
         fx_p = self.fx_rack.params if (hasattr(self, "fx_rack") and self.fx_rack is not None) else {}
         rev_amount = max(0.0, fx_p.get("reverb_wet_level", 24) / 100.0) if int(fx_p.get("reverb_enable", 1)) else 0.0
-        master_gain = max(0.0, p.get("master_gain", 85) / 100.0) * 0.155
+        master_gain = max(0.0, p.get("master_gain", 85) / 100.0) * 0.34
         mix_l = np.zeros(frames, dtype=np.float32)
         mix_r = np.zeros(frames, dtype=np.float32)
         bridge_bus = np.zeros(frames, dtype=np.float32)
@@ -2355,6 +2358,10 @@ class CustomSynthAudioDriver:
                     self._symp_dc_out_c.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
                 )
 
+        if self.mute_strings:
+            mix_l.fill(0.0)
+            mix_r.fill(0.0)
+
         if self.mech_voices:
             alive_mech = []
             t_idx = np.arange(frames, dtype=np.float32)
@@ -2377,6 +2384,25 @@ class CustomSynthAudioDriver:
                 if mv["pos"] < len(mv["buf"]):
                     alive_mech.append(mv)
             self.mech_voices = alive_mech
+
+        # Doğal ses tahtası stereo genişliği için hafif erken yansıma dekorrelasyonu (~1.6 ms)
+        decorr_delay = max(16, int(self.sr * 0.0016))
+        if not hasattr(self, "_decorr_buf_l") or len(self._decorr_buf_l) != decorr_delay:
+            self._decorr_buf_l = np.zeros(decorr_delay, dtype=np.float32)
+            self._decorr_buf_r = np.zeros(decorr_delay, dtype=np.float32)
+        delayed_l = np.concatenate((self._decorr_buf_l, mix_l))[:frames]
+        delayed_r = np.concatenate((self._decorr_buf_r, mix_r))[:frames]
+        self._decorr_buf_l = np.concatenate((self._decorr_buf_l, mix_l))[-decorr_delay:]
+        self._decorr_buf_r = np.concatenate((self._decorr_buf_r, mix_r))[-decorr_delay:]
+        mix_l = mix_l + 0.16 * delayed_r
+        mix_r = mix_r - 0.16 * delayed_l
+
+        if self.bypass_fx:
+            np.clip(mix_l, -1.0, 1.0, out=outdata[:, 0])
+            np.clip(mix_r, -1.0, 1.0, out=outdata[:, 1])
+            if self.recording_audio:
+                self.recorded_chunks.append(outdata.copy())
+            return
 
         pb_active = (
             HAS_PEDALBOARD
@@ -2441,44 +2467,99 @@ class CustomSynthAudioDriver:
         if self.recording_audio:
             self.recorded_chunks.append(outdata.copy())
 
-    def render_events_offline_to_wav(self, events: list, out_wav: str):
+    def _create_offline_driver(
+        self,
+        events: list,
+        bypass_fx: bool = False,
+        mute_strings: bool = False,
+        mech_overrides: dict | None = None,
+    ) -> "CustomSynthAudioDriver":
+        """Çevrimdışı WAV render için yalıtılmış geçici sentezleyici sürücüsü hazırlar."""
+        temp = CustomSynthAudioDriver(prewarm=False)
+        temp.sr = self.sr
+        temp._init_DSP_tables_and_reverb()
+        temp.acoustic_params = self.acoustic_params.copy()
+        if mech_overrides:
+            temp.acoustic_params.update(mech_overrides)
+        temp.mute_strings = bool(mute_strings)
+        temp.bypass_fx = bool(bypass_fx)
+        if hasattr(self, "fx_rack") and self.fx_rack is not None:
+            temp.fx_rack.set_samplerate(self.sr)
+            fx_params = self.fx_rack.params.copy()
+            if bypass_fx:
+                fx_params["fx_master_enable"] = 0
+                fx_params["reverb_enable"] = 0
+                fx_params["reverb_wet_level"] = 0
+            temp.fx_rack.update_params(fx_params)
+        temp.string_cache = self.string_cache
+        temp.loop_points_cache = self.loop_points_cache
+        temp.cache_version = self.cache_version
+        temp.active_note_table = self.active_note_table.copy()
+        for ev in events:
+            if ev.get("type") == "note_on" and ev["note"] not in temp.active_note_table:
+                p_b, p_br = temp.get_or_synthesize_string(ev["note"], target_ver=temp.cache_version)
+                lp_s, lp_e = temp.loop_points_cache.get((temp.cache_version, ev["note"]), (int(temp.sr * 2.15), len(p_b)))
+                temp.active_note_table[ev["note"]] = (p_b, p_br, lp_s, lp_e)
+        return temp
+
+    def _dispatch_offline_event(self, driver: "CustomSynthAudioDriver", ev: dict) -> None:
+        """Çevrimdışı render sırasında tek bir MIDI/parametre olayını sürücüye uygular."""
+        ev_type = ev.get("type")
+        if ev_type == "note_on":
+            driver.note_on(ev["note"], ev["vel"])
+        elif ev_type == "note_off":
+            driver.note_off(ev["note"])
+        elif ev_type == "cc":
+            driver.set_cc(ev["cc"], ev["val"])
+        elif ev_type == "set_param":
+            driver.acoustic_params[ev["key"]] = ev["val"]
+
+    def render_events_offline_to_wav(
+        self,
+        events: list,
+        out_wav: str,
+        bypass_fx: bool = False,
+        mute_strings: bool = False,
+        mech_overrides: dict | None = None,
+        stop_threshold_db: float | None = None,
+        max_duration_sec: float | None = None,
+        min_duration_sec: float = 0.25,
+        trim_leading: bool = False,
+    ) -> bool:
         if not events:
             return False
-        duration = events[-1]["time"] + 3.5
-        total_frames = int(duration * self.sr)
-        output = np.zeros((total_frames, 2), dtype=np.float32)
-        temp_driver = CustomSynthAudioDriver()
-        temp_driver.sr = self.sr
-        temp_driver._init_DSP_tables_and_reverb()
-        temp_driver.acoustic_params = self.acoustic_params.copy()
-        if hasattr(self, "fx_rack") and self.fx_rack is not None:
-            temp_driver.fx_rack.set_samplerate(self.sr)
-            temp_driver.fx_rack.update_params(self.fx_rack.params.copy())
-        temp_driver.string_cache, temp_driver.loop_points_cache, temp_driver.cache_version = self.string_cache, self.loop_points_cache, self.cache_version
-        temp_driver.active_note_table = self.active_note_table.copy()
-        for ev in events:
-            if ev.get('type') == 'note_on' and ev['note'] not in temp_driver.active_note_table:
-                p_b, p_br = temp_driver.get_or_synthesize_string(ev['note'], target_ver=temp_driver.cache_version)
-                lp_s, lp_e = temp_driver.loop_points_cache.get((temp_driver.cache_version, ev['note']), (int(temp_driver.sr * 2.15), len(p_b)))
-                temp_driver.active_note_table[ev['note']] = (p_b, p_br, lp_s, lp_e)
-
         sorted_ev = sorted(events, key=lambda x: x["time"])
-        ev_idx = 0
-        for frame_start in range(0, total_frames, self.blocksize):
-            curr_time = frame_start / self.sr
+        temp = self._create_offline_driver(
+            sorted_ev, bypass_fx=bypass_fx, mute_strings=mute_strings, mech_overrides=mech_overrides
+        )
+        duration = float(max_duration_sec) if max_duration_sec is not None else float(sorted_ev[-1]["time"] + 3.5)
+        max_frames = max(self.blocksize, int(duration * self.sr))
+        thr_lin = db_to_linear(stop_threshold_db) if stop_threshold_db is not None else None
+        min_stop_time = max(float(sorted_ev[-1]["time"]) + 0.06, float(min_duration_sec))
+
+        chunks: list[np.ndarray] = []
+        ev_idx, quiet_blocks = 0, 0
+        for frame_start in range(0, max_frames, self.blocksize):
+            curr_time = frame_start / float(self.sr)
             while ev_idx < len(sorted_ev) and sorted_ev[ev_idx]["time"] <= curr_time:
-                ev = sorted_ev[ev_idx]
-                if ev["type"] == "note_on":
-                    temp_driver.note_on(ev["note"], ev["vel"])
-                elif ev["type"] == "note_off":
-                    temp_driver.note_off(ev["note"])
-                elif ev["type"] == "cc":
-                    temp_driver.set_cc(ev["cc"], ev["val"])
+                self._dispatch_offline_event(temp, sorted_ev[ev_idx])
                 ev_idx += 1
-            n_f = min(self.blocksize, total_frames - frame_start)
+            n_f = min(self.blocksize, max_frames - frame_start)
             buf = np.zeros((n_f, 2), dtype=np.float32)
-            temp_driver._audio_callback(buf, n_f, None, None)
-            output[frame_start:frame_start + n_f] = buf
+            temp._audio_callback(buf, n_f, None, None)
+            chunks.append(buf)
+            if thr_lin is not None and ev_idx >= len(sorted_ev) and curr_time >= min_stop_time:
+                blk_rms = float(np.sqrt(np.mean(buf * buf)))
+                quiet_blocks = (quiet_blocks + 1) if blk_rms < thr_lin else 0
+                if quiet_blocks >= 4:
+                    break
+
+        output = np.concatenate(chunks, axis=0) if chunks else np.zeros((0, 2), dtype=np.float32)
+        if stop_threshold_db is not None and output.size > 0:
+            output = trim_audio_at_threshold(
+                output, self.sr, threshold_db=stop_threshold_db,
+                min_duration_sec=min_duration_sec, trim_leading=trim_leading,
+            )
         sf.write(out_wav, output, self.sr)
         return True
 
@@ -2604,9 +2685,17 @@ class CrossPlatformKeyboardBridge(QObject):
 
 from src.audio.metronome import MetronomeEngine
 from src.audio.sample_exporter import (
+    DEFAULT_SILENCE_THRESHOLD_DB,
+    EXPORT_MODES,
+    EXPORT_MODE_COMBINED,
+    EXPORT_MODE_MECHANICAL,
+    EXPORT_MODE_PIANO,
     VELOCITY_LAYERS_SINGLE,
     VELOCITY_LAYERS_TRIPLE,
-    export_all_synth_notes,
+    build_export_plan,
+    db_to_linear,
+    export_synth_dataset,
+    trim_audio_at_threshold,
 )
 from src.midi.sequencer import SequencerPlayer
 
@@ -12564,57 +12653,88 @@ class PianoStudioPro(QMainWindow):
             self.lbl_rec_status.setText(f"Dışa aktarıldı: {os.path.basename(out_wav)}")
             QMessageBox.information(self, "Başarılı", f"Dosya oluşturuldu:\n{out_wav}")
 
-    def export_all_synth_notes_to_wav(self):
+    def _prompt_synth_export_options(self) -> tuple[list[str], list[tuple[str, int]]] | None:
+        """Dışa aktarım modunu (piyano/mekanik/birleşik) ve tuş sertliği katmanlarını seçtirir."""
+        from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Fiziksel Sentezleyici WAV Dışa Aktarım")
+        layout = QFormLayout(dlg)
+        info = QLabel("Tüm efektler (Pedalboard/Reverb) kapalıdır; kayıt -72 dBFS eşiğinde kesilir.")
+        info.setWordWrap(True)
+        layout.addRow(info)
+
+        cmb_mode = QComboBox(dlg)
+        mode_map: list[tuple[str, list[str]]] = [
+            ("Tümü (Piyano / Mekanik / Mekanik+Piyano)", list(EXPORT_MODES)),
+            ("Sadece Piyano (Mekanik Kapalı)", [EXPORT_MODE_PIANO]),
+            ("Sadece Mekanik Sesler (İzole)", [EXPORT_MODE_MECHANICAL]),
+            ("Mekanik + Piyano (Birleşik)", [EXPORT_MODE_COMBINED]),
+        ]
+        for label, _modes in mode_map:
+            cmb_mode.addItem(label)
+        layout.addRow("Ses Ayrımı:", cmb_mode)
+
+        cmb_vel = QComboBox(dlg)
+        vel_map = [
+            ("3 Tuş Sertliği (pp / mf / ff)", VELOCITY_LAYERS_TRIPLE),
+            ("Tek Tuş Sertliği (mf)", VELOCITY_LAYERS_SINGLE),
+        ]
+        for label, _layers in vel_map:
+            cmb_vel.addItem(label)
+        layout.addRow("Tuş Sertlikleri:", cmb_vel)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dlg)
+        buttons.accepted.connect(dlg.accept)
+        buttons.rejected.connect(dlg.reject)
+        layout.addRow(buttons)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return mode_map[cmb_mode.currentIndex()][1], vel_map[cmb_vel.currentIndex()][1]
+
+    def export_all_synth_notes_to_wav(self) -> None:
         from PyQt6.QtWidgets import QProgressDialog
 
-        msg_box = QMessageBox(self)
-        msg_box.setWindowTitle("88 Tuş WAV Örnekleri Kaydet")
-        msg_box.setText("Fiziksel sentezleyicinin tüm 88 tuşu (A0 - C8) tek tek WAV olarak kaydedilecek.")
-        btn_single = msg_box.addButton("Tek Katman (88 WAV - mf)", QMessageBox.ButtonRole.AcceptRole)
-        btn_triple = msg_box.addButton("3 Dinamik Katman (264 WAV - pp/mf/ff)", QMessageBox.ButtonRole.AcceptRole)
-        msg_box.addButton("İptal", QMessageBox.ButtonRole.RejectRole)
-        msg_box.exec()
-        clicked = msg_box.clickedButton()
-        if clicked == btn_single:
-            layers = VELOCITY_LAYERS_SINGLE
-        elif clicked == btn_triple:
-            layers = VELOCITY_LAYERS_TRIPLE
-        else:
+        selection = self._prompt_synth_export_options()
+        if selection is None:
             return
-
+        modes, layers = selection
         out_dir = QFileDialog.getExistingDirectory(self, "Kayıt Klasörü Seçin", RECORDINGS_DIR)
         if not out_dir:
             return
-        target_dir = os.path.join(out_dir, f"synth_88_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}")
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        target_dir = os.path.join(out_dir, f"synth_export_{stamp}")
+        base_params = self.custom_driver.acoustic_params.copy()
+        total_cnt = len(build_export_plan(modes, layers, base_params))
 
-        total_cnt = len(layers) * 88
-        prog = QProgressDialog("88 tuş WAV olarak işleniyor...", "İptal", 0, total_cnt, self)
+        prog = QProgressDialog("Kuru WAV örnekleri işleniyor...", "İptal", 0, total_cnt, self)
         prog.setWindowTitle("Fiziksel Sentezleyici Dışa Aktarım")
         prog.setWindowModality(Qt.WindowModality.WindowModal)
         prog.setMinimumDuration(0)
 
-        def on_progress(idx: int, _total: int, fname: str) -> bool:
+        def on_progress(idx: int, _total: int, rel_name: str) -> bool:
             prog.setValue(idx - 1)
-            prog.setLabelText(f"Kaydediliyor ({idx}/{total_cnt}): {fname}")
+            prog.setLabelText(f"Kaydediliyor ({idx}/{total_cnt}): {rel_name}")
             QApplication.processEvents()
             return not prog.wasCanceled()
 
         try:
-            res = export_all_synth_notes(
+            res = export_synth_dataset(
                 self.custom_driver.render_events_offline_to_wav,
                 target_dir,
+                modes=modes,
                 layers=layers,
-                hold_sec=2.2,
+                base_params=base_params,
+                threshold_db=DEFAULT_SILENCE_THRESHOLD_DB,
                 progress_cb=on_progress,
             )
             prog.setValue(total_cnt)
             QMessageBox.information(
-                self,
-                "Tamamlandı",
-                f"{res['exported']}/{res['total']} nota WAV olarak kaydedildi:\n{target_dir}",
+                self, "Tamamlandı",
+                f"{res['exported']}/{res['total']} kuru WAV kaydedildi:\n{target_dir}",
             )
         except Exception as exc:
-            QMessageBox.critical(self, "Hata", f"88 tuş dışa aktarımı başarısız: {exc}")
+            QMessageBox.critical(self, "Hata", f"Dışa aktarım başarısız: {exc}")
 
     def _get_pulse_default_monitor(self):
         try:
