@@ -2599,186 +2599,8 @@ class CrossPlatformKeyboardBridge(QObject):
             self.win_listener.stop()
 
 
-class MetronomeEngine:
-    def __init__(self):
-        self.bpm = 120
-        self.beats_per_bar = 4
-        self.current_beat = 0
-        self.sr = get_native_samplerate(None)
-        self.output_device = None
-        self.stream = None
-        self.sample_pos = 0
-        self.active_click = None
-        self.click_pos = 0
-        self.high_click = self._make_click(1200, 0.035)
-        self.low_click = self._make_click(800, 0.035)
-
-    def _make_click(self, freq, duration):
-        t = np.linspace(0, duration, int(self.sr * duration), False)
-        return (np.sin(2 * np.pi * freq * t) * np.exp(-t * 85) * 0.45).astype(np.float32)
-
-    def _audio_callback(self, outdata, frames, time_info, status):
-        outdata.fill(0)
-        samples_per_beat = max(1, int(self.sr * 60.0 / max(30, self.bpm)))
-        for i in range(frames):
-            if self.sample_pos <= 0:
-                self.current_beat = (self.current_beat % self.beats_per_bar) + 1
-                self.active_click = self.high_click if self.current_beat == 1 else self.low_click
-                self.click_pos = 0
-                self.sample_pos = samples_per_beat
-            if self.active_click is not None and self.click_pos < len(self.active_click):
-                outdata[i, 0] = self.active_click[self.click_pos]
-                self.click_pos += 1
-            self.sample_pos -= 1
-
-    def start(self, device=None):
-        if device is not None:
-            self.output_device = device
-        if self.stream is not None:
-            self.stop()
-        self.sr = get_native_samplerate(self.output_device)
-        self.high_click = self._make_click(1200, 0.035)
-        self.low_click = self._make_click(800, 0.035)
-        self.current_beat = 0
-        self.sample_pos = 0
-        try:
-            self.stream = sd.OutputStream(
-                samplerate=self.sr,
-                device=None if self.output_device in ("default", "", None) else self.output_device,
-                channels=1, dtype='float32', blocksize=1024, callback=self._audio_callback
-            )
-            self.stream.start()
-        except Exception as e:
-            logger.error(f"Metronom başlatılamadı: {e}")
-            self.stream = None
-
-    def stop(self):
-        if self.stream is not None:
-            try:
-                self.stream.stop()
-                self.stream.close()
-            except Exception:
-                pass
-            self.stream = None
-
-
-class SequencerPlayer(QObject):
-    note_event = pyqtSignal(int, bool, int)
-    finger_event = pyqtSignal(int, int)
-    cc_event = pyqtSignal(int, int)
-    playback_finished = pyqtSignal()
-
-    def __init__(self):
-        super().__init__()
-        self._stop_flag = False
-        self._pause_requested = False
-        self._thread = None
-        self.speed_ratio = 1.0
-        self.is_paused = False
-        self.paused_at_sec = 0.0
-        self._run_start_t = 0.0
-        self._cached_events = []
-
-    def is_playing(self) -> bool:
-        return bool(self._thread and self._thread.is_alive() and not self._stop_flag)
-
-    def get_current_piece_time(self) -> float:
-        if self.is_playing():
-            return max(0.0, (time.perf_counter() - self._run_start_t) * self.speed_ratio)
-        return self.paused_at_sec
-
-    def start_playback(self, events, speed_ratio: float = 1.0, start_offset: float = 0.0):
-        self.stop_playback(reset_pause=True)
-        if not events:
-            return
-        self.speed_ratio = max(0.1, float(speed_ratio))
-        self.paused_at_sec = max(0.0, float(start_offset))
-        self.is_paused = False
-        self._stop_flag = False
-        self._pause_requested = False
-        sorted_ev = sorted(
-            copy.deepcopy(events),
-            key=lambda x: (x["time"], 0 if x["type"] == "note_off" else (1 if x["type"] == "cc" else 2))
-        )
-        self._cached_events = sorted_ev
-        self._thread = threading.Thread(
-            target=self._run, args=(sorted_ev, self.speed_ratio, self.paused_at_sec), daemon=True
-        )
-        self._thread.start()
-
-    def pause_playback(self) -> float:
-        if self.is_playing():
-            self.paused_at_sec = self.get_current_piece_time()
-            self.is_paused = True
-            self._pause_requested = True
-            self._stop_flag = True
-            if self._thread and self._thread.is_alive():
-                self._thread.join(timeout=0.025)
-            self._thread = None
-        return self.paused_at_sec
-
-    def resume_playback(self, speed_ratio: float = None) -> float:
-        if not self._cached_events:
-            return 0.0
-        ratio = speed_ratio if speed_ratio is not None else self.speed_ratio
-        offset = self.paused_at_sec
-        self.start_playback(self._cached_events, speed_ratio=ratio, start_offset=offset)
-        return offset
-
-    def stop_playback(self, reset_pause: bool = True):
-        self._pause_requested = False
-        self._stop_flag = True
-        if reset_pause:
-            self.is_paused = False
-            self.paused_at_sec = 0.0
-        if self._thread and self._thread.is_alive():
-            self._thread.join(timeout=0.025)
-        self._thread = None
-
-    def _run(self, events, speed_ratio: float, start_offset: float = 0.0):
-        start_t = time.perf_counter() - (start_offset / speed_ratio)
-        self._run_start_t = start_t
-        n_ev = len(events)
-        idx = 0
-        last_cc_before_offset = {}
-        while idx < n_ev and events[idx]["time"] < start_offset - 0.005:
-            if events[idx]["type"] == "cc":
-                last_cc_before_offset[events[idx]["cc"]] = events[idx]["val"]
-            idx += 1
-        for cc_num, cc_val in last_cc_before_offset.items():
-            if not self._stop_flag:
-                self.cc_event.emit(cc_num, cc_val)
-        while idx < n_ev and events[idx]["type"] == "note_off" and abs(events[idx]["time"] - start_offset) <= 0.01:
-            idx += 1
-
-        while idx < n_ev and not self._stop_flag:
-            target_t = events[idx]["time"] / speed_ratio
-            while not self._stop_flag:
-                rem = target_t - (time.perf_counter() - start_t)
-                if rem <= 0.0004:
-                    break
-                time.sleep(min(0.0025, rem * 0.8))
-            if self._stop_flag:
-                return
-            now_elapsed = time.perf_counter() - start_t
-            while idx < n_ev and not self._stop_flag and (events[idx]["time"] / speed_ratio) <= now_elapsed + 0.0015:
-                ev = events[idx]
-                etype = ev["type"]
-                if etype == "note_on":
-                    f_num = int(ev.get("finger", 0) or 0)
-                    if f_num:
-                        self.finger_event.emit(ev["note"], f_num)
-                    self.note_event.emit(ev["note"], True, ev["vel"])
-                elif etype == "note_off":
-                    self.finger_event.emit(ev["note"], 0)
-                    self.note_event.emit(ev["note"], False, 0)
-                elif etype == "cc":
-                    self.cc_event.emit(ev["cc"], ev["val"])
-                idx += 1
-        if not self._stop_flag and not self._pause_requested:
-            self.is_paused = False
-            self.paused_at_sec = 0.0
-            self.playback_finished.emit()
+from src.audio.metronome import MetronomeEngine
+from src.midi.sequencer import SequencerPlayer
 
 
 
@@ -8090,6 +7912,8 @@ class PianoStudioPro(QMainWindow):
             elif prev_idx == 0 and self.sequencer.is_playing() and not self.edu_preview_playing:
                 self.toggle_pause_playback(auto_reason="Sekme değiştirildi")
             self._release_all_auto_hand_notes()
+            if hasattr(self, "piano_widget") and self.piano_widget:
+                self.piano_widget.clear_education_highlights()
         self.workspace_stack.setCurrentIndex(mode_idx)
         self.piano_group.setVisible(mode_idx != 3)
         self.global_settings["active_workspace_idx"] = int(mode_idx)
@@ -9595,6 +9419,9 @@ class PianoStudioPro(QMainWindow):
             self.pedal_playback_timer.stop()
             self._clean_all_hanging_voices()
             self._reset_all_pedal_edu_visuals()
+            if hasattr(self, "piano_widget") and self.piano_widget:
+                self.piano_widget.edu_finger_hints.clear()
+                self.piano_widget.request_redraw()
             self.edu_preview_playing = False
             self.edu_preview_paused = False
             self.btn_edu_preview.setText("🔊 Örnek Dinle")
