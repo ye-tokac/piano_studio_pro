@@ -2664,6 +2664,7 @@ class MetronomeEngine:
 
 class SequencerPlayer(QObject):
     note_event = pyqtSignal(int, bool, int)
+    finger_event = pyqtSignal(int, int)
     cc_event = pyqtSignal(int, int)
     playback_finished = pyqtSignal()
 
@@ -2764,8 +2765,12 @@ class SequencerPlayer(QObject):
                 ev = events[idx]
                 etype = ev["type"]
                 if etype == "note_on":
+                    f_num = int(ev.get("finger", 0) or 0)
+                    if f_num:
+                        self.finger_event.emit(ev["note"], f_num)
                     self.note_event.emit(ev["note"], True, ev["vel"])
                 elif etype == "note_off":
+                    self.finger_event.emit(ev["note"], 0)
                     self.note_event.emit(ev["note"], False, 0)
                 elif etype == "cc":
                     self.cc_event.emit(ev["cc"], ev["val"])
@@ -6455,8 +6460,14 @@ class WaterfallFlowWidget(QWidget):
                     self.triggered_event_indices.add(idx_e)
                     etype = ev.get("type")
                     if etype == "note_on":
+                        f_num = int(ev.get("finger", 0) or 0)
+                        if f_num:
+                            self.studio.piano_widget.edu_finger_hints[ev["note"]] = f_num
+                            self.studio.piano_widget.request_redraw()
                         self.studio.trigger_note(ev["note"], True, ev.get("vel", 85), from_sequencer=True)
                     elif etype == "note_off":
+                        self.studio.piano_widget.edu_finger_hints.pop(ev["note"], None)
+                        self.studio.piano_widget.request_redraw()
                         self.studio.trigger_note(ev["note"], False, 0, from_sequencer=True)
                     elif etype == "cc":
                         self.studio.on_sequencer_cc_event(ev["cc"], ev["val"])
@@ -6750,6 +6761,7 @@ class PianoStudioPro(QMainWindow):
 
         self.sequencer = SequencerPlayer()
         self.sequencer.note_event.connect(lambda n, p, v: self.trigger_note(n, p, v, from_sequencer=True))
+        self.sequencer.finger_event.connect(self._on_sequencer_finger_event)
         self.sequencer.cc_event.connect(self.on_sequencer_cc_event)
         self.sequencer.playback_finished.connect(self.on_sequencer_finished)
 
@@ -8722,12 +8734,35 @@ class PianoStudioPro(QMainWindow):
         )
         self._piece_loader_thread.start()
 
+    def _on_sequencer_finger_event(self, midi_note: int, finger: int) -> None:
+        if not hasattr(self, "piano_widget") or not self.piano_widget:
+            return
+        if finger > 0:
+            self.piano_widget.edu_finger_hints[midi_note] = finger
+        else:
+            self.piano_widget.edu_finger_hints.pop(midi_note, None)
+        self.piano_widget.request_redraw()
+
     def _on_piece_loaded_async(self, parsed: dict, path: str, switch_to_piece_mode: bool, silent_warning: bool, token: int = None):
         if token is not None and getattr(self, "_piece_load_token", 0) != token:
             return
         if hasattr(self, "loading_overlay") and self.loading_overlay:
             self.loading_overlay.hide_loading()
         try:
+            if getattr(self, "edu_preview_playing", False) or self.sequencer.is_playing():
+                self.sequencer.stop_playback(reset_pause=True)
+                self.pedal_playback_timer.stop()
+                self._clean_all_hanging_voices()
+                self._reset_all_pedal_edu_visuals()
+                self.edu_preview_playing = False
+                self.edu_preview_paused = False
+                if hasattr(self, "btn_edu_preview"):
+                    self.btn_edu_preview.setText("🔊 Örnek Dinle")
+                if hasattr(self, "btn_edu_pause"):
+                    self.btn_edu_pause.setText("⏸️ Duraklat")
+            if hasattr(self, "piano_widget") and self.piano_widget:
+                self.piano_widget.edu_finger_hints.clear()
+                self.piano_widget.request_redraw()
             self.piece_data = parsed
             self.piece_data["filepath"] = path
             self.global_settings["last_piece_path"] = path
