@@ -1277,7 +1277,7 @@ class SfizzPedalboardBridge:
         self._remove_null_sink()
 
 class CustomSynthAudioDriver:
-    def __init__(self, prewarm: bool = True, dna_profile=None):
+    def __init__(self, prewarm: bool = True):
         self.sr = get_native_samplerate(None)
         self.blocksize = 1024
         self.stream = None
@@ -1285,7 +1285,6 @@ class CustomSynthAudioDriver:
         self.output_device = None
         self.mute_strings = False
         self.bypass_fx = False
-        self.dna_profile = dna_profile if dna_profile is not None else load_piano_dna_profile()
         self.acoustic_params = DEFAULT_ACOUSTIC_PARAMS.copy()
         self.fx_rack = PedalboardMasterRack(self.sr)
         self.cmd_queue = deque()
@@ -1659,19 +1658,15 @@ class CustomSynthAudioDriver:
         t_ness = float(1.0 / (1.0 + np.exp((58.0 - note) / 7.5)))
         high_t_ness = float(np.clip((note - 60.0) / 48.0, 0.0, 1.0))
 
-        use_dna = self.dna_profile is not None and self.dna_profile.has_note(note)
-        if use_dna:
-            f0, B = self.dna_profile.compute_pitch_and_inharmonicity(note, inharm_raw)
-        else:
-            norm_key = (note - 60.0) / 44.0
-            treble_stretch_tame = max(0.20, 1.0 - 0.55 * (high_t_ness ** 1.3))
-            stretch_cents = (1.4 * norm_key + 9.0 * (norm_key ** 3)) * (0.40 + 0.65 * float(np.clip(inharm_raw, -3.0, 4.0))) * treble_stretch_tame
-            stretch = 2.0 ** (float(np.clip(stretch_cents, -120.0, 150.0)) / 1200.0)
+        norm_key = (note - 60.0) / 44.0
+        treble_stretch_tame = max(0.20, 1.0 - 0.55 * (high_t_ness ** 1.3))
+        stretch_cents = (1.4 * norm_key + 9.0 * (norm_key ** 3)) * (0.40 + 0.65 * float(np.clip(inharm_raw, -3.0, 4.0))) * treble_stretch_tame
+        stretch = 2.0 ** (float(np.clip(stretch_cents, -120.0, 150.0)) / 1200.0)
 
-            B_raw = (0.000055 * np.exp((note - 60.0) / 18.5) + 0.000160 * np.exp((38.0 - note) / 11.5)) * (1.0 + 0.12 * np.tanh((note - 40.5) * 1.2))
-            treble_B_boost = 1.0 + 3.2 * (high_t_ness ** 1.65)
-            B = float(np.clip(B_raw * max(0.0, 0.30 + 0.85 * inharm_raw) * treble_B_boost, 0.0, 0.016))
-            f0 = 440.0 * (2.0 ** ((note - 69.0) / 12.0)) * stretch
+        B_raw = (0.000055 * np.exp((note - 60.0) / 18.5) + 0.000160 * np.exp((38.0 - note) / 11.5)) * (1.0 + 0.12 * np.tanh((note - 40.5) * 1.2))
+        treble_B_boost = 1.0 + 3.2 * (high_t_ness ** 1.65)
+        B = float(np.clip(B_raw * max(0.0, 0.30 + 0.85 * inharm_raw) * treble_B_boost, 0.0, 0.016))
+        f0 = 440.0 * (2.0 ** ((note - 69.0) / 12.0)) * stretch
 
         nyquist_limit = self.sr * 0.45
         max_partials = int(max(10, round(72 * ((1.0 - 0.52 * high_t_ness) ** 1.15))))
@@ -1684,52 +1679,49 @@ class CustomSynthAudioDriver:
             z = np.zeros(self.string_len, dtype=np.float32)
             return z, z
 
-        if use_dna:
-            amp_body_k, amp_bright_k, gamma_vertical, gamma_horiz_dna, slow_share_dna = self.dna_profile.build_partial_model(note, k_arr, p)
-        else:
-            strike_ratio = float(np.clip((0.06 + 0.18 * strike_pos_param) * (1.0 - 0.25 * key_pos), 0.01, 0.45))
-            contact_width = (0.014 + 0.022 * (high_t_ness ** 1.15)) / max(0.25, 0.55 + 0.45 * bright_pos)
+        strike_ratio = float(np.clip((0.06 + 0.18 * strike_pos_param) * (1.0 - 0.25 * key_pos), 0.01, 0.45))
+        contact_width = (0.014 + 0.022 * (high_t_ness ** 1.15)) / max(0.25, 0.55 + 0.45 * bright_pos)
 
-            # ÇİFT HIZLI SPEKTRAL UYARMA (SOFT/HARD EXCITATION):
-            # 1. Yumuşak tuşe (pp): Tokmak keçesi serbesttir; geniş temas alanı, sinc süzgeci yüksek harmonikleri doğal biçimde yutar.
-            # 2. Sert darbe (ff): Keçe aşırı sıkışır; dar temas alanı, sinc süzgeci tepe harmoniklere kadar açıktır.
-            contact_width_soft = contact_width * 1.65
-            contact_width_hard = contact_width * 0.55
-            strike_filter_soft = (np.abs(np.sin(k_arr * np.pi * strike_ratio)) + 0.08 * high_t_ness) * (
-                np.clip(np.sinc(k_arr * contact_width_soft), 0.01, 1.0) ** (1.20 + 0.55 * high_t_ness)
-            )
-            strike_filter_hard = (np.abs(np.sin(k_arr * np.pi * strike_ratio)) + 0.18 * high_t_ness) * (
-                np.clip(np.sinc(k_arr * contact_width_hard), 0.03, 1.0) ** (0.75 + 0.25 * high_t_ness)
-            )
+        # ÇİFT HIZLI SPEKTRAL UYARMA (SOFT/HARD EXCITATION):
+        # 1. Yumuşak tuşe (pp): Tokmak keçesi serbesttir; geniş temas alanı, sinc süzgeci yüksek harmonikleri doğal biçimde yutar.
+        # 2. Sert darbe (ff): Keçe aşırı sıkışır; dar temas alanı, sinc süzgeci tepe harmoniklere kadar açıktır.
+        contact_width_soft = contact_width * 1.65
+        contact_width_hard = contact_width * 0.55
+        strike_filter_soft = (np.abs(np.sin(k_arr * np.pi * strike_ratio)) + 0.08 * high_t_ness) * (
+            np.clip(np.sinc(k_arr * contact_width_soft), 0.01, 1.0) ** (1.20 + 0.55 * high_t_ness)
+        )
+        strike_filter_hard = (np.abs(np.sin(k_arr * np.pi * strike_ratio)) + 0.18 * high_t_ness) * (
+            np.clip(np.sinc(k_arr * contact_width_hard), 0.03, 1.0) ** (0.75 + 0.25 * high_t_ness)
+        )
 
-            is_even = (k_arr % 2 == 0).astype(np.float32)
-            is_odd_overtone = ((k_arr > 1) & (k_arr % 2 == 1)).astype(np.float32)
-            even_odd_weight = np.exp(np.clip((even_harm_param - 0.55) * (1.10 * is_even - 0.65 * is_odd_overtone) - 0.18 * high_t_ness * is_odd_overtone, -2.5, 2.0))
+        is_even = (k_arr % 2 == 0).astype(np.float32)
+        is_odd_overtone = ((k_arr > 1) & (k_arr % 2 == 1)).astype(np.float32)
+        even_odd_weight = np.exp(np.clip((even_harm_param - 0.55) * (1.10 * is_even - 0.65 * is_odd_overtone) - 0.18 * high_t_ness * is_odd_overtone, -2.5, 2.0))
 
-            fc_base = f0 * (2.2 + 10.5 * np.exp(-(note - 21.0) / 32.0) + 0.85 * high_t_ness)
-            warmth_scale = float(np.exp(np.clip(warmth_raw * 0.45, -1.5, 1.8)))
-            spec_soft = 1.0 / ((1.0 + (fk_arr / (fc_base * 0.62 * warmth_scale)) ** 2.0) ** float(np.clip(1.25 + 0.45 * high_t_ness - 0.30 * timbre_tilt, 0.35, 4.0)))
-            spec_hard = 1.0 / ((1.0 + (fk_arr / (fc_base * max(0.25, 1.45 + 1.80 * bright_pos) * (1.0 - 0.10 * high_t_ness))) ** 2.0) ** float(np.clip(0.85 + 0.15 * high_t_ness - 0.25 * timbre_tilt, 0.25, 3.5)))
+        fc_base = f0 * (2.2 + 10.5 * np.exp(-(note - 21.0) / 32.0) + 0.85 * high_t_ness)
+        warmth_scale = float(np.exp(np.clip(warmth_raw * 0.45, -1.5, 1.8)))
+        spec_soft = 1.0 / ((1.0 + (fk_arr / (fc_base * 0.62 * warmth_scale)) ** 2.0) ** float(np.clip(1.25 + 0.45 * high_t_ness - 0.30 * timbre_tilt, 0.35, 4.0)))
+        spec_hard = 1.0 / ((1.0 + (fk_arr / (fc_base * max(0.25, 1.45 + 1.80 * bright_pos) * (1.0 - 0.10 * high_t_ness))) ** 2.0) ** float(np.clip(0.85 + 0.15 * high_t_ness - 0.25 * timbre_tilt, 0.25, 3.5)))
 
-            sub_shape = 1.45 * np.exp(-((k_arr - 2.6) / 1.8) ** 2) - 0.28 * (k_arr == 1)
-            mid_shape = 0.65 * np.exp(-((k_arr - 2.0) / 1.6) ** 2)
-            treb_shape = 0.55 * (1.25 * treble_bell + 0.65 * treble_raw) * np.exp(-((k_arr - 1.0) / 2.2) ** 2) + 0.25 * warmth_raw * (k_arr <= 2)
+        sub_shape = 1.45 * np.exp(-((k_arr - 2.6) / 1.8) ** 2) - 0.28 * (k_arr == 1)
+        mid_shape = 0.65 * np.exp(-((k_arr - 2.0) / 1.6) ** 2)
+        treb_shape = 0.55 * (1.25 * treble_bell + 0.65 * treble_raw) * np.exp(-((k_arr - 1.0) / 2.2) ** 2) + 0.25 * warmth_raw * (k_arr <= 2)
 
-            exponent_boost = (
-                bass_ness * sub_raw * sub_shape
-                + mid_ness * warmth_raw * mid_shape
-                + t_ness * treb_shape
-            )
-            modal_boost = np.exp(np.clip(exponent_boost * 0.65, -2.8, 2.6)) * even_odd_weight
+        exponent_boost = (
+            bass_ness * sub_raw * sub_shape
+            + mid_ness * warmth_raw * mid_shape
+            + t_ness * treb_shape
+        )
+        modal_boost = np.exp(np.clip(exponent_boost * 0.65, -2.8, 2.6)) * even_odd_weight
 
-            tilt_shift = float(np.clip((0.50 - timbre_tilt) * 0.65, -1.2, 1.8))
-            rolloff_body = max(0.18, 0.52 + 0.48 * (high_t_ness ** 1.15) + tilt_shift)
-            rolloff_bright = max(0.12, 0.36 + 0.26 * (high_t_ness ** 1.15) + tilt_shift * 0.85)
+        tilt_shift = float(np.clip((0.50 - timbre_tilt) * 0.65, -1.2, 1.8))
+        rolloff_body = max(0.18, 0.52 + 0.48 * (high_t_ness ** 1.15) + tilt_shift)
+        rolloff_bright = max(0.12, 0.36 + 0.26 * (high_t_ness ** 1.15) + tilt_shift * 0.85)
 
-            # 1. Temel Darbe Tablosu (pp - Yumuşak Tuşe): Kadife, yuvarlak gövde, hızlı üst harmonik düşüşü
-            amp_body_k = strike_filter_soft * spec_soft * modal_boost / (k_arr ** rolloff_body)
-            # 2. Temel Darbe Tablosu (ff - Sert Darbe): Zengin yüksek harmonikler, güçlü akustik ışıltı ve vuruş
-            amp_bright_k = strike_filter_hard * spec_hard * max(0.35, 0.70 + 0.60 * bright_raw) * modal_boost / (k_arr ** rolloff_bright)
+        # 1. Temel Darbe Tablosu (pp - Yumuşak Tuşe): Kadife, yuvarlak gövde, hızlı üst harmonik düşüşü
+        amp_body_k = strike_filter_soft * spec_soft * modal_boost / (k_arr ** rolloff_body)
+        # 2. Temel Darbe Tablosu (ff - Sert Darbe): Zengin yüksek harmonikler, güçlü akustik ışıltı ve vuruş
+        amp_bright_k = strike_filter_hard * spec_hard * max(0.35, 0.70 + 0.60 * bright_raw) * modal_boost / (k_arr ** rolloff_bright)
 
         is_unlooped_treble = (note >= 88)
         if is_unlooped_treble:
@@ -1748,14 +1740,13 @@ class CustomSynthAudioDriver:
         else:
             t_decay = np.where(self.t_env < 2.15, self.t_env, 2.15 + 0.45 * np.tanh((self.t_env - 2.15) / 0.45)).astype(np.float32)[None, :]
 
-        if not use_dna:
-            treble_harm_damping = 1.0 + high_t_ness * float(np.clip(0.55 - 0.15 * timbre_tilt, 0.15, 2.0)) * ((k_arr - 1.0) ** 1.35)
-            gamma_vertical = (
-                (0.055 + 0.55 * np.exp(min(note - 60.0, 26.0) / 23.0))
-                + (0.00028 + 0.00022 * float(np.clip(1.0 - bright_raw, 0.0, 2.5))) * fk_arr * treble_harm_damping
-                + (2.4e-8 + 2.2e-8 * min(1.0, B * 400.0)) * (fk_arr ** 2)
-                + (0.35 - 0.10 * high_t_ness) * np.interp(fk_arr, self.bridge_freqs_grid, self.bridge_admittance_curve) * ((f0 / 260.0) ** 0.48)
-            )
+        treble_harm_damping = 1.0 + high_t_ness * float(np.clip(0.55 - 0.15 * timbre_tilt, 0.15, 2.0)) * ((k_arr - 1.0) ** 1.35)
+        gamma_vertical = (
+            (0.055 + 0.55 * np.exp(min(note - 60.0, 26.0) / 23.0))
+            + (0.00028 + 0.00022 * float(np.clip(1.0 - bright_raw, 0.0, 2.5))) * fk_arr * treble_harm_damping
+            + (2.4e-8 + 2.2e-8 * min(1.0, B * 400.0)) * (fk_arr ** 2)
+            + (0.35 - 0.10 * high_t_ness) * np.interp(fk_arr, self.bridge_freqs_grid, self.bridge_admittance_curve) * ((f0 / 260.0) ** 0.48)
+        )
 
         rng_note = np.random.default_rng(1000 + note * 37)
         ds_scale = max(0.28, 1.0 - 0.45 * high_t_ness)
@@ -1776,15 +1767,10 @@ class CustomSynthAudioDriver:
                 + 0.12 * (1.0 - np.cos(2.0 * np.pi * fk_diff2[:, None] * t_decay + rng_note.uniform(-0.25, 0.25, size=(num_partials, 1)).astype(np.float32)))
             )
 
-        if use_dna:
-            horiz_share = slow_share_dna[:, None]
-            gamma_horiz = gamma_horiz_dna[:, None]
-        else:
-            horiz_share = np.clip((0.32 + 0.18 * high_t_ness + 0.50 / (1.0 + np.exp((note - 48.0) / 8.5))) * np.exp(-((k_arr - 1.0) / 6.5) ** 1.45), 0.04, 0.78)[:, None]
-            gamma_horiz = gamma_vertical[:, None] * 0.16 + 0.028 + 0.00055 * fk_arr[:, None] + 1.1e-7 * (fk_arr[:, None] ** 2)
+        horiz_share = np.clip((0.32 + 0.18 * high_t_ness + 0.50 / (1.0 + np.exp((note - 48.0) / 8.5))) * np.exp(-((k_arr - 1.0) / 6.5) ** 1.45), 0.04, 0.78)[:, None]
         two_stage_decay = (
             (1.0 - horiz_share) * np.exp(-gamma_vertical[:, None] * t_decay) * beating_matrix
-            + horiz_share * np.exp(-gamma_horiz * t_decay)
+            + horiz_share * np.exp(-(gamma_vertical[:, None] * 0.16 + 0.028 + 0.00055 * fk_arr[:, None] + 1.1e-7 * (fk_arr[:, None] ** 2)) * t_decay)
         ).astype(np.float32)
 
         body_wave = np.zeros(self.string_len, dtype=np.float32)
@@ -1822,10 +1808,7 @@ class CustomSynthAudioDriver:
 
         conv_b = np.fft.irfft(np.fft.rfft(body_wave, n=self.fft_len) * self.soundboard_ir_fft, n=self.fft_len)[:self.string_len].astype(np.float32)
         conv_br = np.fft.irfft(np.fft.rfft(bright_wave, n=self.fft_len) * self.soundboard_ir_fft, n=self.fft_len)[:self.string_len].astype(np.float32)
-        if use_dna:
-            direct_mix = 0.72
-        else:
-            direct_mix = float(np.clip(0.24 * high_t_ness + 0.24 * (high_t_ness ** 1.4), 0.0, 0.50))
+        direct_mix = float(np.clip(0.24 * high_t_ness + 0.24 * (high_t_ness ** 1.4), 0.0, 0.50))
         body_wave = ((1.0 - direct_mix) * conv_b + direct_mix * body_wave).astype(np.float32)
         bright_wave = ((1.0 - direct_mix) * conv_br + direct_mix * bright_wave).astype(np.float32)
 
@@ -1860,70 +1843,60 @@ class CustomSynthAudioDriver:
             bright_wave[-fade_out_len:] *= fade_out
 
         if abs(hammer_raw) > 0.005:
-            if use_dna:
-                h1_ref_body = float(np.max(amp_body_k))
-                h1_ref_bright = float(np.max(amp_bright_k))
-                res_soft, res_hard = self.dna_profile.synthesize_body_and_click(
-                    note, self.sr, h1_ref_body, h1_ref_bright, hammer_raw, rng_note
-                )
-                n_res = min(self.string_len, len(res_soft))
-                body_wave[:n_res] += res_soft[:n_res]
-                bright_wave[:n_res] += res_hard[:n_res]
-            else:
-                w_dur = 0.028
-                w_len = min(self.string_len, int(self.sr * w_dur))
-                tw = np.linspace(0.0, w_dur, w_len, endpoint=False, dtype=np.float32)
+            w_dur = 0.028
+            w_len = min(self.string_len, int(self.sr * w_dur))
+            tw = np.linspace(0.0, w_dur, w_len, endpoint=False, dtype=np.float32)
 
-                # Stulov keçesi: pp için yumuşak geniş darbe, ff için sıkışmış keskin darbe
-                tau_imp = max(0.00045, 0.0016 - 0.00090 * key_pos)
-                tau_soft = tau_imp * 1.65
-                tau_hard = max(0.00028, tau_imp * 0.68)
+            # Stulov keçesi: pp için yumuşak geniş darbe, ff için sıkışmış keskin darbe
+            tau_imp = max(0.00045, 0.0016 - 0.00090 * key_pos)
+            tau_soft = tau_imp * 1.65
+            tau_hard = max(0.00028, tau_imp * 0.68)
 
-                felt_pulse_soft = ((tw / tau_soft) ** 1.3) * np.exp(1.3 * (1.0 - tw / tau_soft)) * np.exp(-tw * (180.0 + 160.0 * key_pos))
-                felt_pulse_hard = ((tw / tau_hard) ** 1.5) * np.exp(1.5 * (1.0 - tw / tau_hard)) * np.exp(-tw * (320.0 + 300.0 * key_pos))
+            felt_pulse_soft = ((tw / tau_soft) ** 1.3) * np.exp(1.3 * (1.0 - tw / tau_soft)) * np.exp(-tw * (180.0 + 160.0 * key_pos))
+            felt_pulse_hard = ((tw / tau_hard) ** 1.5) * np.exp(1.5 * (1.0 - tw / tau_hard)) * np.exp(-tw * (320.0 + 300.0 * key_pos))
 
-                bell_factor = float(np.clip(0.4 + 0.6 * treble_bell, 0.1, 2.2))
-                low_thump_w = max(0.22, 1.0 - 0.72 * high_t_ness)
-                bridge_modes_soft = [
-                    (88.0 + 115.0 * key_pos, 85.0, 0.85 * low_thump_w),
-                    (185.0 + 210.0 * key_pos, 110.0, 0.50 * low_thump_w),
-                ]
-                bridge_modes_hard = [
-                    (88.0 + 115.0 * key_pos, 95.0, 0.75 * low_thump_w),
-                    (185.0 + 210.0 * key_pos, 130.0, 0.80 * low_thump_w),
-                    (360.0 + 340.0 * key_pos, 185.0, 0.55 * (0.45 + 0.55 * low_thump_w)),
-                    (min(nyquist_limit * 0.75, max(160.0, f0 * 0.50)), 160.0 + 110.0 * key_pos, 0.35 * bell_factor),
-                ]
-                if high_t_ness > 0.15:
-                    duplex_g = 0.42 * high_t_ness * bell_factor
-                    f_dup1 = min(nyquist_limit * 0.82, max(1200.0, f0 * 1.50))
-                    f_dup2 = min(nyquist_limit * 0.86, max(2400.0, f0 * 2.02))
-                    bridge_modes_hard.append((f_dup1, 180.0 + 90.0 * high_t_ness, duplex_g))
-                    if f_dup2 < nyquist_limit * 0.85:
-                        bridge_modes_hard.append((f_dup2, 240.0 + 110.0 * high_t_ness, duplex_g * 0.65))
+            bell_factor = float(np.clip(0.4 + 0.6 * treble_bell, 0.1, 2.2))
+            low_thump_w = max(0.22, 1.0 - 0.72 * high_t_ness)
+            bridge_modes_soft = [
+                (88.0 + 115.0 * key_pos, 85.0, 0.85 * low_thump_w),
+                (185.0 + 210.0 * key_pos, 110.0, 0.50 * low_thump_w),
+            ]
+            bridge_modes_hard = [
+                (88.0 + 115.0 * key_pos, 95.0, 0.75 * low_thump_w),
+                (185.0 + 210.0 * key_pos, 130.0, 0.80 * low_thump_w),
+                (360.0 + 340.0 * key_pos, 185.0, 0.55 * (0.45 + 0.55 * low_thump_w)),
+                (min(nyquist_limit * 0.75, max(160.0, f0 * 0.50)), 160.0 + 110.0 * key_pos, 0.35 * bell_factor),
+            ]
+            if high_t_ness > 0.15:
+                duplex_g = 0.42 * high_t_ness * bell_factor
+                f_dup1 = min(nyquist_limit * 0.82, max(1200.0, f0 * 1.50))
+                f_dup2 = min(nyquist_limit * 0.86, max(2400.0, f0 * 2.02))
+                bridge_modes_hard.append((f_dup1, 180.0 + 90.0 * high_t_ness, duplex_g))
+                if f_dup2 < nyquist_limit * 0.85:
+                    bridge_modes_hard.append((f_dup2, 240.0 + 110.0 * high_t_ness, duplex_g * 0.65))
 
-                wood_thump_soft = self._modal_wood_resonator(felt_pulse_soft.astype(np.float32), self.sr, bridge_modes_soft)
-                wood_thump_soft = self._convolve_with_soundboard(wood_thump_soft, wet=0.55)
-                wood_thump_soft /= (np.max(np.abs(wood_thump_soft)) + 1e-8)
+            wood_thump_soft = self._modal_wood_resonator(felt_pulse_soft.astype(np.float32), self.sr, bridge_modes_soft)
+            wood_thump_soft = self._convolve_with_soundboard(wood_thump_soft, wet=0.55)
+            wood_thump_soft /= (np.max(np.abs(wood_thump_soft)) + 1e-8)
 
-                wood_thump_hard = self._modal_wood_resonator(felt_pulse_hard.astype(np.float32), self.sr, bridge_modes_hard)
-                wood_thump_hard = self._convolve_with_soundboard(wood_thump_hard, wet=max(0.18, 0.40 - 0.20 * high_t_ness))
-                wood_thump_hard /= (np.max(np.abs(wood_thump_hard)) + 1e-8)
+            wood_thump_hard = self._modal_wood_resonator(felt_pulse_hard.astype(np.float32), self.sr, bridge_modes_hard)
+            wood_thump_hard = self._convolve_with_soundboard(wood_thump_hard, wet=max(0.18, 0.40 - 0.20 * high_t_ness))
+            wood_thump_hard /= (np.max(np.abs(wood_thump_hard)) + 1e-8)
 
-                ramp_in = min(24, w_len // 4)
-                r_in = np.linspace(0.0, 1.0, ramp_in, dtype=np.float32)
-                wood_thump_soft[:ramp_in] *= r_in
-                wood_thump_soft *= np.linspace(1.0, 0.0, w_len, dtype=np.float32) ** 0.8
-                wood_thump_hard[:ramp_in] *= r_in
-                wood_thump_hard *= np.linspace(1.0, 0.0, w_len, dtype=np.float32) ** 0.6
+            ramp_in = min(24, w_len // 4)
+            r_in = np.linspace(0.0, 1.0, ramp_in, dtype=np.float32)
+            wood_thump_soft[:ramp_in] *= r_in
+            wood_thump_soft *= np.linspace(1.0, 0.0, w_len, dtype=np.float32) ** 0.8
+            wood_thump_hard[:ramp_in] *= r_in
+            wood_thump_hard *= np.linspace(1.0, 0.0, w_len, dtype=np.float32) ** 0.6
 
-                h_eff = 1.8 * np.tanh(hammer_raw / 1.8)
-                thump_gain_base = h_eff * (0.16 + 0.14 * (1.0 - 0.4 * high_t_ness)) * float(np.clip(0.80 + 0.20 * warmth_raw, 0.35, 1.4))
+            h_eff = 1.8 * np.tanh(hammer_raw / 1.8)
+            thump_gain_base = h_eff * (0.16 + 0.14 * (1.0 - 0.4 * high_t_ness)) * float(np.clip(0.80 + 0.20 * warmth_raw, 0.35, 1.4))
 
-                # pp için çok yumuşak kadife gövde darbesi, ff için perküsyif tokmak vuruşu (baslarda daha net atak)
-                bass_attack_boost = 1.0 + 0.40 * max(0.0, (48.0 - note) / 27.0)
-                body_wave[:w_len] += wood_thump_soft * (thump_gain_base * 0.20)
-                bright_wave[:w_len] += wood_thump_hard * (thump_gain_base * 1.15 * bass_attack_boost)
+            # pp için çok yumuşak kadife gövde darbesi, ff için perküsyif tokmak vuruşu (baslarda daha net atak)
+            bass_attack_boost = 1.0 + 0.40 * max(0.0, (48.0 - note) / 27.0)
+            body_wave[:w_len] += wood_thump_soft * (thump_gain_base * 0.20)
+            bright_wave[:w_len] += wood_thump_hard * (thump_gain_base * 1.15 * bass_attack_boost)
 
         # Tablo başına bağımsız akustik kalibrasyon (tizlerde notalar arası sustain eşitlemesi dahil)
         if high_t_ness > 0.0:
@@ -2530,7 +2503,7 @@ class CustomSynthAudioDriver:
         mech_overrides: dict | None = None,
     ) -> "CustomSynthAudioDriver":
         """Çevrimdışı WAV render için yalıtılmış geçici sentezleyici sürücüsü hazırlar."""
-        temp = CustomSynthAudioDriver(prewarm=False, dna_profile=self.dna_profile)
+        temp = CustomSynthAudioDriver(prewarm=False)
         temp.sr = self.sr
         temp._init_DSP_tables_and_reverb()
         temp.acoustic_params = self.acoustic_params.copy()
@@ -2739,7 +2712,6 @@ class CrossPlatformKeyboardBridge(QObject):
 
 
 from src.audio.metronome import MetronomeEngine
-from src.audio.piano_dna_profile import load_piano_dna_profile
 from src.audio.sample_exporter import (
     DEFAULT_SILENCE_THRESHOLD_DB,
     EXPORT_MODES,
