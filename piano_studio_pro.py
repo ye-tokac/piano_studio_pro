@@ -1420,69 +1420,69 @@ class CustomSynthAudioDriver:
                 (96.0 + v_idx * 3.0, 190.0, 0.55),
                 (185.0 + v_idx * 6.0, 280.0, 0.22)
             ]
-            kd_wave = self._modal_wood_resonator((felt_imp + esc_imp * 0.12).astype(np.float32), self.sr, modes_kd)
-            kd_wave = self._convolve_with_soundboard(kd_wave, wet=0.32)
+            kd_wave = self._modal_wood_resonator((felt_imp + esc_imp * 0.24).astype(np.float32), self.sr, modes_kd)
+            kd_wave = self._convolve_with_soundboard(kd_wave, wet=0.35)
             kd_wave /= (np.max(np.abs(kd_wave)) + 1e-8)
             kd_wave *= np.linspace(1.0, 0.0, kd_len, dtype=np.float32) ** 0.5
-            self.mech_key_down_bank.append((kd_wave * 0.075).astype(np.float32))
+            self.mech_key_down_bank.append((kd_wave * 0.19).astype(np.float32))
 
-        ku_len = int(self.sr * 0.038)
-        t_ku = np.linspace(0.0, 0.038, ku_len, endpoint=False, dtype=np.float32)
-        rail_env = (t_ku / 0.0028) * np.exp(1.0 - t_ku / 0.0028) * np.exp(-t_ku * 260.0)
+        ku_len = int(self.sr * 0.045)
+        t_ku = np.linspace(0.0, 0.045, ku_len, endpoint=False, dtype=np.float32)
+        rail_env = (t_ku / 0.0028) * np.exp(1.0 - t_ku / 0.0028) * np.exp(-t_ku * 240.0)
         backrail_wave = self._modal_wood_resonator(rail_env.astype(np.float32), self.sr, [(46.0, 130.0, 0.80), (92.0, 210.0, 0.40)])
-        self.mech_key_up_backrail = self._convolve_with_soundboard(backrail_wave, wet=0.30)
+        self.mech_key_up_backrail = self._convolve_with_soundboard(backrail_wave, wet=0.32)
         self.mech_key_up_backrail /= (np.max(np.abs(self.mech_key_up_backrail)) + 1e-8)
-        self.mech_key_up_backrail *= 0.055
+        self.mech_key_up_backrail *= 0.14
 
-        dmp_env = (t_ku / 0.0032) * np.exp(1.0 - t_ku / 0.0032) * np.exp(-t_ku * 190.0)
+        dmp_env = (t_ku / 0.0032) * np.exp(1.0 - t_ku / 0.0032) * np.exp(-t_ku * 180.0)
         damper_wave = self._modal_wood_resonator(dmp_env.astype(np.float32), self.sr, [(68.0, 140.0, 0.70), (136.0, 210.0, 0.32)])
-        self.mech_key_up_damper = self._convolve_with_soundboard(damper_wave, wet=0.40)
+        self.mech_key_up_damper = self._convolve_with_soundboard(damper_wave, wet=0.42)
         self.mech_key_up_damper /= (np.max(np.abs(self.mech_key_up_damper)) + 1e-8)
-        self.mech_key_up_damper *= 0.065
+        self.mech_key_up_damper *= 0.16
 
-        pd_len = int(self.sr * 0.085)
-        t_pd = np.linspace(0.0, 0.085, pd_len, endpoint=False, dtype=np.float32)
-        pd_env = (t_pd / 0.0040) * np.exp(1.0 - t_pd / 0.0040) * np.exp(-t_pd * 115.0)
-        pd_wave = self._modal_wood_resonator(pd_env.astype(np.float32), self.sr, [(42.0, 85.0, 0.90), (84.0, 135.0, 0.45)])
+        pd_len = int(self.sr * 0.14)
+        t_pd = np.linspace(0.0, 0.14, pd_len, endpoint=False, dtype=np.float32)
+        pd_env = (t_pd / 0.0040) * np.exp(1.0 - t_pd / 0.0040) * np.exp(-t_pd * 85.0)
+        pd_wave = self._modal_wood_resonator(pd_env.astype(np.float32), self.sr, [(42.0, 80.0, 0.90), (84.0, 125.0, 0.45)])
         self.mech_pedal_down_thud = self._convolve_with_soundboard(pd_wave, wet=0.45)
         self.mech_pedal_down_thud /= (np.max(np.abs(self.mech_pedal_down_thud)) + 1e-8)
-        self.mech_pedal_down_thud *= 0.095
+        self.mech_pedal_down_thud *= 0.22
 
-        hw_len = int(self.sr * 0.18)
-        t_hw = np.linspace(0.0, 0.18, hw_len, endpoint=False, dtype=np.float32)
-        felt_lift = (t_hw / 0.012) * np.exp(1.0 - t_hw / 0.012) * np.exp(-t_hw * 38.0)
+        hw_len = int(self.sr * 0.26)
+        t_hw = np.linspace(0.0, 0.26, hw_len, endpoint=False, dtype=np.float32)
+        felt_lift = (t_hw / 0.012) * np.exp(1.0 - t_hw / 0.012) * np.exp(-t_hw * 28.0)
         self.mech_pedal_harp_wash = self._convolve_with_soundboard(
             self._modal_wood_resonator(felt_lift.astype(np.float32), self.sr, [(65.0, 55.0, 0.55), (130.0, 75.0, 0.35)]),
             wet=0.55
         )
         self.mech_pedal_harp_wash /= (np.max(np.abs(self.mech_pedal_harp_wash)) + 1e-8)
-        self.mech_pedal_harp_wash *= 0.035
+        self.mech_pedal_harp_wash *= 0.090
 
-        pu_len = int(self.sr * 0.070)
-        t_pu = np.linspace(0.0, 0.070, pu_len, endpoint=False, dtype=np.float32)
-        pu_env = (t_pu / 0.0035) * np.exp(1.0 - t_pu / 0.0035) * np.exp(-t_pu * 145.0)
-        pu_wave = self._modal_wood_resonator(pu_env.astype(np.float32), self.sr, [(48.0, 95.0, 0.80), (96.0, 150.0, 0.40)])
-        self.mech_pedal_up_thud = self._convolve_with_soundboard(pu_wave, wet=0.40)
+        pu_len = int(self.sr * 0.12)
+        t_pu = np.linspace(0.0, 0.12, pu_len, endpoint=False, dtype=np.float32)
+        pu_env = (t_pu / 0.0035) * np.exp(1.0 - t_pu / 0.0035) * np.exp(-t_pu * 105.0)
+        pu_wave = self._modal_wood_resonator(pu_env.astype(np.float32), self.sr, [(48.0, 90.0, 0.80), (96.0, 140.0, 0.40)])
+        self.mech_pedal_up_thud = self._convolve_with_soundboard(pu_wave, wet=0.42)
         self.mech_pedal_up_thud /= (np.max(np.abs(self.mech_pedal_up_thud)) + 1e-8)
-        self.mech_pedal_up_thud *= 0.080
+        self.mech_pedal_up_thud *= 0.19
 
-        uc_len = int(self.sr * 0.060)
-        t_uc = np.linspace(0.0, 0.060, uc_len, endpoint=False, dtype=np.float32)
-        uc_env = (t_uc / 0.0038) * np.exp(1.0 - t_uc / 0.0038) * np.exp(-t_uc * 165.0)
+        uc_len = int(self.sr * 0.080)
+        t_uc = np.linspace(0.0, 0.080, uc_len, endpoint=False, dtype=np.float32)
+        uc_env = (t_uc / 0.0038) * np.exp(1.0 - t_uc / 0.0038) * np.exp(-t_uc * 145.0)
         self.mech_unacorda_shift = self._convolve_with_soundboard(
-            self._modal_wood_resonator(uc_env.astype(np.float32), self.sr, [(58.0, 115.0, 0.70), (124.0, 185.0, 0.30)]), wet=0.35
+            self._modal_wood_resonator(uc_env.astype(np.float32), self.sr, [(58.0, 115.0, 0.70), (124.0, 185.0, 0.30)]), wet=0.38
         )
         self.mech_unacorda_shift /= (np.max(np.abs(self.mech_unacorda_shift)) + 1e-8)
-        self.mech_unacorda_shift *= 0.070
+        self.mech_unacorda_shift *= 0.16
 
-        so_len = int(self.sr * 0.040)
-        t_so = np.linspace(0.0, 0.040, so_len, endpoint=False, dtype=np.float32)
-        so_env = (t_so / 0.0018) * np.exp(1.0 - t_so / 0.0018) * np.exp(-t_so * 260.0)
+        so_len = int(self.sr * 0.055)
+        t_so = np.linspace(0.0, 0.055, so_len, endpoint=False, dtype=np.float32)
+        so_env = (t_so / 0.0018) * np.exp(1.0 - t_so / 0.0018) * np.exp(-t_so * 230.0)
         self.mech_sostenuto_click = self._convolve_with_soundboard(
-            self._modal_wood_resonator(so_env.astype(np.float32), self.sr, [(78.0, 155.0, 0.65), (165.0, 240.0, 0.25)]), wet=0.35
+            self._modal_wood_resonator(so_env.astype(np.float32), self.sr, [(78.0, 155.0, 0.65), (165.0, 240.0, 0.25)]), wet=0.38
         )
         self.mech_sostenuto_click /= (np.max(np.abs(self.mech_sostenuto_click)) + 1e-8)
-        self.mech_sostenuto_click *= 0.065
+        self.mech_sostenuto_click *= 0.15
 
         self._mech_round_robin = 0
 
@@ -1554,7 +1554,7 @@ class CustomSynthAudioDriver:
             effective_width = width * (1.0 - 0.55 * bass_focus * low_bass_weight)
 
         tilt_shift = float(np.clip(p.get("pan_curve_tilt", 0) / 100.0, -1.0, 1.0)) * 0.45
-        pan_pos = float(np.clip(bridge_pos * (effective_width * 0.52) * dir_sign + tilt_shift, -0.85, 0.85))
+        pan_pos = float(np.clip(bridge_pos * (effective_width * 0.68) * dir_sign + tilt_shift, -0.88, 0.88))
 
         # Sabit Güç (Constant-Power Sin/Cos) Pan Yasası (Merkezde L=R=0.58, L^2+R^2=0.6728)
         angle = (pan_pos + 1.0) * (np.pi * 0.25)
@@ -1664,8 +1664,8 @@ class CustomSynthAudioDriver:
         stretch = 2.0 ** (float(np.clip(stretch_cents, -120.0, 150.0)) / 1200.0)
 
         B_raw = (0.000055 * np.exp((note - 60.0) / 18.5) + 0.000160 * np.exp((38.0 - note) / 11.5)) * (1.0 + 0.12 * np.tanh((note - 40.5) * 1.2))
-        treble_B_boost = 1.0 + 3.2 * (high_t_ness ** 1.65)
-        B = float(np.clip(B_raw * max(0.0, 0.30 + 0.85 * inharm_raw) * treble_B_boost, 0.0, 0.016))
+        treble_B_boost = 1.0 + 1.15 * (high_t_ness ** 1.80)
+        B = float(np.clip(B_raw * max(0.0, 0.30 + 0.85 * inharm_raw) * treble_B_boost, 0.0, 0.0085))
         f0 = 440.0 * (2.0 ** ((note - 69.0) / 12.0)) * stretch
 
         nyquist_limit = self.sr * 0.45
@@ -1686,12 +1686,12 @@ class CustomSynthAudioDriver:
         # 1. Yumuşak tuşe (pp): Tokmak keçesi serbesttir; geniş temas alanı, sinc süzgeci yüksek harmonikleri doğal biçimde yutar.
         # 2. Sert darbe (ff): Keçe aşırı sıkışır; dar temas alanı, sinc süzgeci tepe harmoniklere kadar açıktır.
         contact_width_soft = contact_width * 1.65
-        contact_width_hard = contact_width * 0.55
+        contact_width_hard = contact_width * 0.42
         strike_filter_soft = (np.abs(np.sin(k_arr * np.pi * strike_ratio)) + 0.08 * high_t_ness) * (
             np.clip(np.sinc(k_arr * contact_width_soft), 0.01, 1.0) ** (1.20 + 0.55 * high_t_ness)
         )
-        strike_filter_hard = (np.abs(np.sin(k_arr * np.pi * strike_ratio)) + 0.18 * high_t_ness) * (
-            np.clip(np.sinc(k_arr * contact_width_hard), 0.03, 1.0) ** (0.75 + 0.25 * high_t_ness)
+        strike_filter_hard = (np.abs(np.sin(k_arr * np.pi * strike_ratio)) + 0.14 * high_t_ness) * (
+            np.clip(np.sinc(k_arr * contact_width_hard), 0.03, 1.0) ** (0.58 + 0.20 * high_t_ness)
         )
 
         is_even = (k_arr % 2 == 0).astype(np.float32)
@@ -1701,7 +1701,7 @@ class CustomSynthAudioDriver:
         fc_base = f0 * (2.2 + 10.5 * np.exp(-(note - 21.0) / 32.0) + 0.85 * high_t_ness)
         warmth_scale = float(np.exp(np.clip(warmth_raw * 0.45, -1.5, 1.8)))
         spec_soft = 1.0 / ((1.0 + (fk_arr / (fc_base * 0.62 * warmth_scale)) ** 2.0) ** float(np.clip(1.25 + 0.45 * high_t_ness - 0.30 * timbre_tilt, 0.35, 4.0)))
-        spec_hard = 1.0 / ((1.0 + (fk_arr / (fc_base * max(0.25, 1.45 + 1.80 * bright_pos) * (1.0 - 0.10 * high_t_ness))) ** 2.0) ** float(np.clip(0.85 + 0.15 * high_t_ness - 0.25 * timbre_tilt, 0.25, 3.5)))
+        spec_hard = 1.0 / ((1.0 + (fk_arr / (fc_base * max(0.25, 1.85 + 2.35 * bright_pos) * (1.0 - 0.12 * high_t_ness))) ** 2.0) ** float(np.clip(0.78 + 0.14 * high_t_ness - 0.25 * timbre_tilt, 0.25, 3.5)))
 
         sub_shape = 1.45 * np.exp(-((k_arr - 2.6) / 1.8) ** 2) - 0.28 * (k_arr == 1)
         mid_shape = 0.65 * np.exp(-((k_arr - 2.0) / 1.6) ** 2)
@@ -1715,8 +1715,8 @@ class CustomSynthAudioDriver:
         modal_boost = np.exp(np.clip(exponent_boost * 0.65, -2.8, 2.6)) * even_odd_weight
 
         tilt_shift = float(np.clip((0.50 - timbre_tilt) * 0.65, -1.2, 1.8))
-        rolloff_body = max(0.18, 0.52 + 0.48 * (high_t_ness ** 1.15) + tilt_shift)
-        rolloff_bright = max(0.12, 0.36 + 0.26 * (high_t_ness ** 1.15) + tilt_shift * 0.85)
+        rolloff_body = max(0.18, 0.52 + 0.44 * (high_t_ness ** 1.15) + tilt_shift)
+        rolloff_bright = max(0.12, 0.34 + 0.18 * (high_t_ness ** 1.15) + tilt_shift * 0.85)
 
         # 1. Temel Darbe Tablosu (pp - Yumuşak Tuşe): Kadife, yuvarlak gövde, hızlı üst harmonik düşüşü
         amp_body_k = strike_filter_soft * spec_soft * modal_boost / (k_arr ** rolloff_body)
@@ -1740,7 +1740,7 @@ class CustomSynthAudioDriver:
         else:
             t_decay = np.where(self.t_env < 2.15, self.t_env, 2.15 + 0.45 * np.tanh((self.t_env - 2.15) / 0.45)).astype(np.float32)[None, :]
 
-        treble_harm_damping = 1.0 + high_t_ness * float(np.clip(0.55 - 0.15 * timbre_tilt, 0.15, 2.0)) * ((k_arr - 1.0) ** 1.35)
+        treble_harm_damping = 1.0 + high_t_ness * float(np.clip(0.38 - 0.12 * timbre_tilt, 0.12, 1.6)) * ((k_arr - 1.0) ** 1.30)
         gamma_vertical = (
             (0.055 + 0.55 * np.exp(min(note - 60.0, 26.0) / 23.0))
             + (0.00028 + 0.00022 * float(np.clip(1.0 - bright_raw, 0.0, 2.5))) * fk_arr * treble_harm_damping
@@ -1808,16 +1808,16 @@ class CustomSynthAudioDriver:
 
         conv_b = np.fft.irfft(np.fft.rfft(body_wave, n=self.fft_len) * self.soundboard_ir_fft, n=self.fft_len)[:self.string_len].astype(np.float32)
         conv_br = np.fft.irfft(np.fft.rfft(bright_wave, n=self.fft_len) * self.soundboard_ir_fft, n=self.fft_len)[:self.string_len].astype(np.float32)
-        direct_mix = float(np.clip(0.24 * high_t_ness + 0.24 * (high_t_ness ** 1.4), 0.0, 0.50))
+        direct_mix = float(np.clip(0.10 * high_t_ness + 0.08 * (high_t_ness ** 1.4), 0.0, 0.20))
         body_wave = ((1.0 - direct_mix) * conv_b + direct_mix * body_wave).astype(np.float32)
         bright_wave = ((1.0 - direct_mix) * conv_br + direct_mix * bright_wave).astype(np.float32)
 
         if atk_ms >= 0:
-            atk_samples_soft = max(16, int(self.sr * (max(1.2, atk_ms * 1.5 * (1.0 - 0.45 * high_t_ness)) / 1000.0)))
+            atk_samples_soft = max(12, int(self.sr * (max(0.8, atk_ms * 1.10 * (1.0 - 0.45 * high_t_ness)) / 1000.0)))
             atk_ramp_soft = (0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, atk_samples_soft, dtype=np.float32)))).astype(np.float32)
             body_wave[:atk_samples_soft] *= atk_ramp_soft
 
-            atk_samples_hard = max(8, int(self.sr * (max(0.4, atk_ms * 0.7 * (1.0 - 0.60 * high_t_ness)) / 1000.0)))
+            atk_samples_hard = max(6, int(self.sr * (max(0.3, atk_ms * 0.45 * (1.0 - 0.55 * high_t_ness)) / 1000.0)))
             atk_ramp_hard = (0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, atk_samples_hard, dtype=np.float32)))).astype(np.float32)
             bright_wave[:atk_samples_hard] *= atk_ramp_hard
         else:
@@ -1868,19 +1868,19 @@ class CustomSynthAudioDriver:
                 (min(nyquist_limit * 0.75, max(160.0, f0 * 0.50)), 160.0 + 110.0 * key_pos, 0.35 * bell_factor),
             ]
             if high_t_ness > 0.15:
-                duplex_g = 0.42 * high_t_ness * bell_factor
-                f_dup1 = min(nyquist_limit * 0.82, max(1200.0, f0 * 1.50))
-                f_dup2 = min(nyquist_limit * 0.86, max(2400.0, f0 * 2.02))
-                bridge_modes_hard.append((f_dup1, 180.0 + 90.0 * high_t_ness, duplex_g))
-                if f_dup2 < nyquist_limit * 0.85:
-                    bridge_modes_hard.append((f_dup2, 240.0 + 110.0 * high_t_ness, duplex_g * 0.65))
+                duplex_g = 0.14 * high_t_ness * bell_factor
+                f_dup1 = min(nyquist_limit * 0.78, max(1200.0, f0 * 1.50))
+                f_dup2 = min(nyquist_limit * 0.82, max(2400.0, f0 * 2.02))
+                bridge_modes_hard.append((f_dup1, 420.0 + 180.0 * high_t_ness, duplex_g))
+                if f_dup2 < nyquist_limit * 0.80:
+                    bridge_modes_hard.append((f_dup2, 540.0 + 220.0 * high_t_ness, duplex_g * 0.45))
 
             wood_thump_soft = self._modal_wood_resonator(felt_pulse_soft.astype(np.float32), self.sr, bridge_modes_soft)
             wood_thump_soft = self._convolve_with_soundboard(wood_thump_soft, wet=0.55)
             wood_thump_soft /= (np.max(np.abs(wood_thump_soft)) + 1e-8)
 
             wood_thump_hard = self._modal_wood_resonator(felt_pulse_hard.astype(np.float32), self.sr, bridge_modes_hard)
-            wood_thump_hard = self._convolve_with_soundboard(wood_thump_hard, wet=max(0.18, 0.40 - 0.20 * high_t_ness))
+            wood_thump_hard = self._convolve_with_soundboard(wood_thump_hard, wet=max(0.38, 0.50 - 0.10 * high_t_ness))
             wood_thump_hard /= (np.max(np.abs(wood_thump_hard)) + 1e-8)
 
             ramp_in = min(24, w_len // 4)
