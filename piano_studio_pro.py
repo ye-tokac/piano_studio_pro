@@ -1277,7 +1277,7 @@ class SfizzPedalboardBridge:
         self._remove_null_sink()
 
 class CustomSynthAudioDriver:
-    def __init__(self, prewarm: bool = True):
+    def __init__(self, prewarm: bool = True, dna_profile=None):
         self.sr = get_native_samplerate(None)
         self.blocksize = 1024
         self.stream = None
@@ -1285,6 +1285,7 @@ class CustomSynthAudioDriver:
         self.output_device = None
         self.mute_strings = False
         self.bypass_fx = False
+        self.dna_profile = dna_profile if dna_profile is not None else load_piano_dna_profile()
         self.acoustic_params = DEFAULT_ACOUSTIC_PARAMS.copy()
         self.fx_rack = PedalboardMasterRack(self.sr)
         self.cmd_queue = deque()
@@ -1658,15 +1659,19 @@ class CustomSynthAudioDriver:
         t_ness = float(1.0 / (1.0 + np.exp((58.0 - note) / 7.5)))
         high_t_ness = float(np.clip((note - 60.0) / 48.0, 0.0, 1.0))
 
-        norm_key = (note - 60.0) / 44.0
-        treble_stretch_tame = max(0.20, 1.0 - 0.55 * (high_t_ness ** 1.3))
-        stretch_cents = (1.4 * norm_key + 9.0 * (norm_key ** 3)) * (0.40 + 0.65 * float(np.clip(inharm_raw, -3.0, 4.0))) * treble_stretch_tame
-        stretch = 2.0 ** (float(np.clip(stretch_cents, -120.0, 150.0)) / 1200.0)
+        use_dna = self.dna_profile is not None and self.dna_profile.has_note(note)
+        if use_dna:
+            f0, B = self.dna_profile.compute_pitch_and_inharmonicity(note, inharm_raw)
+        else:
+            norm_key = (note - 60.0) / 44.0
+            treble_stretch_tame = max(0.20, 1.0 - 0.55 * (high_t_ness ** 1.3))
+            stretch_cents = (1.4 * norm_key + 9.0 * (norm_key ** 3)) * (0.40 + 0.65 * float(np.clip(inharm_raw, -3.0, 4.0))) * treble_stretch_tame
+            stretch = 2.0 ** (float(np.clip(stretch_cents, -120.0, 150.0)) / 1200.0)
 
-        B_raw = (0.000055 * np.exp((note - 60.0) / 18.5) + 0.000160 * np.exp((38.0 - note) / 11.5)) * (1.0 + 0.12 * np.tanh((note - 40.5) * 1.2))
-        treble_B_boost = 1.0 + 3.2 * (high_t_ness ** 1.65)
-        B = float(np.clip(B_raw * max(0.0, 0.30 + 0.85 * inharm_raw) * treble_B_boost, 0.0, 0.016))
-        f0 = 440.0 * (2.0 ** ((note - 69.0) / 12.0)) * stretch
+            B_raw = (0.000055 * np.exp((note - 60.0) / 18.5) + 0.000160 * np.exp((38.0 - note) / 11.5)) * (1.0 + 0.12 * np.tanh((note - 40.5) * 1.2))
+            treble_B_boost = 1.0 + 3.2 * (high_t_ness ** 1.65)
+            B = float(np.clip(B_raw * max(0.0, 0.30 + 0.85 * inharm_raw) * treble_B_boost, 0.0, 0.016))
+            f0 = 440.0 * (2.0 ** ((note - 69.0) / 12.0)) * stretch
 
         nyquist_limit = self.sr * 0.45
         max_partials = int(max(10, round(72 * ((1.0 - 0.52 * high_t_ness) ** 1.15))))
@@ -1718,10 +1723,13 @@ class CustomSynthAudioDriver:
         rolloff_body = max(0.18, 0.52 + 0.48 * (high_t_ness ** 1.15) + tilt_shift)
         rolloff_bright = max(0.12, 0.36 + 0.26 * (high_t_ness ** 1.15) + tilt_shift * 0.85)
 
-        # 1. Temel Darbe Tablosu (pp - Yumuşak Tuşe): Kadife, yuvarlak gövde, hızlı üst harmonik düşüşü
-        amp_body_k = strike_filter_soft * spec_soft * modal_boost / (k_arr ** rolloff_body)
-        # 2. Temel Darbe Tablosu (ff - Sert Darbe): Zengin yüksek harmonikler, güçlü akustik ışıltı ve vuruş
-        amp_bright_k = strike_filter_hard * spec_hard * max(0.35, 0.70 + 0.60 * bright_raw) * modal_boost / (k_arr ** rolloff_bright)
+        if use_dna:
+            amp_body_k, amp_bright_k, gamma_vertical, gamma_horiz_dna = self.dna_profile.build_partial_model(note, k_arr, p)
+        else:
+            # 1. Temel Darbe Tablosu (pp - Yumuşak Tuşe): Kadife, yuvarlak gövde, hızlı üst harmonik düşüşü
+            amp_body_k = strike_filter_soft * spec_soft * modal_boost / (k_arr ** rolloff_body)
+            # 2. Temel Darbe Tablosu (ff - Sert Darbe): Zengin yüksek harmonikler, güçlü akustik ışıltı ve vuruş
+            amp_bright_k = strike_filter_hard * spec_hard * max(0.35, 0.70 + 0.60 * bright_raw) * modal_boost / (k_arr ** rolloff_bright)
 
         is_unlooped_treble = (note >= 88)
         if is_unlooped_treble:
@@ -1740,13 +1748,15 @@ class CustomSynthAudioDriver:
         else:
             t_decay = np.where(self.t_env < 2.15, self.t_env, 2.15 + 0.45 * np.tanh((self.t_env - 2.15) / 0.45)).astype(np.float32)[None, :]
 
-        treble_harm_damping = 1.0 + high_t_ness * float(np.clip(0.55 - 0.15 * timbre_tilt, 0.15, 2.0)) * ((k_arr - 1.0) ** 1.35)
-        gamma_vertical = (
-            (0.055 + 0.55 * np.exp(min(note - 60.0, 26.0) / 23.0))
-            + (0.00028 + 0.00022 * float(np.clip(1.0 - bright_raw, 0.0, 2.5))) * fk_arr * treble_harm_damping
-            + (2.4e-8 + 2.2e-8 * min(1.0, B * 400.0)) * (fk_arr ** 2)
-            + (0.35 - 0.10 * high_t_ness) * np.interp(fk_arr, self.bridge_freqs_grid, self.bridge_admittance_curve) * ((f0 / 260.0) ** 0.48)
-        )
+        if not use_dna:
+            treble_harm_damping = 1.0 + high_t_ness * float(np.clip(0.55 - 0.15 * timbre_tilt, 0.15, 2.0)) * ((k_arr - 1.0) ** 1.35)
+            gamma_vertical = (
+                (0.055 + 0.55 * np.exp(min(note - 60.0, 26.0) / 23.0))
+                + (0.00028 + 0.00022 * float(np.clip(1.0 - bright_raw, 0.0, 2.5))) * fk_arr * treble_harm_damping
+                + (2.4e-8 + 2.2e-8 * min(1.0, B * 400.0)) * (fk_arr ** 2)
+                + (0.35 - 0.10 * high_t_ness) * np.interp(fk_arr, self.bridge_freqs_grid, self.bridge_admittance_curve) * ((f0 / 260.0) ** 0.48)
+            )
+            gamma_horiz_dna = None
 
         rng_note = np.random.default_rng(1000 + note * 37)
         ds_scale = max(0.28, 1.0 - 0.45 * high_t_ness)
@@ -1768,9 +1778,13 @@ class CustomSynthAudioDriver:
             )
 
         horiz_share = np.clip((0.32 + 0.18 * high_t_ness + 0.50 / (1.0 + np.exp((note - 48.0) / 8.5))) * np.exp(-((k_arr - 1.0) / 6.5) ** 1.45), 0.04, 0.78)[:, None]
+        if gamma_horiz_dna is not None:
+            gamma_slow_col = gamma_horiz_dna[:, None]
+        else:
+            gamma_slow_col = gamma_vertical[:, None] * 0.16 + 0.028 + 0.00055 * fk_arr[:, None] + 1.1e-7 * (fk_arr[:, None] ** 2)
         two_stage_decay = (
             (1.0 - horiz_share) * np.exp(-gamma_vertical[:, None] * t_decay) * beating_matrix
-            + horiz_share * np.exp(-(gamma_vertical[:, None] * 0.16 + 0.028 + 0.00055 * fk_arr[:, None] + 1.1e-7 * (fk_arr[:, None] ** 2)) * t_decay)
+            + horiz_share * np.exp(-gamma_slow_col * t_decay)
         ).astype(np.float32)
 
         body_wave = np.zeros(self.string_len, dtype=np.float32)
@@ -1808,7 +1822,10 @@ class CustomSynthAudioDriver:
 
         conv_b = np.fft.irfft(np.fft.rfft(body_wave, n=self.fft_len) * self.soundboard_ir_fft, n=self.fft_len)[:self.string_len].astype(np.float32)
         conv_br = np.fft.irfft(np.fft.rfft(bright_wave, n=self.fft_len) * self.soundboard_ir_fft, n=self.fft_len)[:self.string_len].astype(np.float32)
-        direct_mix = float(np.clip(0.24 * high_t_ness + 0.24 * (high_t_ness ** 1.4), 0.0, 0.50))
+        if use_dna:
+            direct_mix = 0.82
+        else:
+            direct_mix = float(np.clip(0.24 * high_t_ness + 0.24 * (high_t_ness ** 1.4), 0.0, 0.50))
         body_wave = ((1.0 - direct_mix) * conv_b + direct_mix * body_wave).astype(np.float32)
         bright_wave = ((1.0 - direct_mix) * conv_br + direct_mix * bright_wave).astype(np.float32)
 
@@ -2501,7 +2518,7 @@ class CustomSynthAudioDriver:
         mech_overrides: dict | None = None,
     ) -> "CustomSynthAudioDriver":
         """Çevrimdışı WAV render için yalıtılmış geçici sentezleyici sürücüsü hazırlar."""
-        temp = CustomSynthAudioDriver(prewarm=False)
+        temp = CustomSynthAudioDriver(prewarm=False, dna_profile=self.dna_profile)
         temp.sr = self.sr
         temp._init_DSP_tables_and_reverb()
         temp.acoustic_params = self.acoustic_params.copy()
@@ -2710,6 +2727,7 @@ class CrossPlatformKeyboardBridge(QObject):
 
 
 from src.audio.metronome import MetronomeEngine
+from src.audio.piano_dna_profile import load_piano_dna_profile
 from src.audio.sample_exporter import (
     DEFAULT_SILENCE_THRESHOLD_DB,
     EXPORT_MODES,
