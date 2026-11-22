@@ -1719,20 +1719,6 @@ class CustomSynthAudioDriver:
         # 2. Temel Darbe Tablosu (ff - Sert Darbe): Zengin yüksek harmonikler, güçlü akustik ışıltı ve vuruş
         amp_bright_k = strike_filter_hard * spec_hard * max(0.35, 0.70 + 0.60 * bright_raw) * modal_boost / (k_arr ** rolloff_bright)
 
-        if not hasattr(self, "steinway_cal"):
-            self.steinway_cal = SteinwayCalibrationProfile()
-        cal_curves = self.steinway_cal.get_note_curves(note, num_partials) if self.steinway_cal.is_loaded else None
-        if cal_curves is not None:
-            sw_pp, sw_ff, _sw_dec = cal_curves
-            # Ölçülen Steinway harmonik zarfını ana tını olarak uygula, kullanıcı sürgülerini ince ayar (EQ) olarak koru
-            b_norm = amp_body_k / (np.max(amp_body_k) + 1e-9)
-            br_norm = amp_bright_k / (np.max(amp_bright_k) + 1e-9)
-            sw_pp_n = sw_pp / (np.max(sw_pp) + 1e-9)
-            sw_ff_n = sw_ff / (np.max(sw_ff) + 1e-9)
-            eq_tilt = (k_arr ** float(np.clip((bright_raw - 0.72) * 0.45, -0.5, 0.5)))
-            amp_body_k = (0.82 * sw_pp_n + 0.18 * b_norm) * eq_tilt
-            amp_bright_k = (0.82 * sw_ff_n + 0.18 * br_norm) * eq_tilt * max(0.35, 0.70 + 0.60 * bright_raw)
-
         is_unlooped_treble = (note >= 72)
         if is_unlooped_treble:
             loop_start = self.string_len - self.env_step * 4
@@ -1757,8 +1743,6 @@ class CustomSynthAudioDriver:
             + (2.4e-8 + 5.0e-8 * B * 1e4) * (fk_arr ** 2)
             + (0.35 - 0.10 * high_t_ness) * np.interp(fk_arr, self.bridge_freqs_grid, self.bridge_admittance_curve) * ((f0 / 260.0) ** 0.48)
         )
-        if cal_curves is not None:
-            gamma_vertical = 0.25 * gamma_vertical + 0.75 * cal_curves[2]
 
         rng_note = np.random.default_rng(1000 + note * 37)
         ds_scale = max(0.28, 1.0 - 0.45 * high_t_ness)
@@ -2616,7 +2600,6 @@ class CrossPlatformKeyboardBridge(QObject):
 
 
 from src.audio.metronome import MetronomeEngine
-from src.audio.steinway_calibration import SteinwayCalibrationProfile
 from src.midi.sequencer import SequencerPlayer
 
 
