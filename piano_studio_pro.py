@@ -2600,6 +2600,11 @@ class CrossPlatformKeyboardBridge(QObject):
 
 
 from src.audio.metronome import MetronomeEngine
+from src.audio.sample_exporter import (
+    VELOCITY_LAYERS_SINGLE,
+    VELOCITY_LAYERS_TRIPLE,
+    export_all_synth_notes,
+)
 from src.midi.sequencer import SequencerPlayer
 
 
@@ -10212,6 +10217,13 @@ class PianoStudioPro(QMainWindow):
         hl_sp2.addWidget(btn_save_sp)
         hl_sp2.addWidget(btn_del_sp)
         vl_sp.addLayout(hl_sp2)
+
+        btn_export_88 = QPushButton("🎙️ Tüm 88 Tuşu Tek Tek WAV Kaydet")
+        btn_export_88.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        btn_export_88.setStyleSheet("background-color: #264653; color: #ffd166; font-weight: bold; padding: 5px;")
+        btn_export_88.clicked.connect(self.export_all_synth_notes_to_wav)
+        vl_sp.addWidget(btn_export_88)
+
         left_vl.addWidget(grp_snd_prof)
 
         # --- 2. PEDALBOARD EFEKT (FX) PROFİL YÖNETİCİSİ ---
@@ -12548,6 +12560,58 @@ class PianoStudioPro(QMainWindow):
         if self.custom_driver.render_events_offline_to_wav(self.recorded_events, out_wav):
             self.lbl_rec_status.setText(f"Dışa aktarıldı: {os.path.basename(out_wav)}")
             QMessageBox.information(self, "Başarılı", f"Dosya oluşturuldu:\n{out_wav}")
+
+    def export_all_synth_notes_to_wav(self):
+        from PyQt6.QtWidgets import QProgressDialog
+
+        msg_box = QMessageBox(self)
+        msg_box.setWindowTitle("88 Tuş WAV Örnekleri Kaydet")
+        msg_box.setText("Fiziksel sentezleyicinin tüm 88 tuşu (A0 - C8) tek tek WAV olarak kaydedilecek.")
+        btn_single = msg_box.addButton("Tek Katman (88 WAV - mf)", QMessageBox.ButtonRole.AcceptRole)
+        btn_triple = msg_box.addButton("3 Dinamik Katman (264 WAV - pp/mf/ff)", QMessageBox.ButtonRole.AcceptRole)
+        msg_box.addButton("İptal", QMessageBox.ButtonRole.RejectRole)
+        msg_box.exec()
+        clicked = msg_box.clickedButton()
+        if clicked == btn_single:
+            layers = VELOCITY_LAYERS_SINGLE
+        elif clicked == btn_triple:
+            layers = VELOCITY_LAYERS_TRIPLE
+        else:
+            return
+
+        out_dir = QFileDialog.getExistingDirectory(self, "Kayıt Klasörü Seçin", RECORDINGS_DIR)
+        if not out_dir:
+            return
+        target_dir = os.path.join(out_dir, f"synth_88_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}")
+
+        total_cnt = len(layers) * 88
+        prog = QProgressDialog("88 tuş WAV olarak işleniyor...", "İptal", 0, total_cnt, self)
+        prog.setWindowTitle("Fiziksel Sentezleyici Dışa Aktarım")
+        prog.setWindowModality(Qt.WindowModality.WindowModal)
+        prog.setMinimumDuration(0)
+
+        def on_progress(idx: int, _total: int, fname: str) -> bool:
+            prog.setValue(idx - 1)
+            prog.setLabelText(f"Kaydediliyor ({idx}/{total_cnt}): {fname}")
+            QApplication.processEvents()
+            return not prog.wasCanceled()
+
+        try:
+            res = export_all_synth_notes(
+                self.custom_driver.render_events_offline_to_wav,
+                target_dir,
+                layers=layers,
+                hold_sec=2.2,
+                progress_cb=on_progress,
+            )
+            prog.setValue(total_cnt)
+            QMessageBox.information(
+                self,
+                "Tamamlandı",
+                f"{res['exported']}/{res['total']} nota WAV olarak kaydedildi:\n{target_dir}",
+            )
+        except Exception as exc:
+            QMessageBox.critical(self, "Hata", f"88 tuş dışa aktarımı başarısız: {exc}")
 
     def _get_pulse_default_monitor(self):
         try:
