@@ -408,7 +408,7 @@ DEFAULT_PROFILE = {
     "octave": 4,
     "transpose": 0,
     "default_velocity": 100,
-    "humanize": 6,
+    "humanize": 0,
     "pc_velocity_rules": [],
     "midi_velocity_offsets": [],
     "custom_mapping": {}
@@ -2077,8 +2077,8 @@ class CustomSynthAudioDriver:
                         v["key_down"] = False
                         v["retriggered"] = True
 
-                retrig_swell = 1.0 + min(0.12, existing_energy * 0.14)
-                retrig_bright_boost = 1.0 + min(0.18, existing_energy * 0.20)
+                retrig_swell = 1.0
+                retrig_bright_boost = 1.0
 
                 if len(self.voices) >= 64:
                     self.voices.sort(key=lambda x: (not x["retriggered"], x["key_down"], x["rel_env"] * x["sustain_env"]), reverse=True)
@@ -2241,12 +2241,14 @@ class CustomSynthAudioDriver:
         if self.voices:
             base_rel_s = max(8, p.get("release_ms", 230)) / 1000.0
             rel_mul = float(np.exp(-4.6 / (base_rel_s * self.sr)))
-            retrig_mul = float(np.exp(-4.6 / (0.038 * self.sr)))
+            retrig_mul = float(np.exp(-4.6 / (0.007 * self.sr)))
             use_half = (0.03 < self.sustain_level < 0.92)
             half_mul = float(np.exp(-4.6 / (base_rel_s * (16.0 ** (self.sustain_level ** 0.85)) * self.sr))) if use_half else rel_mul
 
-            active_sounding = sum(1 for v in self.voices if not v["retriggered"])
-            target_poly_scale = master_gain / np.sqrt(1.0 + max(0, active_sounding - 1) * 0.35)
+            effective_poly = sum(
+                v["rel_env"] * v["sustain_env"] for v in self.voices if not v["retriggered"]
+            )
+            target_poly_scale = master_gain / np.sqrt(1.0 + max(0.0, effective_poly - 1.0) * 0.12)
             if self._smooth_poly_scale is None:
                 self._smooth_poly_scale = target_poly_scale
             poly_start = float(self._smooth_poly_scale)
@@ -11584,7 +11586,7 @@ class PianoStudioPro(QMainWindow):
         self.spn_octave.setValue(self.profile_data.get("octave", 4))
         self.spn_transpose.setValue(self.profile_data.get("transpose", 0))
         self.spn_def_vel.setValue(self.profile_data.get("default_velocity", 100))
-        self.spn_humanize.setValue(self.profile_data.get("humanize", 6))
+        self.spn_humanize.setValue(self.profile_data.get("humanize", 0))
         self.spn_octave.blockSignals(False)
         self.spn_transpose.blockSignals(False)
         self.spn_def_vel.blockSignals(False)
