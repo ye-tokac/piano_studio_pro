@@ -52,9 +52,7 @@ configure_webengine_env()
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWebEngineCore import QWebEngineSettings, QWebEnginePage
 
-import rtmidi
 import soundfile as sf
-import mido
 
 from src.utils.constants import (
     CONFIG_DIR,
@@ -121,9 +119,22 @@ from src.audio.sample_exporter import (
     export_synth_dataset,
     trim_audio_at_threshold,
 )
+from src.midi.input_mapper import (
+    apply_midi_velocity_offsets as _apply_midi_velocity_offsets,
+    calculate_pc_velocity as _calculate_pc_velocity,
+    resolve_key_to_midi_notes as _resolve_key_to_midi_notes,
+)
 from src.midi.keyboard_bridge import CrossPlatformKeyboardBridge
+from src.midi.midi_io import MidiIOManager
 from src.midi.piece_parser import PieceLoaderThread, PieceStepParser
+from src.midi.recorder import (
+    delete_recording_file,
+    list_library_files,
+    rename_recording_file,
+    write_smf_to_disk,
+)
 from src.midi.sequencer import SequencerPlayer
+from src.midi.velocity_curve import LEVEL_NAMES as VELOCITY_LEVEL_NAMES, VelocityCurveModel
 from src.ui.widgets.fx_graphs import (
     InteractiveCompressorGraphWidget,
     InteractiveEQGraphWidget,
@@ -2214,6 +2225,7 @@ class PianoStudioPro(QMainWindow):
         self.synth_debounce_timer.setSingleShot(True)
         self.synth_debounce_timer.timeout.connect(self._commit_synth_params_to_engine)
 
+        self.midi_io = MidiIOManager()
         self.midi_out = None
         self.virtual_midi_out = None
         self.init_midi()
@@ -2753,54 +2765,23 @@ class PianoStudioPro(QMainWindow):
             self.cmb_calib_profile.addItem(name)
 
     def init_midi(self):
-        if IS_LINUX:
-            try:
-                self.virtual_midi_out = rtmidi.MidiOut()
-                self.virtual_midi_out.open_virtual_port("PianoStudio_Out")
-            except Exception as exc:
-                logger.info(f"Sanal MIDI çıkışı açılamadı: {exc}")
-        try:
-            self.midi_out = rtmidi.MidiOut()
-        except Exception:
-            self.midi_out = None
+        self.midi_io.init_outputs()
+        self.midi_out = self.midi_io.midi_out
+        self.virtual_midi_out = self.midi_io.virtual_midi_out
 
     def get_midi_ports(self):
-        ports = ["Virtual (Carla - PianoStudio_Out)"] if IS_LINUX else ["Yok (Dahili Sürücü)"]
-        if self.midi_out:
-            try:
-                for p in self.midi_out.get_ports():
-                    ports.append(p)
-            except Exception as exc:
-                logger.info(f"MIDI çıkış portları alınamadı: {exc}")
-        return ports
+        return self.midi_io.get_output_ports()
 
     def select_midi_port(self, port_text):
         if not port_text:
             return
         self.global_settings["midi_port_name"] = port_text
-        if not self.midi_out:
-            return
-        try:
-            if self.midi_out.is_port_open():
-                self.midi_out.close_port()
-            if not port_text.startswith("Virtual") and not port_text.startswith("Yok"):
-                ports = self.midi_out.get_ports()
-                if port_text in ports:
-                    self.midi_out.open_port(ports.index(port_text))
-        except Exception as exc:
-            logger.warn(f"MIDI çıkış portu seçilemedi ({port_text}): {exc}")
+        self.midi_io.select_output_port(port_text)
         self.save_global_settings()
         self.clear_all_focus()
 
     def send_raw_midi(self, msg):
-        with self._midi_lock:
-            try:
-                if self.midi_out and self.midi_out.is_port_open():
-                    self.midi_out.send_message(msg)
-                elif self.virtual_midi_out:
-                    self.virtual_midi_out.send_message(msg)
-            except Exception as exc:
-                logger.info(f"Ham MIDI gönderim uyarısı: {exc}")
+        self.midi_io.send_raw_midi(msg)
 
     # --- TAM EKRAN (NOTA KAĞIDI VE AKIŞ MODU) & KENAR ÇEKMECE YÖNETİMİ ---
     def toggle_canvas_fullscreen(self):
@@ -6721,56 +6702,18 @@ class PianoStudioPro(QMainWindow):
 
     # --- ŞİDDET HESAPLAMA MOTORU ---
     def apply_midi_velocity_offsets(self, midi_note: int, current_vel: int) -> int:
-        offset_total = 0
-        rules = self.profile_data.get("midi_velocity_offsets", [])
-        for r in rules:
-            s_m = spn_to_midi(r.get("start", ""))
-            e_str = r.get("end", "").strip()
-            if s_m is not None and e_str:
-                e_m = spn_to_midi(e_str)
-                if e_m is not None and min(s_m, e_m) <= midi_note <= max(s_m, e_m):
-                    offset_total = r.get("offset", 0)
-        for r in rules:
-            s_m = spn_to_midi(r.get("start", ""))
-            e_str = r.get("end", "").strip()
-            if s_m is not None and not e_str and s_m == midi_note:
-                offset_total = r.get("offset", 0)
-        return max(1, min(127, current_vel + offset_total))
+        return _apply_midi_velocity_offsets(self.profile_data, midi_note, current_vel)
 
     def calculate_velocity(self, midi_note: int) -> int:
-        base_vel = self.profile_data.get("default_velocity", 100)
-        rules = self.profile_data.get("pc_velocity_rules", [])
-        for r in rules:
-            s_m = spn_to_midi(r.get("start", ""))
-            e_str = r.get("end", "").strip()
-            if s_m is not None and e_str:
-                e_m = spn_to_midi(e_str)
-                if e_m is not None and min(s_m, e_m) <= midi_note <= max(s_m, e_m):
-                    base_vel = r.get("vel", 100)
-        for r in rules:
-            s_m = spn_to_midi(r.get("start", ""))
-            e_str = r.get("end", "").strip()
-            if s_m is not None and not e_str and s_m == midi_note:
-                base_vel = r.get("vel", 100)
-
-        hum = self.profile_data.get("humanize", 0)
-        if hum > 0:
-            base_vel += random.randint(-hum, hum)
-        return max(1, min(127, base_vel))
+        return _calculate_pc_velocity(self.profile_data, midi_note)
 
     def resolve_keys_to_midi_notes(self, key_name: str) -> list:
-        custom = self.profile_data.get("custom_mapping", {})
-        if key_name in custom:
-            return [m for spn in custom[key_name] if (m := spn_to_midi(spn)) is not None]
-        base_map = self.global_settings.get("base_keymap", {})
-        if key_name in base_map:
-            note = base_map[key_name] + (self.profile_data.get("octave", 4) - 4) * 12
-            if self.active_modifiers["shift"] and (note % 12) not in [4, 11]:
-                note += 1
-            note += self.profile_data.get("transpose", 0)
-            if 0 <= note <= 127:
-                return [note]
-        return []
+        return _resolve_key_to_midi_notes(
+            key_name,
+            self.profile_data,
+            self.global_settings.get("base_keymap", {}),
+            shift_active=bool(self.active_modifiers.get("shift", False)),
+        )
 
     def trigger_note(self, midi_note: int, pressed: bool, custom_vel: int = None, from_sequencer: bool = False):
         if pressed:
@@ -7660,15 +7603,8 @@ class PianoStudioPro(QMainWindow):
     def refresh_midi_in_ports(self):
         self.cmb_midi_in.blockSignals(True)
         self.cmb_midi_in.clear()
-        if not self.midi_in:
-            try:
-                self.midi_in = rtmidi.MidiIn()
-                self.midi_in.set_callback(self.midi_in_callback)
-            except Exception:
-                pass
-        ports = ["Yok"]
-        if self.midi_in:
-            ports.extend(self.midi_in.get_ports())
+        ports = self.midi_io.get_input_ports(callback=self.midi_in_callback)
+        self.midi_in = self.midi_io.midi_in
         self.cmb_midi_in.addItems(ports)
         saved = self.global_settings.get("midi_in_port_name", "Yok")
         if saved in ports:
@@ -7678,12 +7614,7 @@ class PianoStudioPro(QMainWindow):
     def select_midi_in_port(self, port_name):
         self.global_settings["midi_in_port_name"] = port_name
         self.save_global_settings()
-        if self.midi_in:
-            self.midi_in.close_port()
-            if port_name != "Yok":
-                ports = self.midi_in.get_ports()
-                if port_name in ports:
-                    self.midi_in.open_port(ports.index(port_name))
+        self.midi_io.select_input_port(port_name)
         self.clear_all_focus()
 
     def midi_in_callback(self, event, data=None):
@@ -7779,18 +7710,12 @@ class PianoStudioPro(QMainWindow):
     def refresh_recordings_list_ui(self, select_filename=None):
         self.lst_recordings.blockSignals(True)
         self.lst_recordings.clear()
-        valid_exts = (".mid", ".midi", ".xml", ".musicxml", ".mxl")
-        for folder, icon in [(RECORDINGS_DIR, "🎵"), (PIECES_DIR, "🎼")]:
-            if not os.path.exists(folder):
-                continue
-            files = sorted([f for f in os.listdir(folder) if f.lower().endswith(valid_exts)], reverse=True)
-            for fname in files:
-                full_p = os.path.join(folder, fname)
-                item = QListWidgetItem(f"{icon} {fname}")
-                item.setData(Qt.ItemDataRole.UserRole, full_p)
-                self.lst_recordings.addItem(item)
-                if select_filename and fname == select_filename:
-                    self.lst_recordings.setCurrentItem(item)
+        for label, fname, full_p in list_library_files(RECORDINGS_DIR, PIECES_DIR):
+            item = QListWidgetItem(label)
+            item.setData(Qt.ItemDataRole.UserRole, full_p)
+            self.lst_recordings.addItem(item)
+            if select_filename and fname == select_filename:
+                self.lst_recordings.setCurrentItem(item)
         self.lst_recordings.blockSignals(False)
         if self.lst_recordings.count() > 0 and not self.lst_recordings.currentItem():
             self.lst_recordings.setCurrentRow(0)
@@ -7809,15 +7734,15 @@ class PianoStudioPro(QMainWindow):
                 try:
                     self._rec_loader_thread.piece_ready.disconnect()
                     self._rec_loader_thread.piece_error.disconnect()
-                except Exception:
-                    pass
+                except (RuntimeError, TypeError) as exc:
+                    logger.info(f"Kayıt yükleyici sinyal ayrımı atlandı: {exc}")
                 if self._rec_loader_thread.isRunning():
                     try:
                         self._rec_loader_thread.cancel()
                         self._rec_loader_thread.quit()
                         self._rec_loader_thread.wait(100)
-                    except Exception:
-                        pass
+                    except RuntimeError as exc:
+                        logger.info(f"Kayıt yükleyici iş parçacığı durdurma uyarısı: {exc}")
 
             if not hasattr(self, "_rec_load_token"):
                 self._rec_load_token = 0
@@ -7847,14 +7772,8 @@ class PianoStudioPro(QMainWindow):
         fpath = raw_role if os.path.isabs(str(raw_role)) else os.path.join(RECORDINGS_DIR, str(raw_role))
         if not os.path.exists(fpath):
             return
-        ext = os.path.splitext(fpath)[1]
-        parent_dir = os.path.dirname(fpath)
-        safe_fname = "".join(c for c in new_name if c.isalnum() or c in (" ", "_", "-")).strip()
-        if not safe_fname.lower().endswith(ext.lower()):
-            safe_fname += ext
-        dst = os.path.join(parent_dir, safe_fname)
         try:
-            os.rename(fpath, dst)
+            safe_fname = rename_recording_file(fpath, new_name)
             self.inp_rec_name.clear()
             self.refresh_recordings_list_ui(select_filename=safe_fname)
         except Exception as e:
@@ -7866,33 +7785,14 @@ class PianoStudioPro(QMainWindow):
             return
         raw_role = item.data(Qt.ItemDataRole.UserRole)
         fpath = raw_role if os.path.isabs(str(raw_role)) else os.path.join(RECORDINGS_DIR, str(raw_role))
-        if os.path.exists(fpath):
-            try:
-                os.remove(fpath)
-                self.recorded_events.clear()
-                self.refresh_recordings_list_ui()
-                self.lbl_rec_status.setText("Dosya silindi.")
-            except Exception:
-                pass
+        if delete_recording_file(fpath):
+            self.recorded_events.clear()
+            self.refresh_recordings_list_ui()
+            self.lbl_rec_status.setText("Dosya silindi.")
         self.clear_all_focus()
 
     def _write_smf_to_disk(self, filepath):
-        mid = mido.MidiFile(ticks_per_beat=480)
-        track = mido.MidiTrack()
-        mid.tracks.append(track)
-        track.append(mido.MetaMessage('set_tempo', tempo=500000, time=0))
-        last_ticks = 0
-        for ev in sorted(self.recorded_events, key=lambda x: x["time"]):
-            abs_ticks = int(ev["time"] * 960)
-            delta = max(0, abs_ticks - last_ticks)
-            last_ticks = abs_ticks
-            if ev["type"] == "note_on":
-                track.append(mido.Message('note_on', note=ev["note"], velocity=ev["vel"], time=delta))
-            elif ev["type"] == "note_off":
-                track.append(mido.Message('note_off', note=ev["note"], velocity=0, time=delta))
-            elif ev["type"] == "cc":
-                track.append(mido.Message('control_change', control=ev["cc"], value=ev["val"], time=delta))
-        mid.save(filepath)
+        write_smf_to_disk(self.recorded_events, filepath)
 
     def toggle_recording(self, checked):
         if checked:
@@ -8288,8 +8188,7 @@ class PianoStudioPro(QMainWindow):
         self.sequencer.stop_playback()
         self.kb_bridge.stop()
         self._stop_sfizz_cleanly()
-        if self.midi_in:
-            self.midi_in.close_port()
+        self.midi_io.close_all()
         event.accept()
 
 if __name__ == "__main__":
