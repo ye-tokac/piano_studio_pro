@@ -9,132 +9,17 @@ import faulthandler
 
 faulthandler.enable()
 
-IS_WINDOWS = (sys.platform == "win32")
-IS_LINUX = sys.platform.startswith("linux")
-
-# ==============================================================================
-# 1. BÖLÜM: ÇAPRAZ PLATFORM (LINUX & WINDOWS 11) 'uv' VE VENV BAŞLATICI
-# ==============================================================================
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-VENV_DIR = os.path.join(BASE_DIR, ".venv")
 
-REQUIRED_PACKAGES = [
-    "PyQt6",
-    "PyQt6-WebEngine",
-    "python-rtmidi",
-    "sounddevice",
-    "soundfile",
-    "numpy",
-    "mido",
-    "music21",
-    "pedalboard",
-    "sentry-sdk"
-]
-if IS_LINUX:
-    REQUIRED_PACKAGES.append("evdev")
-elif IS_WINDOWS:
-    REQUIRED_PACKAGES.append("pynput")
+from src.bootstrap import (
+    IS_LINUX,
+    IS_WINDOWS,
+    REQUIRED_PACKAGES,
+    configure_webengine_env,
+    ensure_uv_virtualenv,
+)
 
-def find_or_install_uv() -> str:
-    extra_paths = [
-        BASE_DIR,
-        os.path.expanduser("~/.local/bin"),
-        os.path.expanduser("~/.cargo/bin"),
-        os.path.expandvars(r"%USERPROFILE%\.local\bin"),
-        os.path.expandvars(r"%LOCALAPPDATA%\uv")
-    ]
-    current_path = os.environ.get("PATH", "")
-    sep = ";" if IS_WINDOWS else ":"
-    for p in extra_paths:
-        if p and os.path.exists(p) and p not in current_path:
-            os.environ["PATH"] = f"{p}{sep}{os.environ.get('PATH', '')}"
-
-    uv_bin = shutil.which("uv")
-    if uv_bin:
-        return uv_bin
-
-    print("[*] 'uv' paket yöneticisi bulunamadı. Otomatik olarak indiriliyor...")
-    try:
-        if IS_WINDOWS:
-            ps_cmd = "irm https://astral.sh/uv/install.ps1 | iex"
-            subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_cmd], check=True)
-        else:
-            install_url = "https://astral.sh/uv/install.sh"
-            with urllib.request.urlopen(install_url) as response:
-                install_script = response.read()
-            subprocess.run(["sh"], input=install_script, check=True)
-    except Exception as e:
-        print(f"[!] KRİTİK HATA: 'uv' otomatik kurulamadı: {e}")
-        sys.exit(1)
-
-    for p in extra_paths:
-        exe_name = "uv.exe" if IS_WINDOWS else "uv"
-        candidate = os.path.join(p, exe_name)
-        if os.path.exists(candidate):
-            return candidate
-
-    uv_bin = shutil.which("uv")
-    if not uv_bin:
-        sys.exit(1)
-    return uv_bin
-
-def ensure_uv_virtualenv():
-    try:
-        import PyQt6
-        qt6_dir = os.path.join(os.path.dirname(PyQt6.__file__), "Qt6")
-        res_dir = os.path.join(qt6_dir, "resources")
-        loc_dir = os.path.join(qt6_dir, "translations", "qtwebengine_locales")
-        if os.path.isdir(res_dir):
-            os.environ.setdefault("QTWEBENGINE_RESOURCES_PATH", res_dir)
-        if os.path.isdir(loc_dir):
-            os.environ.setdefault("QTWEBENGINE_LOCALES_PATH", loc_dir)
-        existing_flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
-        if "--webengine-" in existing_flags:
-            os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join(
-                t for t in existing_flags.split()
-                if not t.startswith("--webengine-resources-path") and not t.startswith("--webengine-locales-path")
-            )
-        from PyQt6 import QtWebEngineWidgets
-        import rtmidi
-        import sounddevice
-        import soundfile
-        import numpy
-        import mido
-        import music21
-        import pedalboard
-        if IS_LINUX:
-            import evdev
-        elif IS_WINDOWS:
-            import pynput
-        return
-    except ImportError:
-        pass
-
-    venv_python = os.path.join(VENV_DIR, "Scripts" if IS_WINDOWS else "bin", "python.exe" if IS_WINDOWS else "python")
-    uv_bin = find_or_install_uv()
-
-    if not os.path.exists(venv_python):
-        print(f"[*] 'uv' ile sanal ortam oluşturuluyor: {VENV_DIR} ...")
-        subprocess.check_call([uv_bin, "venv", VENV_DIR])
-
-    hw_pkg = "evdev" if IS_LINUX else "pynput"
-    check_cmd = [venv_python, "-c", f"import PyQt6, PyQt6.QtWebEngineWidgets, rtmidi, sounddevice, soundfile, numpy, mido, music21, pedalboard, {hw_pkg}"]
-    if subprocess.call(check_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
-        print("[*] Eksik kütüphaneler (PyQt6-WebEngine, music21, pedalboard vb.) 'uv' ile sanal ortama kuruluyor...")
-        subprocess.check_call([uv_bin, "pip", "install", "--python", venv_python] + REQUIRED_PACKAGES)
-        print("[+] Kurulum tamamlandı!")
-
-    if os.environ.get("PIANO_VENV_ACTIVE") == "1":
-        sys.exit(1)
-
-    os.environ["PIANO_VENV_ACTIVE"] = "1"
-    if IS_WINDOWS:
-        res = subprocess.call([venv_python] + sys.argv)
-        sys.exit(res)
-    else:
-        os.execv(venv_python, [venv_python] + sys.argv)
-
-ensure_uv_virtualenv()
+ensure_uv_virtualenv(BASE_DIR)
 
 
 # ==============================================================================
@@ -149,7 +34,6 @@ import threading
 import base64
 from collections import deque
 import bisect
-import zipfile
 import numpy as np
 import ctypes
 
@@ -164,32 +48,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, pyqtSlot, QRectF, QPointF, QPoint, QUrl, QEvent
 from PyQt6.QtGui import QPainter, QPainterPath, QColor, QPen, QFont, QLinearGradient, QPolygonF, QShortcut, QKeySequence
 
-def _configure_webengine_env():
-    try:
-        import PyQt6
-        qt6_dir = os.path.join(os.path.dirname(PyQt6.__file__), "Qt6")
-        res_dir = os.path.join(qt6_dir, "resources")
-        loc_dir = os.path.join(qt6_dir, "translations", "qtwebengine_locales")
-        if not os.path.isdir(res_dir):
-            res_dir = "/usr/share/qt6/resources"
-        if not os.path.isdir(loc_dir):
-            loc_dir = "/usr/share/qt6/translations/qtwebengine_locales"
-        if os.path.isdir(res_dir):
-            os.environ.setdefault("QTWEBENGINE_RESOURCES_PATH", res_dir)
-        if os.path.isdir(loc_dir):
-            os.environ.setdefault("QTWEBENGINE_LOCALES_PATH", loc_dir)
-        flags = ["--log-level=3", "--disable-logging"]
-        existing = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
-        cleaned_existing = " ".join(
-            tok for tok in existing.split()
-            if not tok.startswith("--webengine-resources-path") and not tok.startswith("--webengine-locales-path")
-        )
-        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (cleaned_existing + " " + " ".join(flags)).strip()
-        os.environ.setdefault("QT_LOGGING_RULES", "js=false;qt.webenginecontext.debug=false")
-    except (ImportError, OSError):
-        return
-
-_configure_webengine_env()
+configure_webengine_env()
 
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWebEngineCore import QWebEngineSettings, QWebEnginePage
@@ -233,6 +92,13 @@ from src.utils.music_theory import (
 
 install_global_exception_hook()
 
+from src.storage.backup_service import export_user_data_archive, import_user_data_archive
+from src.storage.profile_repository import (
+    BUILTIN_FX_PRESETS,
+    build_default_profile_repositories,
+    sanitize_profile_name,
+)
+from src.storage.settings_store import SettingsStore
 from src.education.fingering import compute_scale_or_chord_Traversal_fingers
 from src.education.metrics import PerformanceMetricsTracker
 from src.education.notation_cache import compute_xml_hash
@@ -243,11 +109,7 @@ from src.audio.cpp_dsp import (
 )
 from src.audio.pedalboard_rack import HAS_PEDALBOARD, PedalboardMasterRack
 from src.audio.sfizz_bridge import SfizzPedalboardBridge
-# [PIANO162_HYBRID_V2_INTEGRATION]
-try:
-    from src.audio.piano162_hybrid_v2 import Piano162HybridV2Engine
-except ImportError:
-    Piano162HybridV2Engine = None
+from src.audio.piano162.hybrid_engine import Piano162HybridV2Engine
 
 
 class CustomSynthAudioDriver:
@@ -3632,6 +3494,8 @@ class PianoStudioPro(QMainWindow):
                 except OSError as exc:
                     logger.info(f"Eski Varsayılan.json temizlenemedi: {exc}")
 
+        self.settings_store = SettingsStore(CONFIG_DIR)
+        self.profile_repos = build_default_profile_repositories(CONFIG_DIR)
         self.global_settings = self.load_global_settings()
         self.profiles = self.scan_profiles()
         self.current_profile_name = "Varsayılan"
@@ -4246,79 +4110,28 @@ class PianoStudioPro(QMainWindow):
         super().mousePressEvent(event)
 
     def load_global_settings(self):
-        path = os.path.join(CONFIG_DIR, "global_settings.json")
-        settings = copy.deepcopy(DEFAULT_GLOBAL_SETTINGS)
-        if os.path.exists(path):
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    if isinstance((saved := json.load(f)), dict):
-                        for k, v in saved.items():
-                            if k == "pedals" and isinstance(v, dict):
-                                for pk, pv in v.items():
-                                    if pk in settings["pedals"] and isinstance(pv, dict):
-                                        settings["pedals"][pk].update(pv)
-                            elif k in ("synth_acoustic_params", "pedalboard_fx_params") and isinstance(v, dict):
-                                settings[k].update(v)
-                            else:
-                                settings[k] = v
-            except (OSError, json.JSONDecodeError) as exc:
-                logger.warn(f"Genel ayarlar okunamadı, varsayılanlar kullanılacak: {exc}")
-        return settings
+        return self.settings_store.load()
 
     def save_global_settings(self):
-        try:
-            with open(os.path.join(CONFIG_DIR, "global_settings.json"), "w", encoding="utf-8") as f:
-                json.dump(self.global_settings, f, indent=4, ensure_ascii=False)
-        except OSError as exc:
-            logger.warn(f"Genel ayarlar kaydedilemedi: {exc}")
+        self.settings_store.save(self.global_settings)
 
     def scan_profiles(self):
-        scenes_dir = os.path.join(CONFIG_DIR, "scenes")
-        os.makedirs(scenes_dir, exist_ok=True)
-        profs = ["Varsayılan"]
-        for folder in (scenes_dir, PROFILES_DIR):
-            if os.path.exists(folder):
-                for f in sorted(os.listdir(folder)):
-                    if f.endswith(".json") and f != "Varsayılan.json":
-                        name = f[:-5]
-                        if name not in profs:
-                            profs.append(name)
-        return profs
+        return self.profile_repos["scene"].scan()
 
     def load_profile(self, name):
-        prof = copy.deepcopy(DEFAULT_PROFILE)
-        if name == "Varsayılan":
-            return prof
-        scene_path = os.path.join(CONFIG_DIR, "scenes", f"{name}.json")
-        if os.path.exists(scene_path):
-            try:
-                with open(scene_path, "r", encoding="utf-8") as f:
-                    sc = json.load(f)
-                if isinstance(sc, dict):
-                    prof.update(sc.get("keyboard_profile", {}))
-                    if "calib_profile_data" in sc:
-                        self.calib_profile_data.update(sc["calib_profile_data"])
-                    if "synth_acoustic_params" in sc:
-                        self.global_settings["synth_acoustic_params"].update(sc["synth_acoustic_params"])
-                    if "pedalboard_fx_params" in sc:
-                        self.global_settings["pedalboard_fx_params"].update(sc["pedalboard_fx_params"])
-                return prof
-            except (OSError, json.JSONDecodeError) as exc:
-                logger.warn(f"Sahne profili okunamadı ({name}): {exc}")
-        if os.path.exists(path := os.path.join(PROFILES_DIR, f"{name}.json")):
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    if isinstance((saved := json.load(f)), dict):
-                        prof.update(saved)
-            except (OSError, json.JSONDecodeError) as exc:
-                logger.warn(f"Klavye profili okunamadı ({name}): {exc}")
+        prof, scene_extras = self.profile_repos["scene"].load(name)
+        if isinstance(scene_extras, dict):
+            if "calib_profile_data" in scene_extras:
+                self.calib_profile_data.update(scene_extras["calib_profile_data"])
+            if "synth_acoustic_params" in scene_extras:
+                self.global_settings["synth_acoustic_params"].update(scene_extras["synth_acoustic_params"])
+            if "pedalboard_fx_params" in scene_extras:
+                self.global_settings["pedalboard_fx_params"].update(scene_extras["pedalboard_fx_params"])
         return prof
 
     def save_profile(self, name):
         if not name or name == "Varsayılan":
             return
-        scenes_dir = os.path.join(CONFIG_DIR, "scenes")
-        os.makedirs(scenes_dir, exist_ok=True)
         payload = {
             "driver_mode": self.global_settings.get("driver_mode", "custom_synth"),
             "keyboard_profile": copy.deepcopy(self.profile_data),
@@ -4326,26 +4139,15 @@ class PianoStudioPro(QMainWindow):
             "synth_acoustic_params": copy.deepcopy(self.global_settings.get("synth_acoustic_params", DEFAULT_ACOUSTIC_PARAMS)),
             "pedalboard_fx_params": copy.deepcopy(self.global_settings.get("pedalboard_fx_params", DEFAULT_PEDALBOARD_FX_PARAMS)),
         }
-        try:
-            with open(os.path.join(scenes_dir, f"{name}.json"), "w", encoding="utf-8") as f:
-                json.dump(payload, f, indent=4, ensure_ascii=False)
-            if name not in self.profiles:
-                self.profiles.append(name)
-                self.cmb_profile.addItem(name)
-        except OSError as exc:
-            logger.warn(f"Sahne profili kaydedilemedi ({name}): {exc}")
+        if self.profile_repos["scene"].save(name, payload) and name not in self.profiles:
+            self.profiles.append(name)
+            self.cmb_profile.addItem(name)
 
     def delete_current_scene_profile(self):
         name = self.cmb_profile.currentText()
         if not name or name == "Varsayılan":
             return
-        for folder in (os.path.join(CONFIG_DIR, "scenes"), PROFILES_DIR):
-            p = os.path.join(folder, f"{name}.json")
-            if os.path.exists(p):
-                try:
-                    os.remove(p)
-                except OSError as exc:
-                    logger.warn(f"Profil dosyası silinemedi ({p}): {exc}")
+        self.profile_repos["scene"].delete(name)
         if name in self.profiles:
             self.profiles.remove(name)
         idx = self.cmb_profile.findText(name)
@@ -4366,35 +4168,15 @@ class PianoStudioPro(QMainWindow):
         self.clear_all_focus()
 
     def scan_calib_profiles(self):
-        profs = ["Varsayılan"]
-        if os.path.exists(CALIB_PROFILES_DIR):
-            profs.extend([f[:-5] for f in sorted(os.listdir(CALIB_PROFILES_DIR)) if f.endswith(".json") and f != "Varsayılan.json"])
-        return profs
+        return self.profile_repos["calib"].scan()
 
     def load_calib_profile(self, name):
-        prof = copy.deepcopy(DEFAULT_CALIB_PROFILE)
-        if name == "Varsayılan":
-            return prof
-        if os.path.exists(path := os.path.join(CALIB_PROFILES_DIR, f"{name}.json")):
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    if isinstance((saved := json.load(f)), dict):
-                        prof.update(saved)
-            except (OSError, json.JSONDecodeError) as exc:
-                logger.warn(f"Kalibrasyon profili okunamadı ({name}): {exc}")
-        return prof
+        return self.profile_repos["calib"].load(name)
 
     def save_calib_profile(self, name):
-        if name == "Varsayılan":
-            return
-        try:
-            with open(os.path.join(CALIB_PROFILES_DIR, f"{name}.json"), "w", encoding="utf-8") as f:
-                json.dump(self.calib_profile_data, f, indent=4, ensure_ascii=False)
-            if name not in self.calib_profiles:
-                self.calib_profiles.append(name)
-                self.cmb_calib_profile.addItem(name)
-        except OSError as exc:
-            logger.warn(f"Kalibrasyon profili kaydedilemedi ({name}): {exc}")
+        if self.profile_repos["calib"].save(name, self.calib_profile_data) and name not in self.calib_profiles:
+            self.calib_profiles.append(name)
+            self.cmb_calib_profile.addItem(name)
 
     def init_midi(self):
         if IS_LINUX:
@@ -6997,27 +6779,10 @@ class PianoStudioPro(QMainWindow):
             self.piano_widget.request_redraw()
 
     def scan_sound_profiles(self) -> list:
-        os.makedirs(SOUND_PROFILES_DIR, exist_ok=True)
-        profs = ["Varsayılan"]
-        profs.extend([
-            f[:-5] for f in sorted(os.listdir(SOUND_PROFILES_DIR))
-            if f.endswith(".json") and f != "Varsayılan.json"
-        ])
-        return profs
+        return self.profile_repos["sound"].scan()
 
     def load_sound_profile_dict(self, name: str) -> dict:
-        prof = copy.deepcopy(DEFAULT_ACOUSTIC_PARAMS)
-        if name == "Varsayılan":
-            return prof
-        path = os.path.join(SOUND_PROFILES_DIR, f"{name}.json")
-        if os.path.exists(path):
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    if isinstance((saved := json.load(f)), dict):
-                        prof.update(saved)
-            except Exception:
-                pass
-        return prof
+        return self.profile_repos["sound"].load(name)
 
     def on_sound_profile_changed(self, name: str):
         if not name:
@@ -7030,7 +6795,6 @@ class PianoStudioPro(QMainWindow):
         self.clear_all_focus()
 
     def save_new_sound_profile(self):
-        os.makedirs(SOUND_PROFILES_DIR, exist_ok=True)
         name = self.inp_new_sound_profile.text().strip()
         if not name:
             curr = self.cmb_sound_profile.currentText()
@@ -7040,13 +6804,10 @@ class PianoStudioPro(QMainWindow):
             QMessageBox.information(self, "Bilgi", "Lütfen yeni bir ses profili adı yazın (Örn: Parlak Konser, Koyu Jazz).")
             self.clear_all_focus()
             return
-        safe_name = "".join(c for c in name if c.isalnum() or c in (" ", "_", "-")).strip()
+        safe_name = sanitize_profile_name(name)
         if not safe_name:
             return
-        path = os.path.join(SOUND_PROFILES_DIR, f"{safe_name}.json")
-        try:
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(self.global_settings["synth_acoustic_params"], f, indent=4, ensure_ascii=False)
+        if self.profile_repos["sound"].save(safe_name, self.global_settings["synth_acoustic_params"]):
             if self.cmb_sound_profile.findText(safe_name) < 0:
                 self.cmb_sound_profile.addItem(safe_name)
             self.cmb_sound_profile.blockSignals(True)
@@ -7055,22 +6816,17 @@ class PianoStudioPro(QMainWindow):
             self.global_settings["active_sound_profile"] = safe_name
             self.save_global_settings()
             self.inp_new_sound_profile.clear()
-        except Exception as e:
-            QMessageBox.warning(self, "Hata", f"Ses profili kaydedilemedi:\n{e}")
+        else:
+            QMessageBox.warning(self, "Hata", f"Ses profili kaydedilemedi: {safe_name}")
         self.clear_all_focus()
 
     def delete_selected_sound_profile(self):
         name = self.cmb_sound_profile.currentText()
-        if not name or name == "Varsayılan":
+        if self.profile_repos["sound"].is_protected(name):
             QMessageBox.warning(self, "Uyarı", "'Varsayılan' ses profili silinemez.")
             self.clear_all_focus()
             return
-        path = os.path.join(SOUND_PROFILES_DIR, f"{name}.json")
-        if os.path.exists(path):
-            try:
-                os.remove(path)
-            except Exception:
-                pass
+        self.profile_repos["sound"].delete(name)
         idx = self.cmb_sound_profile.findText(name)
         if idx >= 0:
             self.cmb_sound_profile.removeItem(idx)
@@ -7112,57 +6868,13 @@ class PianoStudioPro(QMainWindow):
         if hasattr(self, "stage_xy_pad"):
             self.stage_xy_pad.update()
 
-    BUILTIN_FX_PRESETS = {
-        "Varsayılan": DEFAULT_PEDALBOARD_FX_PARAMS.copy(),
-        "Konser Salonu (Concert Hall)": {
-            **DEFAULT_PEDALBOARD_FX_PARAMS,
-            "reverb_enable": 1, "reverb_room_size": 78, "reverb_damping": 38,
-            "reverb_wet_level": 36, "reverb_dry_level": 88, "reverb_width": 100,
-            "eq_low_shelf_db": 22, "eq_high_shelf_db": 18, "comp_threshold_db": -20, "comp_ratio": 22
-        },
-        "Yakın Stüdyo (Intimate Dry)": {
-            **DEFAULT_PEDALBOARD_FX_PARAMS,
-            "reverb_enable": 1, "reverb_room_size": 18, "reverb_damping": 68,
-            "reverb_wet_level": 10, "reverb_dry_level": 98,
-            "comp_enable": 1, "comp_threshold_db": -22, "comp_ratio": 32,
-            "eq_low_mid_db": 18, "eq_high_mid_db": 12
-        },
-        "Sıcak Vintage Tube": {
-            **DEFAULT_PEDALBOARD_FX_PARAMS,
-            "drive_enable": 1, "drive_db": 65, "drive_mix": 28,
-            "chorus_enable": 1, "chorus_rate_hz": 65, "chorus_depth": 18, "chorus_mix": 16,
-            "eq_high_shelf_db": -25, "eq_low_shelf_db": 25, "eq_lpf_hz": 12500
-        },
-        "Sinematik Ambient Shimmer": {
-            **DEFAULT_PEDALBOARD_FX_PARAMS,
-            "reverb_enable": 1, "reverb_room_size": 92, "reverb_damping": 25,
-            "reverb_wet_level": 52, "reverb_dry_level": 78,
-            "delay_enable": 1, "delay_seconds_ms": 380, "delay_feedback": 35, "delay_mix": 22,
-            "chorus_enable": 1, "chorus_rate_hz": 55, "chorus_depth": 30, "chorus_mix": 24
-        }
-    }
+    BUILTIN_FX_PRESETS = BUILTIN_FX_PRESETS
 
     def scan_fx_profiles(self) -> list:
-        os.makedirs(FX_PROFILES_DIR, exist_ok=True)
-        profs = list(self.BUILTIN_FX_PRESETS.keys())
-        for f in sorted(os.listdir(FX_PROFILES_DIR)):
-            if f.endswith(".json"):
-                name = f[:-5]
-                if name not in profs:
-                    profs.append(name)
-        return profs
+        return self.profile_repos["fx"].scan()
 
     def load_fx_profile_dict(self, name: str) -> dict:
-        prof = copy.deepcopy(self.BUILTIN_FX_PRESETS.get(name, DEFAULT_PEDALBOARD_FX_PARAMS))
-        path = os.path.join(FX_PROFILES_DIR, f"{name}.json")
-        if os.path.exists(path):
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    if isinstance((saved := json.load(f)), dict):
-                        prof.update(saved)
-            except Exception:
-                pass
-        return prof
+        return self.profile_repos["fx"].load(name)
 
     def on_fx_profile_changed(self, name: str):
         if not name:
@@ -7175,7 +6887,6 @@ class PianoStudioPro(QMainWindow):
         self.clear_all_focus()
 
     def save_new_fx_profile(self):
-        os.makedirs(FX_PROFILES_DIR, exist_ok=True)
         name = self.inp_new_fx_profile.text().strip()
         if not name:
             curr = self.cmb_fx_profile.currentText()
@@ -7185,13 +6896,10 @@ class PianoStudioPro(QMainWindow):
             QMessageBox.information(self, "Bilgi", "Lütfen yeni bir efekt profili adı yazın (Örn: Büyük Katedral, Lo-Fi Piyano).")
             self.clear_all_focus()
             return
-        safe_name = "".join(c for c in name if c.isalnum() or c in (" ", "_", "-")).strip()
+        safe_name = sanitize_profile_name(name)
         if not safe_name:
             return
-        path = os.path.join(FX_PROFILES_DIR, f"{safe_name}.json")
-        try:
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(self.global_settings["pedalboard_fx_params"], f, indent=4, ensure_ascii=False)
+        if self.profile_repos["fx"].save(safe_name, self.global_settings["pedalboard_fx_params"]):
             if self.cmb_fx_profile.findText(safe_name) < 0:
                 self.cmb_fx_profile.addItem(safe_name)
             self.cmb_fx_profile.blockSignals(True)
@@ -7200,22 +6908,17 @@ class PianoStudioPro(QMainWindow):
             self.global_settings["active_fx_profile"] = safe_name
             self.save_global_settings()
             self.inp_new_fx_profile.clear()
-        except Exception as e:
-            QMessageBox.warning(self, "Hata", f"Efekt profili kaydedilemedi:\n{e}")
+        else:
+            QMessageBox.warning(self, "Hata", f"Efekt profili kaydedilemedi: {safe_name}")
         self.clear_all_focus()
 
     def delete_selected_fx_profile(self):
         name = self.cmb_fx_profile.currentText()
-        if not name or name in self.BUILTIN_FX_PRESETS:
+        if self.profile_repos["fx"].is_protected(name):
             QMessageBox.warning(self, "Uyarı", f"'{name}' yerleşik bir efekt profilidir ve silinemez.")
             self.clear_all_focus()
             return
-        path = os.path.join(FX_PROFILES_DIR, f"{name}.json")
-        if os.path.exists(path):
-            try:
-                os.remove(path)
-            except Exception:
-                pass
+        self.profile_repos["fx"].delete(name)
         idx = self.cmb_fx_profile.findText(name)
         if idx >= 0:
             self.cmb_fx_profile.removeItem(idx)
@@ -8930,17 +8633,16 @@ class PianoStudioPro(QMainWindow):
 
     def delete_calib_profile(self):
         name = self.cmb_calib_profile.currentText()
-        if name == "Varsayılan":
+        if self.profile_repos["calib"].is_protected(name):
             QMessageBox.warning(self, "Uyarı", "'Varsayılan' profili silinemez.")
             return
-        if os.path.exists(path := os.path.join(CALIB_PROFILES_DIR, f"{name}.json")):
-            try:
-                os.remove(path)
+        if self.profile_repos["calib"].delete(name):
+            if name in self.calib_profiles:
                 self.calib_profiles.remove(name)
-                self.cmb_calib_profile.removeItem(self.cmb_calib_profile.findText(name))
-                self.cmb_calib_profile.setCurrentText("Varsayılan")
-            except Exception:
-                pass
+            idx = self.cmb_calib_profile.findText(name)
+            if idx >= 0:
+                self.cmb_calib_profile.removeItem(idx)
+            self.cmb_calib_profile.setCurrentText("Varsayılan")
         self.clear_all_focus()
 
     def build_velocity_map(self):
@@ -9992,19 +9694,7 @@ class PianoStudioPro(QMainWindow):
         if not out_zip.lower().endswith(".zip"):
             out_zip += ".zip"
         try:
-            target_subdirs = ["profiles", "calibration_profiles", "sound_profiles", "fx_profiles", "recordings", "pieces", "scenes"]
-            with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
-                settings_file = os.path.join(CONFIG_DIR, "global_settings.json")
-                if os.path.exists(settings_file):
-                    zf.write(settings_file, arcname="global_settings.json")
-                for sub in target_subdirs:
-                    sub_path = os.path.join(CONFIG_DIR, sub)
-                    if os.path.isdir(sub_path):
-                        for root, _, files in os.walk(sub_path):
-                            for f in files:
-                                full_p = os.path.join(root, f)
-                                rel_p = os.path.relpath(full_p, CONFIG_DIR)
-                                zf.write(full_p, arcname=rel_p)
+            export_user_data_archive(CONFIG_DIR, out_zip)
             QMessageBox.information(
                 self, "Yedekleme Başarılı",
                 f"Tüm profiller, kayıtlar, parçalar ve ayarlar başarıyla yedeklendi:\n{out_zip}"
@@ -10030,15 +9720,7 @@ class PianoStudioPro(QMainWindow):
             self.clear_all_focus()
             return
         try:
-            allowed_roots = {"global_settings.json", "profiles", "calibration_profiles", "sound_profiles", "fx_profiles", "recordings", "pieces", "scenes"}
-            with zipfile.ZipFile(in_zip, "r") as zf:
-                for member in zf.namelist():
-                    norm_m = os.path.normpath(member)
-                    if norm_m.startswith("..") or os.path.isabs(norm_m):
-                        continue
-                    top_part = norm_m.replace("\\", "/").split("/")[0]
-                    if top_part in allowed_roots:
-                        zf.extract(member, CONFIG_DIR)
+            import_user_data_archive(CONFIG_DIR, in_zip)
 
             self.global_settings = self.load_global_settings()
             self.profiles = self.scan_profiles()

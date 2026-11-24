@@ -2,14 +2,9 @@
   "max_module_lines": 400,
   "legacy_files": {
     "piano_studio_pro.py": {
-      "max_lines": 10122,
-      "max_except_pass": 21,
+      "max_lines": 9804,
+      "max_except_pass": 15,
       "max_studio_refs": 88
-    },
-    "src/audio/piano162_hybrid_v2.py": {
-      "max_lines": 1282,
-      "max_except_pass": 2,
-      "max_studio_refs": 0
     },
     "physical_synth.py": {
       "max_lines": 2151,
