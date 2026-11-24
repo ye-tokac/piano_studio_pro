@@ -31,7 +31,6 @@ import datetime
 import random
 import threading
 from collections import deque
-import bisect
 import numpy as np
 
 from PyQt6.QtWidgets import (
@@ -89,8 +88,41 @@ from src.storage.profile_repository import (
     sanitize_profile_name,
 )
 from src.storage.settings_store import SettingsStore
+from src.education.ab_loop_manager import (
+    ABLoopManager,
+    ABLoopState,
+    build_notation_ab_highlight,
+    compute_loop_indices_and_end_sec,
+    compute_speed_trainer_bump,
+)
+from src.education.auto_hand_scheduler import AutoHandScheduler
+from src.education.classical_engine import (
+    compute_flowing_frame,
+    compute_playback_pedal_visual,
+    compute_ql_timeline_position,
+    compute_total_piece_duration,
+    compute_waiting_step_advance_delay_ms,
+    find_next_user_guide_notes,
+    format_performance_report,
+    is_early_next_step_note,
+    is_note_valid_in_flowing_window,
+    split_step_user_and_auto,
+)
+from src.education.ear_training import (
+    build_ear_prompt_schedule,
+    format_ear_hint_text,
+    generate_ear_question,
+)
 from src.education.fingering import compute_scale_or_chord_Traversal_fingers
 from src.education.metrics import PerformanceMetricsTracker
+from src.education.scale_chord_trainer import (
+    build_scale_chord_musicxml_steps,
+    build_scale_progress_html,
+    compute_scale_or_chord_notes,
+    format_notes_with_fingers,
+)
+from src.education.waterfall_engine import WaterfallEngine
+from src.education.waterfall_types import WaterfallActions, WaterfallConfig
 from src.audio.engine_router import (
     SfizzProcessManager,
     apply_pulse_default_sink,
@@ -153,17 +185,8 @@ class WaterfallFlowWidget(QWidget):
     def __init__(self, studio_ref):
         super().__init__()
         self.studio = studio_ref
-        self.piece_data = None
-        self.is_running = False
-        self.is_paused = False
-        self.current_sec = 0.0
-        self.total_sec = 1.0
+        self.engine = WaterfallEngine()
         self.last_tick_perf = 0.0
-        self.step_idx = 0
-        self.triggered_event_indices = set()
-        self.waiting_for_user = False
-        self.satisfied_notes_in_step = set()
-        self.waiting_target_pedals = set()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 2)
@@ -441,10 +464,140 @@ class WaterfallFlowWidget(QWidget):
         self.canvas.update()
         self.settings_changed.emit()
 
+    @property
+    def piece_data(self):
+        return self.engine.piece_data
+
+    @property
+    def is_running(self) -> bool:
+        return self.engine.is_running
+
+    @property
+    def is_paused(self) -> bool:
+        return self.engine.is_paused
+
+    @property
+    def current_sec(self) -> float:
+        return self.engine.current_sec
+
+    @property
+    def total_sec(self) -> float:
+        return self.engine.total_sec
+
+    @property
+    def step_idx(self) -> int:
+        return self.engine.step_idx
+
+    def _build_config(self) -> WaterfallConfig:
+        tol_sec = (
+            self.studio.get_note_press_tolerance_sec()
+            if hasattr(self.studio, "get_note_press_tolerance_sec")
+            else 0.20
+        )
+        return WaterfallConfig(
+            mode_idx=self.cmb_mode.currentIndex(),
+            hand_idx=self.cmb_hand.currentIndex(),
+            pedal_idx=self.cmb_pedal.currentIndex(),
+            tempo_pct=self.spn_tempo.value(),
+            tolerance_sec=tol_sec,
+            loop=ABLoopState(
+                enabled=self.chk_wf_loop.isChecked(),
+                start_step=self.spn_wf_loop_a.value(),
+                end_step=self.spn_wf_loop_b.value(),
+                speed_up=self.chk_wf_speed_up.isChecked(),
+                target_tempo=self.spn_wf_target_tempo.value(),
+            ),
+        )
+
+    def _sync_canvas_state(self) -> None:
+        self.canvas.current_time = self.engine.current_sec
+        self.canvas.waiting_target_notes = set(self.engine.waiting_target_notes)
+        self.canvas.active_user_notes = set(self.engine.active_user_notes)
+        self.canvas.wrong_user_notes = set(self.engine.wrong_user_notes)
+
+    def _apply_actions(self, actions: WaterfallActions) -> None:
+        if actions.new_tempo_pct is not None:
+            self.spn_tempo.setValue(actions.new_tempo_pct)
+
+        for step_pedals_raw, step_pedal_vals in actions.auto_pedal_triggers:
+            self.studio._trigger_auto_step_pedals(step_pedals_raw, step_pedal_vals)
+
+        if actions.pedal_step_targets is not None:
+            for pk, pw in self.studio.lbl_pedals.items():
+                if pk in actions.pedal_step_targets:
+                    pw.set_edu_visual(
+                        target=True,
+                        guide=False,
+                        correct=self.studio.pedal_states.get(pk, False),
+                        wrong=False,
+                        progress=0.0,
+                        extra_text="Bas",
+                    )
+                else:
+                    pw.reset_edu()
+
+        for auto_notes, durs, vels, spd in actions.auto_hand_triggers:
+            self.studio._trigger_auto_hand_notes(auto_notes, durs, vels, spd)
+
+        for note, pressed, vel, finger_hint in actions.sequencer_notes:
+            if pressed and finger_hint:
+                self.studio.piano_widget.edu_finger_hints[note] = finger_hint
+                self.studio.piano_widget.request_redraw()
+            elif not pressed:
+                self.studio.piano_widget.edu_finger_hints.pop(note, None)
+                self.studio.piano_widget.request_redraw()
+            self.studio.trigger_note(note, pressed, vel, from_sequencer=True)
+
+        for cc_num, cc_val in actions.sequencer_ccs:
+            self.studio.on_sequencer_cc_event(cc_num, cc_val)
+
+        if actions.mark_step_ready:
+            self.studio.metrics_tracker.mark_step_ready()
+
+        hit_fb = ""
+        if actions.hit_record is not None:
+            hr = actions.hit_record
+            hit_fb = self.studio.metrics_tracker.record_hit(
+                bool(hr["is_correct"]),
+                int(hr["user_vel"]),
+                int(hr["target_vel"]),
+                timing_delta_ms=hr["timing_delta_ms"],
+            )
+            if hr["status_prefix"] and actions.status_text is None:
+                actions.status_text = f"{hr['status_prefix']} {hit_fb}"
+
+        if actions.piano_highlights is not None:
+            hl = actions.piano_highlights
+            self.studio.piano_widget.set_education_highlights(
+                guide=hl["guide"],
+                target=hl["target"],
+                correct=hl["correct"],
+                wrong=hl["wrong"],
+                hold_progress={},
+                fingers=hl["fingers"],
+            )
+        if actions.piano_wrong_add is not None:
+            self.studio.piano_widget.edu_wrong_notes.add(actions.piano_wrong_add)
+            self.studio.piano_widget.request_redraw()
+        if actions.piano_wrong_discard is not None:
+            self.studio.piano_widget.edu_wrong_notes.discard(actions.piano_wrong_discard)
+            self.studio.piano_widget.request_redraw()
+        if actions.piano_correct_add is not None:
+            self.studio.piano_widget.edu_correct_notes.add(actions.piano_correct_add)
+            self.studio.piano_widget.request_redraw()
+
+        if actions.clean_hanging_voices:
+            self.studio._clean_all_hanging_voices()
+        if actions.clear_piano_highlights:
+            self.studio.piano_widget.clear_education_highlights()
+        if actions.reset_tick_clock:
+            self.last_tick_perf = time.perf_counter()
+        if actions.status_text is not None:
+            self.lbl_status.setText(actions.status_text)
+
     def _on_mode_or_hand_changed(self, _idx: int):
-        self.waiting_for_user = False
-        self.satisfied_notes_in_step.clear()
-        self.canvas.waiting_target_notes.clear()
+        self.engine.clear_waiting_state()
+        self._sync_canvas_state()
         self.studio._release_all_auto_hand_notes()
         self.settings_changed.emit()
         self.canvas.update()
@@ -456,71 +609,33 @@ class WaterfallFlowWidget(QWidget):
 
     def load_piece_data(self, piece_data: dict):
         self.stop_and_reset()
-        self.piece_data = piece_data
+        note_bars, pedal_spans, total_sec, total_st = self.engine.load_piece_data(piece_data)
         if not piece_data or not piece_data.get("events"):
             self.canvas.set_visual_data([], [], 1.0)
             self.lbl_status.setText("🎼 Parça bekleniyor...")
             return
 
-        note_bars = []
-        white_semi = WaterfallCanvasWidget.WHITE_SEMITONES
-        max_end = 1.0
-        for ev in piece_data["events"]:
-            if ev.get("type") == "note_on":
-                st = float(ev["time"])
-                dur = max(0.05, float(ev.get("dur", 0.25)))
-                end_t = st + dur
-                if end_t > max_end:
-                    max_end = end_t
-                m = int(ev["note"])
-                note_bars.append({
-                    "note": m,
-                    "start": st,
-                    "end": end_t,
-                    "dur": dur,
-                    "vel": int(ev.get("vel", 85)),
-                    "staff": int(ev.get("staff", 1 if m >= 60 else 2)),
-                    "is_black": (m % 12) not in white_semi,
-                    "finger": int(ev.get("finger", 0))
-                })
-
-        self.total_sec = max_end + 0.5
-        total_st = max(2, len(piece_data.get("steps", [])))
         self.spn_wf_loop_a.setMaximum(total_st)
         self.spn_wf_loop_b.setMaximum(total_st)
         self.spn_wf_loop_a.setValue(1)
         self.spn_wf_loop_b.setValue(total_st)
-        self.canvas.set_visual_data(note_bars, piece_data.get("pedal_spans", []), self.total_sec)
+        self.canvas.set_visual_data(note_bars, pedal_spans, total_sec)
         self.lbl_status.setText(f"🎮 Yüklendi: {piece_data['title']} ({len(piece_data.get('steps', []))} Adım)")
         self._update_progress_ui()
 
-    def _get_step_user_and_auto(self, step: dict):
-        h_idx = self.cmb_hand.currentIndex()
-        if h_idx == 1:
-            return set(step["rh"]), set(step["lh"])
-        elif h_idx == 2:
-            return set(step["lh"]), set(step["rh"])
-        return set(step["all"]), set()
-
     def toggle_start_pause(self):
-        if not self.piece_data or not self.piece_data.get("steps"):
+        if not self.engine.piece_data or not self.engine.piece_data.get("steps"):
             QMessageBox.information(self, "Bilgi", "Önce '📂 Parça Yükle' veya '🎵 Seçili Kayıt' ile bir parça yükleyin.")
             self.studio.clear_all_focus()
             return
-        if self.is_running and not self.is_paused:
-            self.is_paused = True
+        if self.engine.is_running and not self.engine.is_paused:
+            self.engine.is_paused = True
             self.timer.stop()
             self.studio._clean_all_hanging_voices()
             self.btn_start_pause.setText("▶ Devam Et")
-            self.lbl_status.setText(f"⏸ Duraklatıldı ({self.current_sec:.1f} sn)")
+            self.lbl_status.setText(f"⏸ Duraklatıldı ({self.engine.current_sec:.1f} sn)")
         else:
-            if not self.is_running:
-                self.is_running = True
-                if self.current_sec >= self.total_sec - 0.1:
-                    self.current_sec = 0.0
-                    self.step_idx = 0
-                    self.triggered_event_indices.clear()
-            self.is_paused = False
+            self.engine.prepare_resume_if_ended()
             self.last_tick_perf = time.perf_counter()
             self.btn_start_pause.setText("⏸ Duraklat")
             self.timer.start()
@@ -528,297 +643,59 @@ class WaterfallFlowWidget(QWidget):
 
     def stop_and_reset(self):
         self.timer.stop()
-        self.is_running = False
-        self.is_paused = False
-        self.waiting_for_user = False
-        self.current_sec = 0.0
-        self.step_idx = 0
-        self.triggered_event_indices.clear()
-        self.satisfied_notes_in_step.clear()
-        self.canvas.current_time = 0.0
-        self.canvas.waiting_target_notes.clear()
-        self.canvas.wrong_user_notes.clear()
+        actions = self.engine.stop_and_reset()
+        self._sync_canvas_state()
         self.btn_start_pause.setText("▶ Başlat")
-        self.studio._clean_all_hanging_voices()
-        self.studio.piano_widget.clear_education_highlights()
+        self._apply_actions(actions)
         self._update_progress_ui()
         self.canvas.update()
         self.studio.clear_all_focus()
 
     def seek_by_delta(self, delta_sec: float):
-        if not self.piece_data:
+        if not self.engine.piece_data:
             return
-        self.current_sec = float(np.clip(self.current_sec + delta_sec, 0.0, self.total_sec))
-        self.canvas.current_time = self.current_sec
-        self.waiting_for_user = False
-        self.satisfied_notes_in_step.clear()
-        self.canvas.waiting_target_notes.clear()
-        steps = self.piece_data.get("steps", [])
-        self.step_idx = 0
-        for i, st in enumerate(steps):
-            if st["time"] < self.current_sec - 0.02:
-                self.step_idx = i + 1
-            else:
-                break
-        events = self.piece_data.get("events", [])
-        self.triggered_event_indices = {i for i, ev in enumerate(events) if ev["time"] < self.current_sec - 0.01}
-        self.studio._clean_all_hanging_voices()
+        actions = self.engine.seek_by_delta(delta_sec)
+        self._sync_canvas_state()
+        self._apply_actions(actions)
         self._update_progress_ui()
         self.canvas.update()
 
     def _update_progress_ui(self):
-        pct_1000 = int(np.clip((self.current_sec / max(0.1, self.total_sec)) * 1000, 0, 1000))
+        pct_1000 = int(np.clip((self.engine.current_sec / max(0.1, self.engine.total_sec)) * 1000, 0, 1000))
         self.pbar_timeline.setValue(pct_1000)
-        self.pbar_timeline.setFormat(f"{self.current_sec:.1f} / {self.total_sec:.1f} sn (%{pct_1000 // 10})")
+        self.pbar_timeline.setFormat(f"{self.engine.current_sec:.1f} / {self.engine.total_sec:.1f} sn (%{pct_1000 // 10})")
 
     def _tick(self):
-        if not self.is_running or self.is_paused or not self.piece_data:
+        if not self.engine.is_running or self.engine.is_paused or not self.engine.piece_data:
             return
         now = time.perf_counter()
         dt = min(0.08, now - self.last_tick_perf)
         self.last_tick_perf = now
-        speed_ratio = max(0.25, self.spn_tempo.value() / 100.0)
-        mode_idx = self.cmb_mode.currentIndex()  # 0: Beklemeli, 1: Akıcı, 2: Oto-Oynat
-        steps = self.piece_data.get("steps", [])
-        events = self.piece_data.get("events", [])
-
-        if mode_idx == 0:
-            # Beklemeli Pratik Modu
-            if self.waiting_for_user:
-                self.canvas.update()
-                return
-            next_time = self.current_sec + dt * speed_ratio
-            if self.step_idx < len(steps):
-                target_step = steps[self.step_idx]
-                st_time = float(target_step["time"])
-                if next_time >= st_time:
-                    self.current_sec = st_time
-                    self.canvas.current_time = st_time
-                    u_notes, auto_notes = self._get_step_user_and_auto(target_step)
-                    step_pedals_raw = target_step.get("pedals", {})
-                    step_pedal_vals = target_step.get("pedal_vals", {})
-                    ped_mode_idx = self.cmb_pedal.currentIndex()
-                    if ped_mode_idx == 2:
-                        self.studio._trigger_auto_step_pedals(step_pedals_raw, step_pedal_vals)
-                        self.waiting_target_pedals = set()
-                    else:
-                        self.waiting_target_pedals = set(step_pedals_raw.keys()) if ped_mode_idx == 1 else set()
-                        for pk, pw in self.studio.lbl_pedals.items():
-                            if pk in step_pedals_raw:
-                                pw.set_edu_visual(target=True, guide=False, correct=self.studio.pedal_states.get(pk, False), wrong=False, progress=0.0, extra_text="Bas")
-                            else:
-                                pw.reset_edu()
-
-                    if auto_notes:
-                        self.studio._trigger_auto_hand_notes(
-                            auto_notes, target_step.get("durs", {}), target_step.get("vels", {}), speed_ratio
-                        )
-                    if u_notes:
-                        rem_notes = u_notes - self.satisfied_notes_in_step
-                        pedal_ok = not self.waiting_target_pedals or all(self.studio.pedal_states.get(pk, False) for pk in self.waiting_target_pedals)
-                        if not rem_notes and pedal_ok:
-                            self.step_idx += 1
-                            self.satisfied_notes_in_step.clear()
-                            self.waiting_target_pedals.clear()
-                            self.canvas.waiting_target_notes.clear()
-                            self.last_tick_perf = time.perf_counter()
-                        else:
-                            self.waiting_for_user = True
-                            self.canvas.waiting_target_notes = set(rem_notes if rem_notes else u_notes)
-                            f_map = target_step.get("fingers", {})
-                            spn_s = " + ".join(f"{midi_to_spn(n)}({f_map[n]})" if n in f_map else midi_to_spn(n) for n in sorted(u_notes))
-                            ped_hint = f" + 🦶 {', '.join(p.upper() for p in step_pedals_raw)}" if step_pedals_raw else ""
-                            self.lbl_status.setText(f"🟡 Beklenen (Adım {self.step_idx + 1}/{len(steps)}): {spn_s}{ped_hint}")
-                            self.studio.metrics_tracker.mark_step_ready()
-                            self.studio.piano_widget.set_education_highlights(
-                                guide=set(), target=rem_notes if rem_notes else u_notes, correct=self.satisfied_notes_in_step, wrong=set(), hold_progress={}, fingers=f_map
-                            )
-                            self._update_progress_ui()
-                            self.canvas.update()
-                            return
-                    else:
-                        self.step_idx += 1
-            self.current_sec = next_time
-        elif mode_idx == 1:
-            # Akıcı Eşlik Modu
-            self.current_sec += dt * speed_ratio
-            ped_mode_idx = self.cmb_pedal.currentIndex()
-            while self.step_idx < len(steps) and steps[self.step_idx]["time"] <= self.current_sec:
-                st = steps[self.step_idx]
-                if ped_mode_idx == 2:
-                    self.studio._trigger_auto_step_pedals(st.get("pedals", {}), st.get("pedal_vals", {}))
-                else:
-                    for pk, pw in self.studio.lbl_pedals.items():
-                        if pk in st.get("pedals", {}):
-                            pw.set_edu_visual(target=True, guide=False, correct=self.studio.pedal_states.get(pk, False), wrong=False, progress=0.0, extra_text="Bas")
-                        else:
-                            pw.reset_edu()
-                u_notes, auto_notes = self._get_step_user_and_auto(st)
-                if auto_notes:
-                    self.studio._trigger_auto_hand_notes(
-                        auto_notes, st.get("durs", {}), st.get("vels", {}), speed_ratio
-                    )
-                self.studio.piano_widget.set_education_highlights(
-                    guide=set(), target=u_notes, correct=set(), wrong=self.canvas.wrong_user_notes, hold_progress={}, fingers=st.get("fingers", {})
-                )
-                self.step_idx += 1
-        else:
-            # Otomatik Oynat (Önizleme) Modu
-            self.current_sec += dt * speed_ratio
-            for idx_e, ev in enumerate(events):
-                if idx_e in self.triggered_event_indices:
-                    continue
-                if ev["time"] <= self.current_sec:
-                    self.triggered_event_indices.add(idx_e)
-                    etype = ev.get("type")
-                    if etype == "note_on":
-                        f_num = int(ev.get("finger", 0) or 0)
-                        if f_num:
-                            self.studio.piano_widget.edu_finger_hints[ev["note"]] = f_num
-                            self.studio.piano_widget.request_redraw()
-                        self.studio.trigger_note(ev["note"], True, ev.get("vel", 85), from_sequencer=True)
-                    elif etype == "note_off":
-                        self.studio.piano_widget.edu_finger_hints.pop(ev["note"], None)
-                        self.studio.piano_widget.request_redraw()
-                        self.studio.trigger_note(ev["note"], False, 0, from_sequencer=True)
-                    elif etype == "cc":
-                        self.studio.on_sequencer_cc_event(ev["cc"], ev["val"])
-                else:
-                    break
-
-        if self.chk_wf_loop.isChecked() and steps:
-            idx_a = max(0, min(len(steps) - 1, self.spn_wf_loop_a.value() - 1))
-            idx_b = max(idx_a, min(len(steps) - 1, self.spn_wf_loop_b.value() - 1))
-            end_loop_sec = float(steps[idx_b]["time"]) + max(steps[idx_b].get("durs", {}).values(), default=0.35)
-            if self.step_idx > idx_b or self.current_sec >= end_loop_sec:
-                if self.chk_wf_speed_up.isChecked():
-                    cur_t = self.spn_tempo.value()
-                    tgt_t = self.spn_wf_target_tempo.value()
-                    if cur_t < tgt_t:
-                        self.spn_tempo.setValue(min(tgt_t, cur_t + 5))
-                start_loop_sec = float(steps[idx_a]["time"])
-                self.current_sec = start_loop_sec
-                self.canvas.current_time = start_loop_sec
-                self.step_idx = idx_a
-                self.waiting_for_user = False
-                self.satisfied_notes_in_step.clear()
-                self.canvas.waiting_target_notes.clear()
-                self.triggered_event_indices = {i for i, ev in enumerate(events) if ev["time"] < start_loop_sec - 0.01}
-                self.studio._clean_all_hanging_voices()
-                self.lbl_status.setText(f"🔁 A-B Döngüsü (Adım {idx_a + 1} -> {idx_b + 1}) | Hız: %{self.spn_tempo.value()}")
-
-        self.canvas.current_time = self.current_sec
+        actions = self.engine.tick(dt, self._build_config(), self.studio.pedal_states)
+        self._apply_actions(actions)
+        self._sync_canvas_state()
         self._update_progress_ui()
         self.canvas.update()
 
-        if self.current_sec >= self.total_sec:
-            self.stop_and_reset()
+        if actions.completed_piece:
+            self.timer.stop()
+            self.btn_start_pause.setText("▶ Başlat")
             rep = self.studio.metrics_tracker.build_summary_dict()
             self.lbl_status.setText(f"🎉 Tamamlandı! Not: {rep['grade']} | Doğruluk: %{rep['note_acc']:.0f}")
 
     def on_user_note_event(self, midi_note: int, pressed: bool, user_vel: int = 85):
-        if pressed:
-            self.canvas.active_user_notes.add(midi_note)
-            if not self.is_running or self.is_paused or not self.piece_data:
-                return
-
-            mode_idx = self.cmb_mode.currentIndex()
-            steps = self.piece_data.get("steps", [])
-            tol_sec = self.studio.get_note_press_tolerance_sec() if hasattr(self.studio, "get_note_press_tolerance_sec") else 0.20
-
-            if mode_idx == 0:
-                # 🎯 Beklemeli Pratik Modu
-                curr_st = steps[self.step_idx] if (0 <= self.step_idx < len(steps)) else {}
-                if not curr_st:
-                    return
-
-                u_notes, _ = self._get_step_user_and_auto(curr_st)
-                f_map = curr_st.get("fingers", {})
-                tgt_vel = curr_st.get("vels", {}).get(midi_note, 85)
-                st_time = float(curr_st.get("time", 0.0))
-
-                # Tolerans: Bekleme esnasında veya vuruş çizgisine tolerans penceresi (tol_sec) dahilinde erken/geç basım
-                is_within_tol = self.waiting_for_user or (abs(st_time - self.current_sec) <= tol_sec)
-
-                if is_within_tol and (midi_note in u_notes):
-                    dt_ms = (self.current_sec - st_time) * 1000.0 if not self.waiting_for_user else None
-                    fb = self.studio.metrics_tracker.record_hit(True, user_vel, tgt_vel, timing_delta_ms=dt_ms)
-                    self.canvas.wrong_user_notes.discard(midi_note)
-                    self.satisfied_notes_in_step.add(midi_note)
-                    rem = u_notes - self.satisfied_notes_in_step
-                    self.studio.piano_widget.set_education_highlights(
-                        guide=set(), target=rem, correct=self.satisfied_notes_in_step, wrong=set(), hold_progress={}, fingers=f_map
-                    )
-                    if not rem:
-                        if self.waiting_target_pedals and not all(self.studio.pedal_states.get(pk, False) for pk in self.waiting_target_pedals):
-                            miss_p = ", ".join(pk.upper() for pk in self.waiting_target_pedals if not self.studio.pedal_states.get(pk, False))
-                            self.lbl_status.setText(f"🦶 Devam etmek için pedala da basın: {miss_p}")
-                        else:
-                            self.waiting_for_user = False
-                            self.canvas.waiting_target_notes.clear()
-                            self.waiting_target_pedals.clear()
-                            self.step_idx += 1
-                            self.satisfied_notes_in_step.clear()
-                            self.last_tick_perf = time.perf_counter()
-                            self.lbl_status.setText(f"✅ {fb}")
-                else:
-                    self.studio.metrics_tracker.record_hit(False, user_vel, tgt_vel)
-                    self.canvas.wrong_user_notes.add(midi_note)
-                    self.studio.piano_widget.edu_wrong_notes.add(midi_note)
-                    self.studio.piano_widget.request_redraw()
-
-            elif mode_idx == 1:
-                # 🌊 Akıcı Eşlik Modu
-                matched_step = None
-                min_dt = float("inf")
-                best_tgt_vel = 85
-
-                for st in steps:
-                    st_t = float(st.get("time", 0.0))
-                    u_n, _ = self._get_step_user_and_auto(st)
-                    if midi_note in u_n:
-                        n_dur = max(0.08, st.get("durs", {}).get(midi_note, 0.35))
-                        if (st_t - tol_sec) <= self.current_sec <= (st_t + n_dur + tol_sec):
-                            dt = abs(self.current_sec - st_t)
-                            if dt < min_dt:
-                                min_dt = dt
-                                matched_step = st
-                                best_tgt_vel = st.get("vels", {}).get(midi_note, 85)
-
-                if matched_step is not None:
-                    dt_ms = (self.current_sec - float(matched_step.get("time", self.current_sec))) * 1000.0
-                    fb = self.studio.metrics_tracker.record_hit(True, user_vel, best_tgt_vel, timing_delta_ms=dt_ms)
-                    self.canvas.wrong_user_notes.discard(midi_note)
-                    self.studio.piano_widget.edu_wrong_notes.discard(midi_note)
-                    self.studio.piano_widget.edu_correct_notes.add(midi_note)
-                    self.lbl_status.setText(f"🌊 {fb}")
-                    self.studio.piano_widget.request_redraw()
-                else:
-                    self.studio.metrics_tracker.record_hit(False, user_vel, 85)
-                    self.canvas.wrong_user_notes.add(midi_note)
-                    self.studio.piano_widget.edu_wrong_notes.add(midi_note)
-                    self.lbl_status.setText(f"❌ Hatalı Nota: {midi_to_spn(midi_note)}")
-                    self.studio.piano_widget.request_redraw()
-        else:
-            self.canvas.active_user_notes.discard(midi_note)
-            self.canvas.wrong_user_notes.discard(midi_note)
-            self.studio.piano_widget.edu_wrong_notes.discard(midi_note)
-            self.studio.piano_widget.request_redraw()
+        actions = self.engine.on_user_note_event(
+            midi_note, pressed, user_vel, self._build_config(), self.studio.pedal_states
+        )
+        self._apply_actions(actions)
+        self._sync_canvas_state()
         self.canvas.update()
 
     def on_user_pedal_event(self, p_type: str, is_down: bool):
-        if not self.is_running or self.is_paused:
-            return
-        if is_down and self.cmb_mode.currentIndex() == 0 and self.waiting_for_user and self.waiting_target_pedals:
-            rem = self.canvas.waiting_target_notes - self.satisfied_notes_in_step
-            if not rem and all(self.studio.pedal_states.get(pk, False) for pk in self.waiting_target_pedals):
-                self.waiting_for_user = False
-                self.canvas.waiting_target_notes.clear()
-                self.waiting_target_pedals.clear()
-                self.step_idx += 1
-                self.last_tick_perf = time.perf_counter()
-                self.lbl_status.setText("✅ Pedal ve Nota Tamamlandı!")
-                self.canvas.update()
+        actions = self.engine.on_user_pedal_event(is_down, self._build_config(), self.studio.pedal_states)
+        self._apply_actions(actions)
+        self._sync_canvas_state()
+        self.canvas.update()
 
 
 # --- ANA UYGULAMA PENCERESİ ---
@@ -922,9 +799,14 @@ class PianoStudioPro(QMainWindow):
         self.edu_step_target_pedals = {}
         self.edu_pedal_press_times = {}
         self.edu_pedal_hold_done = set()
-        self.edu_auto_timers = []
-        self.edu_auto_note_release_timers = {}
-        self.edu_auto_active_notes = set()
+        self.auto_hand_scheduler = AutoHandScheduler(
+            note_trigger_cb=lambda n, p, v: self.trigger_note(n, p, custom_vel=v, from_sequencer=True),
+            is_user_holding_cb=self._is_user_holding_note,
+            parent=self,
+        )
+        self.edu_auto_timers = self.auto_hand_scheduler.step_timers
+        self.edu_auto_note_release_timers = self.auto_hand_scheduler.note_release_timers
+        self.edu_auto_active_notes = self.auto_hand_scheduler.active_auto_notes
         self.edu_wait_step_ready_time = 0.0
         self.edu_flow_active = False
         self.edu_flow_paused = False
@@ -2498,33 +2380,21 @@ class PianoStudioPro(QMainWindow):
         self.tabs.addTab(tab, "🎓 Eğitim & Dinamik Notasyon")
         self.on_edu_mode_changed(self.cmb_edu_mode.currentText())
 
-    def _compute_scale_or_chord_notes(self):
-        mode_txt = self.cmb_edu_mode.currentText()
-        is_chord = "Akor" in mode_txt
-        root_name = self.cmb_edu_root.currentText()
-        chosen_type = self.cmb_edu_type.currentText()
-        octave = self.spn_edu_octave.value()
-        root_midi = (octave + 1) * 12 + NOTE_NAMES.index(root_name)
-        dir_or_inv = self.cmb_edu_dir.currentText()
+    def _is_user_holding_note(self, midi_note: int) -> bool:
+        return (midi_note in self.edu_user_held_notes) or (
+            hasattr(self, "waterfall_view")
+            and self.waterfall_view is not None
+            and (midi_note in self.waterfall_view.engine.active_user_notes)
+        )
 
-        if is_chord:
-            intervals = list(CHORDS_DICT.get(chosen_type, [0, 4, 7]))
-            if "1. Çevrim" in dir_or_inv and len(intervals) >= 3:
-                intervals = intervals[1:] + [intervals[0] + 12]
-            elif "2. Çevrim" in dir_or_inv and len(intervals) >= 3:
-                intervals = intervals[2:] + [intervals[0] + 12, intervals[1] + 12]
-            seq = [root_midi + iv for iv in intervals if 21 <= root_midi + iv <= 108]
-        else:
-            intervals = list(SCALES_DICT.get(chosen_type, [0, 2, 4, 5, 7, 9, 11, 12]))
-            asc_notes = [root_midi + iv for iv in intervals if 21 <= root_midi + iv <= 108]
-            if "Yalnızca Çıkıcı" in dir_or_inv:
-                seq = asc_notes
-            elif "Yalnızca İnici" in dir_or_inv:
-                seq = list(reversed(asc_notes))
-            else:
-                seq = asc_notes + list(reversed(asc_notes[:-1]))
-        title = f"{root_name} {chosen_type} ({dir_or_inv.split(' (')[0]})"
-        return is_chord, seq, title
+    def _compute_scale_or_chord_notes(self):
+        return compute_scale_or_chord_notes(
+            self.cmb_edu_mode.currentText(),
+            self.cmb_edu_root.currentText(),
+            self.cmb_edu_type.currentText(),
+            self.spn_edu_octave.value(),
+            self.cmb_edu_dir.currentText(),
+        )
 
     def _on_scale_chord_param_changed(self):
         if self.edu_active:
@@ -2538,11 +2408,7 @@ class PianoStudioPro(QMainWindow):
         if "Parça Çalışması" in mode_txt or not self.notation_view:
             return
         is_chord, seq, title = self._compute_scale_or_chord_notes()
-        if is_chord:
-            ex_steps = [{"rh": {n} if n >= 60 else set(), "lh": {n} if n < 60 else set(), "all": {n}} for n in seq]
-            ex_steps.append({"rh": {n for n in seq if n >= 60}, "lh": {n for n in seq if n < 60}, "all": set(seq)})
-        else:
-            ex_steps = [{"rh": {n} if n >= 60 else set(), "lh": {n} if n < 60 else set(), "all": {n}} for n in seq]
+        ex_steps = build_scale_chord_musicxml_steps(seq, is_chord, include_arpeggio_preview=True)
         f_list = compute_scale_or_chord_Traversal_fingers(seq, is_chord, self.cmb_edu_root.currentText(), self.cmb_edu_dir.currentText())
         f_dict = {n: f_list[i] for i, n in enumerate(seq) if i < len(f_list)}
         self.piano_widget.set_education_highlights(
@@ -2562,10 +2428,7 @@ class PianoStudioPro(QMainWindow):
         if ql_timeline is not None:
             self.playback_ql_timeline = sorted(list(ql_timeline), key=lambda x: x[0])
         else:
-            tl = []
-            for ev in events:
-                if ev.get("type") == "note_on" and "ql" in ev:
-                    tl.append((float(ev["time"]), float(ev["ql"])))
+            tl = [(float(ev["time"]), float(ev["ql"])) for ev in events if ev.get("type") == "note_on" and "ql" in ev]
             tl.sort(key=lambda x: x[0])
             self.playback_ql_timeline = tl
         self.playback_ql_times = [pt[0] for pt in self.playback_ql_timeline]
@@ -2582,13 +2445,8 @@ class PianoStudioPro(QMainWindow):
 
         if self.playback_ql_timeline and self.notation_view:
             total_pts = len(self.playback_ql_timeline)
-            times_arr = getattr(self, "playback_ql_times", None)
-            if not times_arr or len(times_arr) != total_pts:
-                times_arr = [pt[0] for pt in self.playback_ql_timeline]
-                self.playback_ql_times = times_arr
-            pos = bisect.bisect_right(times_arr, piece_now + 0.015) - 1
-            curr_idx = max(0, min(total_pts - 1, pos))
-            curr_ql = self.playback_ql_timeline[curr_idx][1]
+            times_arr = getattr(self, "playback_ql_times", [])
+            curr_idx, curr_ql = compute_ql_timeline_position(self.playback_ql_timeline, times_arr, piece_now)
             self.notation_view.sync_to_ql(curr_ql, state="flowing")
             if self.edu_preview_playing:
                 pct = int(((curr_idx + 1) / max(1, total_pts)) * 100)
@@ -2596,23 +2454,9 @@ class PianoStudioPro(QMainWindow):
                 self.pbar_edu_hold.setFormat(f"🔊 Dinleniyor: {curr_idx + 1}/{total_pts} (%{pct})")
 
         for p_key, w in self.lbl_pedals.items():
-            active_sp = None
-            next_sp = None
-            for sp in self.playback_pedal_spans:
-                if sp["pedal"] != p_key:
-                    continue
-                if sp["start"] <= piece_now <= sp["end"]:
-                    active_sp = sp
-                    break
-                elif sp["start"] > piece_now and (sp["start"] - piece_now) <= 0.8 * self.playback_speed_ratio:
-                    next_sp = sp
-                    break
-            if active_sp is not None:
-                prog = (piece_now - active_sp["start"]) / max(0.08, active_sp["dur"])
-                rem_s = max(0.0, (active_sp["end"] - piece_now) / self.playback_speed_ratio)
-                w.set_edu_visual(target=True, guide=False, correct=True, wrong=False, progress=prog, extra_text=f"{rem_s:.1f}s")
-            elif next_sp is not None:
-                w.set_edu_visual(target=False, guide=True, correct=False, wrong=False, progress=0.0, extra_text=f"({next_sp['dur']/self.playback_speed_ratio:.1f}s)")
+            vis = compute_playback_pedal_visual(self.playback_pedal_spans, p_key, piece_now, self.playback_speed_ratio)
+            if vis is not None:
+                w.set_edu_visual(**vis)
             else:
                 w.reset_edu()
 
@@ -2653,40 +2497,13 @@ class PianoStudioPro(QMainWindow):
             self.setup_edu_exercise(force_new_random=False)
 
     def _clear_edu_auto_timers(self):
-        for t in self.edu_auto_timers:
-            try:
-                t.stop()
-            except Exception:
-                pass
-        self.edu_auto_timers.clear()
+        self.auto_hand_scheduler.clear_step_timers()
 
     def _release_all_auto_hand_notes(self):
-        if hasattr(self, "edu_auto_note_release_timers"):
-            for t in list(self.edu_auto_note_release_timers.values()):
-                try:
-                    t.stop()
-                except Exception:
-                    pass
-            self.edu_auto_note_release_timers.clear()
-        if hasattr(self, "edu_auto_active_notes"):
-            for n in list(self.edu_auto_active_notes):
-                self.edu_auto_active_notes.discard(n)
-                is_user_holding = (n in self.edu_user_held_notes) or (
-                    hasattr(self, "waterfall_view") and self.waterfall_view and (n in self.waterfall_view.canvas.active_user_notes)
-                )
-                if not is_user_holding:
-                    self.trigger_note(n, False, 0, from_sequencer=True)
+        self.auto_hand_scheduler.release_all_auto_notes()
 
     def _schedule_edu_timer(self, delay_ms: int, callback):
-        t = QTimer(self)
-        t.setSingleShot(True)
-        def _wrapped():
-            if t in self.edu_auto_timers:
-                self.edu_auto_timers.remove(t)
-            callback()
-        t.timeout.connect(_wrapped)
-        self.edu_auto_timers.append(t)
-        t.start(max(1, int(delay_ms)))
+        self.auto_hand_scheduler.schedule_step_callback(delay_ms, callback)
 
     def refresh_pieces_library_ui(self, select_fname: str = None):
         os.makedirs(PIECES_DIR, exist_ok=True)
@@ -3027,31 +2844,17 @@ class PianoStudioPro(QMainWindow):
         self.clear_all_focus()
 
     def _apply_auto_speed_trainer_bump(self):
-        if hasattr(self, "chk_edu_speed_trainer") and self.chk_edu_speed_trainer.isChecked():
-            cur_v = self.spn_edu_tempo_pct.value()
-            tgt_v = self.spn_edu_target_tempo.value()
-            if cur_v < tgt_v:
-                new_v = min(tgt_v, cur_v + 5)
-                self.spn_edu_tempo_pct.setValue(new_v)
-                return new_v
-        return None
+        enabled = bool(hasattr(self, "chk_edu_speed_trainer") and self.chk_edu_speed_trainer.isChecked())
+        new_v = compute_speed_trainer_bump(
+            enabled, self.spn_edu_tempo_pct.value(), self.spn_edu_target_tempo.value()
+        )
+        if new_v is not None:
+            self.spn_edu_tempo_pct.setValue(new_v)
+        return new_v
 
     def show_performance_report_dialog(self):
         rep = self.metrics_tracker.build_summary_dict()
-        msg = (
-            f"🏆 GENEL PERFORMANS NOTU: {rep['grade']} (Skor: %{rep['overall']:.1f})\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"🎯 Nota Doğruluğu: %{rep['note_acc']:.1f}  "
-            f"(Doğru: {rep['correct_hits']} | Hatalı: {rep['wrong_hits']})\n\n"
-            f"⏱️ Ritim ve Zamanlama İstikrarı: %{rep['rhythm_score']:.1f}\n"
-            f"   • Ortalama Sapma: ±{rep['avg_abs_ms']:.1f} ms\n"
-            f"   • Tam Zamanında (≤45ms): {rep['perfect_count']} vuruş\n"
-            f"   • Erken Vuruşlar: {rep['early_count']}  |  Geç Vuruşlar: {rep['late_count']}\n\n"
-            f"💥 Dinamik (Velocity) Hassasiyeti: %{rep['dyn_score']:.1f}\n"
-            f"   • Ortalama Şiddet Farkı: ±{rep['avg_vel_err']:.1f} Velocity\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"🔥 Mevcut Seri (Streak): {self.edu_stats['streak']}  |  Tamamlanan Tur: {self.edu_stats['completed']}"
-        )
+        msg = format_performance_report(rep, self.edu_stats["streak"], self.edu_stats["completed"])
         QMessageBox.information(self, "📊 Gerçek Zamanlama ve Dinamik Karnesi", msg)
         self.clear_all_focus()
 
@@ -3059,23 +2862,23 @@ class PianoStudioPro(QMainWindow):
         if not self.ear_Prompt_notes:
             return
         self._clear_edu_auto_timers()
-        if self.ear_is_simultaneous:
-            for idx_n, m_n in enumerate(self.ear_Prompt_notes):
-                self.trigger_note(m_n, True, custom_vel=92 if idx_n == 0 else 84, from_sequencer=True)
-                self._schedule_edu_timer(950, lambda note=m_n: self.trigger_note(note, False, 0, from_sequencer=True))
-        else:
-            for idx_n, m_n in enumerate(self.ear_Prompt_notes):
-                delay_on = idx_n * 420
-                self._schedule_edu_timer(delay_on, lambda note=m_n: self.trigger_note(note, True, custom_vel=90, from_sequencer=True))
-                self._schedule_edu_timer(delay_on + 360, lambda note=m_n: self.trigger_note(note, False, 0, from_sequencer=True))
+        for delay_ms, m_n, pressed, vel in build_ear_prompt_schedule(
+            self.ear_Prompt_notes, self.ear_is_simultaneous
+        ):
+            if delay_ms <= 0:
+                self.trigger_note(m_n, pressed, custom_vel=vel, from_sequencer=True)
+            else:
+                self._schedule_edu_timer(
+                    delay_ms,
+                    lambda note=m_n, pr=pressed, v=vel: self.trigger_note(note, pr, custom_vel=v, from_sequencer=True),
+                )
         self.clear_all_focus()
 
     def reveal_ear_training_hint(self):
         if not self.ear_Prompt_notes:
             return
         self.ear_hint_revealed = True
-        spn_s = " + ".join(midi_to_spn(n) for n in self.ear_Prompt_notes)
-        self.lbl_edu_prompt.setText(f"💡 İpucu Açıldı: {spn_s}")
+        self.lbl_edu_prompt.setText(format_ear_hint_text(self.ear_Prompt_notes))
         self.piano_widget.set_education_highlights(
             guide={self.ear_Prompt_notes[0]},
             target=set(self.ear_Prompt_notes),
@@ -3086,64 +2889,25 @@ class PianoStudioPro(QMainWindow):
         self.clear_all_focus()
 
     def _setup_ear_training_question(self, mode_txt: str):
-        octave = self.spn_edu_octave.value()
-        root_pc = random.randint(0, 11)
-        root_midi = (octave + 1) * 12 + root_pc
+        q = generate_ear_question(mode_txt, self.spn_edu_octave.value())
         self.ear_hint_revealed = False
         self.edu_note_hold_done.clear()
         self.edu_chord_completed_waiting_release = False
-
-        if "Aralık Bulma" in mode_txt:
-            semi = random.choice([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
-            notes = [root_midi, min(108, root_midi + semi)]
-            self.ear_Prompt_notes = notes
-            self.ear_is_simultaneous = False
-            self.edu_expected_seq = notes
-            self.edu_seq_idx = 0
-            self.edu_target_chord_set = {notes[0]}
-            self.edu_current_title = f"👂 Kulak Eğitimi: Aralık Bulma (Kök: {midi_to_spn(root_midi)})"
-            self.lbl_edu_title.setText(self.edu_current_title)
-            self.lbl_edu_notes_list.setText(
-                f"🔵 Başlangıç Notası: {midi_to_spn(root_midi)}  |  ❓ İkinci notayı duyduğunuz sese göre piyanoda bulun!"
-            )
-            self.lbl_edu_prompt.setText(f"👉 Önce kök notaya ({midi_to_spn(root_midi)}), ardından duyduğunuz 2. notaya basın.")
-        elif "Akor Tanıma" in mode_txt:
-            c_name = random.choice(["Majör Üçlü (Maj)", "Minör Üçlü (Min)", "Eksik Üçlü (Dim)", "Artmış Üçlü (Aug)", "Askıda Dörtlü (Sus4)", "Majör Yedili (Maj7)", "Minör Yedili (Min7)"])
-            ivs = CHORDS_DICT[c_name]
-            notes = [root_midi + iv for iv in ivs if 21 <= root_midi + iv <= 108]
-            self.ear_Prompt_notes = notes
-            self.ear_is_simultaneous = True
-            self.edu_expected_seq = notes
-            self.edu_target_chord_set = set(notes)
-            self.edu_current_title = f"👂 Kulak Eğitimi: Akor Tanıma (Kök: {midi_to_spn(root_midi)})"
-            self.lbl_edu_title.setText(self.edu_current_title)
-            self.lbl_edu_notes_list.setText(
-                f"🔵 Akor Kök Notası: {midi_to_spn(root_midi)} ({len(notes)} sesli akor)  |  ❓ Duyduğunuz akorun tüm seslerine basın!"
-            )
-            self.lbl_edu_prompt.setText(f"👉 Duyduğunuz {len(notes)} notalı akoru piyanoda basın (Kök: {midi_to_spn(root_midi)}).")
-        else:
-            scale_ivs = [0, 2, 4, 5, 7, 9, 11]
-            mel_len = 4
-            notes = [root_midi]
-            for _ in range(mel_len - 1):
-                notes.append(root_midi + random.choice(scale_ivs))
-            self.ear_Prompt_notes = notes
-            self.ear_is_simultaneous = False
-            self.edu_expected_seq = notes
-            self.edu_seq_idx = 0
-            self.edu_target_chord_set = {notes[0]}
-            self.edu_current_title = f"👂 Kulak Eğitimi: 4 Notalı Melodi (Başlangıç: {midi_to_spn(root_midi)})"
-            self.lbl_edu_title.setText(self.edu_current_title)
-            self.lbl_edu_notes_list.setText(
-                f"🔵 İlk Nota: {midi_to_spn(root_midi)}  |  ❓ Toplam {mel_len} notalık melodiyi sırasıyla çalın!"
-            )
-            self.lbl_edu_prompt.setText(f"👉 1/{mel_len}: İlk nota {midi_to_spn(root_midi)} ile başlayın.")
+        self.ear_Prompt_notes = q.notes
+        self.ear_is_simultaneous = q.is_simultaneous
+        self.edu_expected_seq = q.notes
+        self.edu_seq_idx = 0
+        self.edu_target_chord_set = set(q.notes) if q.is_simultaneous else {q.notes[0]}
+        self.edu_current_title = q.title
+        self.lbl_edu_title.setText(q.title)
+        self.lbl_edu_notes_list.setText(q.notes_list_text)
+        self.lbl_edu_prompt.setText(q.prompt_text)
 
         self.pbar_edu_hold.setValue(0)
         self.pbar_edu_hold.setFormat("👂 Kulak Sınavı Aktif")
         self.metrics_tracker.mark_step_ready()
         self.piano_widget.set_education_highlights(
-            guide={root_midi}, target=set(), correct=set(), wrong=set(), hold_progress={}, fingers={}
+            guide={q.root_midi}, target=set(), correct=set(), wrong=set(), hold_progress={}, fingers={}
         )
         self._schedule_edu_timer(150, self.replay_ear_training_prompt)
 
@@ -3152,56 +2916,10 @@ class PianoStudioPro(QMainWindow):
         self.lbl_edu_score.setText(f"✅ {c}  |  ❌ {e}  |  🔥 {s}")
 
     def _get_step_user_and_auto_notes(self, step: dict):
-        hand_mode = self.cmb_edu_hand.currentText()
-        if "Sadece Sağ El" in hand_mode:
-            return set(step["rh"]), set(step["lh"])
-        elif "Sadece Sol El" in hand_mode:
-            return set(step["lh"]), set(step["rh"])
-        return set(step["all"]), set()
+        return split_step_user_and_auto(step, self.cmb_edu_hand.currentText())
 
     def _trigger_auto_hand_notes(self, auto_notes: set, durs_dict: dict, vels_dict: dict, speed_ratio: float):
-        if not hasattr(self, "_auto_note_tokens"):
-            self._auto_note_tokens = {}
-        if not hasattr(self, "edu_auto_note_release_timers"):
-            self.edu_auto_note_release_timers = {}
-        if not hasattr(self, "edu_auto_active_notes"):
-            self.edu_auto_active_notes = set()
-
-        for n in sorted(auto_notes):
-            raw_d = durs_dict.get(n, 0.35)
-            vel_n = vels_dict.get(n, 78)
-            scaled_ms = max(80, int((raw_d / speed_ratio) * 1000))
-            tok = self._auto_note_tokens.get(n, 0) + 1
-            self._auto_note_tokens[n] = tok
-
-            old_timer = self.edu_auto_note_release_timers.pop(n, None)
-            if old_timer is not None:
-                try:
-                    old_timer.stop()
-                except Exception:
-                    pass
-
-            if n in self.edu_auto_active_notes:
-                self.trigger_note(n, False, 0, from_sequencer=True)
-
-            self.edu_auto_active_notes.add(n)
-            self.trigger_note(n, True, custom_vel=vel_n, from_sequencer=True)
-
-            t = QTimer(self)
-            t.setSingleShot(True)
-            def _release_auto_note(note=n, expected_tok=tok):
-                if self.edu_auto_note_release_timers.get(note) is t:
-                    self.edu_auto_note_release_timers.pop(note, None)
-                if self._auto_note_tokens.get(note) == expected_tok:
-                    self.edu_auto_active_notes.discard(note)
-                    is_user_holding = (note in self.edu_user_held_notes) or (
-                        hasattr(self, "waterfall_view") and self.waterfall_view and (note in self.waterfall_view.canvas.active_user_notes)
-                    )
-                    if not is_user_holding:
-                        self.trigger_note(note, False, 0, from_sequencer=True)
-            t.timeout.connect(_release_auto_note)
-            self.edu_auto_note_release_timers[n] = t
-            t.start(max(1, int(scaled_ms)))
+        self.auto_hand_scheduler.trigger_auto_notes(auto_notes, durs_dict, vels_dict, speed_ratio)
 
     def _trigger_auto_step_pedals(self, pedals_dict: dict, pedal_vals: dict):
         for p_key in ("sustain", "sostenuto", "soft"):
@@ -3344,12 +3062,9 @@ class PianoStudioPro(QMainWindow):
         if trigger_auto and auto_notes:
             self._trigger_auto_hand_notes(auto_notes, curr_step.get("durs", {}), curr_step.get("vels", {}), speed_ratio)
 
-        next_guide_notes = set()
-        for j in range(self.piece_step_idx + 1, len(steps)):
-            u_j, _ = self._get_step_user_and_auto_notes(steps[j])
-            if u_j:
-                next_guide_notes = u_j
-                break
+        next_guide_notes = find_next_user_guide_notes(
+            steps, self.piece_step_idx, self.cmb_edu_hand.currentText()
+        )
 
         self.edu_step_target_pedals = {pk: max(0.08, pd / speed_ratio) for pk, pd in step_pedals_raw.items()}
         for p_key, w in self.lbl_pedals.items():
@@ -3372,7 +3087,7 @@ class PianoStudioPro(QMainWindow):
         step_fingers = curr_step.get("fingers", {})
         self.metrics_tracker.mark_step_ready()
         self.lbl_edu_title.setText(f"🎼 {self.piece_data['title']}  (Adım {self.piece_step_idx + 1} / {len(steps)})")
-        target_spn = " + ".join(f"{midi_to_spn(n)}[P:{step_fingers[n]}]" if n in step_fingers else midi_to_spn(n) for n in sorted(user_notes))
+        target_spn = format_notes_with_fingers(sorted(user_notes), step_fingers)
         next_spn = " + ".join(midi_to_spn(n) for n in sorted(next_guide_notes)) if next_guide_notes else "Son Adım"
         self.lbl_edu_notes_list.setText(
             f"🟡 Şimdi Basılacak: {target_spn}   |   🟢 Sonraki Hazırlık (Soluk Yeşil): {next_spn}"
@@ -3446,7 +3161,7 @@ class PianoStudioPro(QMainWindow):
             self.edu_target_chord_set = set(seq)
             self.edu_current_title = f"🎹 Akor: {title}"
             f_map = {n: self.edu_seq_fingers[i] for i, n in enumerate(seq) if i < len(self.edu_seq_fingers)}
-            spn_str = " + ".join(f"{midi_to_spn(n)}[P:{f_map[n]}]" if n in f_map else midi_to_spn(n) for n in seq)
+            spn_str = format_notes_with_fingers(seq, f_map)
             self.lbl_edu_title.setText(self.edu_current_title)
             self.lbl_edu_notes_list.setText(f"Akor Notaları & Parmak No:  {spn_str}")
             self.pbar_edu_hold.setValue(0)
@@ -3455,7 +3170,7 @@ class PianoStudioPro(QMainWindow):
             self.lbl_edu_prompt.setStyleSheet("font-weight: bold; color: #ffd166; padding: 2px;")
 
             if self.notation_view:
-                ex_steps = [{"rh": {n for n in seq if n >= 60}, "lh": {n for n in seq if n < 60}, "all": set(seq)}]
+                ex_steps = build_scale_chord_musicxml_steps(seq, is_chord=True)
                 self.notation_view.load_musicxml(PieceStepParser.steps_to_musicxml(self.edu_current_title, ex_steps), self.edu_current_title)
 
             self.piano_widget.set_education_highlights(
@@ -3466,7 +3181,7 @@ class PianoStudioPro(QMainWindow):
             self.edu_current_title = f"🎼 Gam: {title}"
             self.lbl_edu_title.setText(self.edu_current_title)
             if self.notation_view:
-                ex_steps = [{"rh": {n} if n >= 60 else set(), "lh": {n} if n < 60 else set(), "all": {n}} for n in seq]
+                ex_steps = build_scale_chord_musicxml_steps(seq, is_chord=False)
                 self.notation_view.load_musicxml(PieceStepParser.steps_to_musicxml(self.edu_current_title, ex_steps), self.edu_current_title)
             self._prepare_current_scale_note()
 
@@ -3484,17 +3199,7 @@ class PianoStudioPro(QMainWindow):
         self.edu_note_hold_done.clear()
         self.edu_chord_completed_waiting_release = False
 
-        parts = []
-        for idx, n in enumerate(self.edu_expected_seq):
-            spn = midi_to_spn(n)
-            if idx < self.edu_seq_idx:
-                parts.append(f"<span style='color:#06d6a0;'>✓{spn}</span>")
-            elif idx == self.edu_seq_idx:
-                parts.append(f"<span style='color:#ffd166; font-weight:bold;'>[{spn}]</span>")
-            else:
-                parts.append(f"<span style='color:#a8f0d8;'>{spn}</span>")
-
-        self.lbl_edu_notes_list.setText(" → ".join(parts))
+        self.lbl_edu_notes_list.setText(build_scale_progress_html(self.edu_expected_seq, self.edu_seq_idx))
         self.metrics_tracker.mark_step_ready()
         f_list = getattr(self, "edu_seq_fingers", [])
         curr_f = f_list[self.edu_seq_idx] if self.edu_seq_idx < len(f_list) else 1
@@ -3754,16 +3459,12 @@ class PianoStudioPro(QMainWindow):
         pedal_spans = self.piece_data.get("pedal_spans", [])
         speed_ratio = self.get_current_tempo_ratio()
         piece_now = (time.perf_counter() - self.edu_flow_start_time) * speed_ratio
-
-        last_step = steps[-1]
-        total_piece_dur = last_step["time"] + max(last_step.get("durs", {}).values(), default=0.5)
-        if pedal_spans:
-            total_piece_dur = max(total_piece_dur, max(sp["end"] for sp in pedal_spans))
+        total_piece_dur = compute_total_piece_duration(steps, pedal_spans)
 
         if hasattr(self, "chk_edu_ab_loop") and self.chk_edu_ab_loop.isChecked() and steps:
-            idx_a = max(0, min(len(steps) - 1, self.spn_edu_loop_a.value() - 1))
-            idx_b = max(idx_a, min(len(steps) - 1, self.spn_edu_loop_b.value() - 1))
-            end_loop_sec = float(steps[idx_b]["time"]) + max(steps[idx_b].get("durs", {}).values(), default=0.35)
+            idx_a, _idx_b, end_loop_sec = compute_loop_indices_and_end_sec(
+                steps, self.spn_edu_loop_a.value(), self.spn_edu_loop_b.value()
+            )
             if piece_now >= end_loop_sec:
                 self.edu_stats["completed"] += 1
                 self._update_edu_score_label()
@@ -3781,26 +3482,9 @@ class PianoStudioPro(QMainWindow):
             self._start_flowing_accompaniment(reset_pos=True)
             return
 
-        active_targets = set()
-        curr_step_idx = 0
-        next_guide_notes = set()
-
-        for idx, st in enumerate(steps):
-            st_time = st["time"]
-            if st_time <= piece_now:
-                curr_step_idx = idx
-            u_notes, _ = self._get_step_user_and_auto_notes(st)
-            for n in u_notes:
-                n_dur = max(0.08, st["durs"].get(n, 0.35))
-                if st_time <= piece_now <= st_time + n_dur:
-                    active_targets.add(n)
-
-        for j in range(curr_step_idx + 1, len(steps)):
-            u_j, _ = self._get_step_user_and_auto_notes(steps[j])
-            if u_j:
-                next_guide_notes = u_j
-                break
-
+        curr_step_idx, active_targets, next_guide_notes = compute_flowing_frame(
+            steps, piece_now, self.cmb_edu_hand.currentText()
+        )
         self.piece_step_idx = curr_step_idx
         self.edu_target_chord_set = set(active_targets)
 
@@ -3897,14 +3581,8 @@ class PianoStudioPro(QMainWindow):
         if is_piece_wait:
             steps = self.piece_data.get("steps", []) if self.piece_data else []
             speed_ratio = self.get_current_tempo_ratio()
-            delay_ms = 45
-            if 0 <= self.piece_step_idx < len(steps) - 1:
-                curr_st = steps[self.piece_step_idx]
-                next_st = steps[self.piece_step_idx + 1]
-                raw_gap = max(0.045, float(next_st["time"]) - float(curr_st["time"]))
-                target_gap_ms = (raw_gap / speed_ratio) * 1000.0
-                elapsed_ms = max(0.0, (time.perf_counter() - getattr(self, "edu_wait_step_ready_time", time.perf_counter())) * 1000.0)
-                delay_ms = max(35, int(target_gap_ms - elapsed_ms))
+            elapsed_ms = max(0.0, (time.perf_counter() - getattr(self, "edu_wait_step_ready_time", time.perf_counter())) * 1000.0)
+            delay_ms = compute_waiting_step_advance_delay_ms(steps, self.piece_step_idx, speed_ratio, elapsed_ms)
             self.piece_step_idx += 1
             self._update_edu_score_label()
             self._schedule_edu_timer(delay_ms, lambda: self._prepare_current_piece_step(trigger_auto=True))
@@ -3946,20 +3624,19 @@ class PianoStudioPro(QMainWindow):
             self._complete_current_onset_step()
 
     def _is_note_valid_in_flowing_window(self, midi_note: int) -> bool:
-        if midi_note in self.edu_target_chord_set:
-            return True
         if not self.piece_data or not self.piece_data.get("steps"):
-            return False
+            return midi_note in self.edu_target_chord_set
         speed_ratio = self.get_current_tempo_ratio()
         piece_now = (time.perf_counter() - self.edu_flow_start_time) * speed_ratio
         tol = self.get_note_press_tolerance_sec() * speed_ratio
-        for st in self.piece_data["steps"]:
-            u_notes, _ = self._get_step_user_and_auto_notes(st)
-            if midi_note in u_notes:
-                n_dur = max(0.08, st["durs"].get(midi_note, 0.35))
-                if (st["time"] - tol) <= piece_now <= (st["time"] + n_dur + tol):
-                    return True
-        return False
+        return is_note_valid_in_flowing_window(
+            midi_note,
+            self.edu_target_chord_set,
+            self.piece_data["steps"],
+            piece_now,
+            tol,
+            self.cmb_edu_hand.currentText(),
+        )
 
     def _process_education_input(self, midi_note: int, pressed: bool, user_vel: int = 85):
         mode_txt = self.cmb_edu_mode.currentText()
@@ -4040,16 +3717,16 @@ class PianoStudioPro(QMainWindow):
                     self.pbar_edu_hold.setFormat(f"Akor: {hit_cnt} / {tot_cnt} Nota")
                 self._complete_current_onset_step()
             else:
-                is_early_next = False
-                if "Parça Çalışması" in mode_txt and steps and (self.piece_step_idx + 1 < len(steps)):
-                    nxt_st = steps[self.piece_step_idx + 1]
-                    nxt_u, _ = self._get_step_user_and_auto_notes(nxt_st)
-                    curr_t = float(curr_st.get("time", 0.0))
-                    nxt_t = float(nxt_st.get("time", curr_t))
-                    speed_ratio = self.get_current_tempo_ratio()
-                    tol_sec = self.get_note_press_tolerance_sec() * speed_ratio
-                    if (midi_note in nxt_u) and ((nxt_t - curr_t) <= tol_sec or self.edu_target_chord_set.issubset(self.edu_note_hold_done)):
-                        is_early_next = True
+                speed_ratio = self.get_current_tempo_ratio()
+                tol_sec = self.get_note_press_tolerance_sec() * speed_ratio
+                is_early_next = ("Parça Çalışması" in mode_txt) and is_early_next_step_note(
+                    midi_note,
+                    steps,
+                    self.piece_step_idx,
+                    self.cmb_edu_hand.currentText(),
+                    tol_sec,
+                    self.edu_target_chord_set.issubset(self.edu_note_hold_done),
+                )
 
                 if is_early_next:
                     self.piano_widget.edu_wrong_notes.discard(midi_note)
@@ -5950,141 +5627,84 @@ class PianoStudioPro(QMainWindow):
             self.save_global_settings()
 
     def _get_current_piece_key(self) -> str:
-        if self.piece_data and self.piece_data.get("title"):
-            return str(self.piece_data["title"])
-        return "__default_piece__"
+        return ABLoopManager.get_piece_key(self.piece_data)
+
+    def _apply_ab_state_to_ui(self, state: ABLoopState) -> None:
+        self._syncing_ab_controls = True
+        try:
+            self.chk_edu_ab_loop.setChecked(state.enabled)
+            self.spn_edu_loop_a.setValue(state.start_step)
+            self.spn_edu_loop_b.setValue(state.end_step)
+            self.chk_edu_speed_trainer.setChecked(state.speed_up)
+            self.spn_edu_target_tempo.setValue(state.target_tempo)
+            if hasattr(self, "waterfall_view") and self.waterfall_view:
+                wf = self.waterfall_view
+                wf.chk_wf_loop.setChecked(state.enabled)
+                wf.spn_wf_loop_a.setValue(state.start_step)
+                wf.spn_wf_loop_b.setValue(state.end_step)
+                wf.chk_wf_speed_up.setChecked(state.speed_up)
+                wf.spn_wf_target_tempo.setValue(state.target_tempo)
+        finally:
+            self._syncing_ab_controls = False
 
     def _update_notation_ab_highlight(self):
         if not self.notation_view:
             return
-        is_piece = ("Parça Çalışması" in self.cmb_edu_mode.currentText())
-        loop_on = bool(hasattr(self, "chk_edu_ab_loop") and self.chk_edu_ab_loop.isChecked() and is_piece)
-        if not loop_on or not self.piece_data or not self.piece_data.get("steps"):
-            self.notation_view.set_ab_loop_highlight(False, 0.0, 0.0)
-            return
-        steps = self.piece_data["steps"]
-        idx_a = max(0, min(len(steps) - 1, self.spn_edu_loop_a.value() - 1))
-        idx_b = max(idx_a, min(len(steps) - 1, self.spn_edu_loop_b.value() - 1))
-        ql_a = float(steps[idx_a].get("ql", 0.0))
-        ql_b = float(steps[idx_b].get("ql", ql_a))
+        is_piece = "Parça Çalışması" in self.cmb_edu_mode.currentText()
+        loop_on = bool(hasattr(self, "chk_edu_ab_loop") and self.chk_edu_ab_loop.isChecked())
+        steps = self.piece_data.get("steps", []) if self.piece_data else []
         prof_txt = self.cmb_edu_ab_profile.currentText() if hasattr(self, "cmb_edu_ab_profile") else ""
-        p_tag = f" ({prof_txt})" if (prof_txt and not prof_txt.startswith("—")) else ""
-        self.notation_view.set_ab_loop_highlight(
-            True, ql_a, ql_b,
-            label_a=f"🔁 A: Adım {idx_a + 1}{p_tag}",
-            label_b=f"B: Adım {idx_b + 1} 🔁"
+        enabled, ql_a, ql_b, lbl_a, lbl_b = build_notation_ab_highlight(
+            loop_on, is_piece, steps, self.spn_edu_loop_a.value(), self.spn_edu_loop_b.value(), prof_txt
         )
+        self.notation_view.set_ab_loop_highlight(enabled, ql_a, ql_b, label_a=lbl_a, label_b=lbl_b)
 
     def on_ab_loop_controls_changed(self, from_waterfall: bool = False):
         if getattr(self, "_syncing_ab_controls", False):
             return
-        self._syncing_ab_controls = True
-        try:
-            if from_waterfall and hasattr(self, "waterfall_view"):
-                wf = self.waterfall_view
-                loop_en = wf.chk_wf_loop.isChecked()
-                val_a = wf.spn_wf_loop_a.value()
-                val_b = max(val_a + 1, wf.spn_wf_loop_b.value())
-                if wf.spn_wf_loop_b.value() != val_b:
-                    wf.spn_wf_loop_b.setValue(val_b)
-                spd_en = wf.chk_wf_speed_up.isChecked()
-                tgt_t = wf.spn_wf_target_tempo.value()
-
-                self.chk_edu_ab_loop.setChecked(loop_en)
-                self.spn_edu_loop_a.setValue(val_a)
-                self.spn_edu_loop_b.setValue(val_b)
-                self.chk_edu_speed_trainer.setChecked(spd_en)
-                self.spn_edu_target_tempo.setValue(tgt_t)
-            else:
-                loop_en = self.chk_edu_ab_loop.isChecked()
-                val_a = self.spn_edu_loop_a.value()
-                val_b = max(val_a + 1, self.spn_edu_loop_b.value())
-                if self.spn_edu_loop_b.value() != val_b:
-                    self.spn_edu_loop_b.setValue(val_b)
-                spd_en = self.chk_edu_speed_trainer.isChecked()
-                tgt_t = self.spn_edu_target_tempo.value()
-
-                if hasattr(self, "waterfall_view") and self.waterfall_view:
-                    wf = self.waterfall_view
-                    wf.chk_wf_loop.setChecked(loop_en)
-                    wf.spn_wf_loop_a.setValue(val_a)
-                    wf.spn_wf_loop_b.setValue(val_b)
-                    wf.chk_wf_speed_up.setChecked(spd_en)
-                    wf.spn_wf_target_tempo.setValue(tgt_t)
-
-            self.global_settings["edu_ab_loop"] = loop_en
-            self.global_settings["edu_loop_a"] = val_a
-            self.global_settings["edu_loop_b"] = val_b
-            self.global_settings["edu_speed_trainer"] = spd_en
-            self.global_settings["edu_target_tempo"] = tgt_t
-            self.global_settings["waterfall_ab_loop"] = loop_en
-            self.global_settings["waterfall_loop_a"] = val_a
-            self.global_settings["waterfall_loop_b"] = val_b
-            self.global_settings["waterfall_speed_up"] = spd_en
-            self.global_settings["waterfall_target_tempo"] = tgt_t
-
-            if self.piece_data:
-                pk = self._get_current_piece_key()
-                all_p = self.global_settings.setdefault("piece_ab_profiles", {})
-                p_entry = all_p.setdefault(pk, {"active_profile": "", "profiles": {}, "last_state": {}})
-                p_entry["last_state"] = {
-                    "loop_enabled": loop_en,
-                    "a": val_a,
-                    "b": val_b,
-                    "speed_up": spd_en,
-                    "target_tempo": tgt_t
-                }
-
-            self._update_notation_ab_highlight()
-            self.save_global_settings()
-        finally:
-            self._syncing_ab_controls = False
+        if from_waterfall and hasattr(self, "waterfall_view"):
+            wf = self.waterfall_view
+            val_a = wf.spn_wf_loop_a.value()
+            state = ABLoopState(
+                enabled=wf.chk_wf_loop.isChecked(),
+                start_step=val_a,
+                end_step=max(val_a + 1, wf.spn_wf_loop_b.value()),
+                speed_up=wf.chk_wf_speed_up.isChecked(),
+                target_tempo=wf.spn_wf_target_tempo.value(),
+            )
+        else:
+            val_a = self.spn_edu_loop_a.value()
+            state = ABLoopState(
+                enabled=self.chk_edu_ab_loop.isChecked(),
+                start_step=val_a,
+                end_step=max(val_a + 1, self.spn_edu_loop_b.value()),
+                speed_up=self.chk_edu_speed_trainer.isChecked(),
+                target_tempo=self.spn_edu_target_tempo.value(),
+            )
+        self._apply_ab_state_to_ui(state)
+        ABLoopManager.sync_state_to_settings(self.global_settings, self.piece_data, state)
+        self._update_notation_ab_highlight()
+        self.save_global_settings()
 
     def _load_ab_profiles_for_current_piece(self):
-        pk = self._get_current_piece_key()
-        all_p = self.global_settings.get("piece_ab_profiles", {})
-        p_entry = all_p.get(pk, {})
-        profs = p_entry.get("profiles", {})
-        active_p = p_entry.get("active_profile", "")
-        last_st = p_entry.get("last_state", {})
-
-        for cmb in (getattr(self, "cmb_edu_ab_profile", None), getattr(self.waterfall_view, "cmb_wf_ab_profile", None) if hasattr(self, "waterfall_view") else None):
+        names, active_p, state = ABLoopManager.load_piece_profiles(self.global_settings, self.piece_data)
+        for cmb in (
+            getattr(self, "cmb_edu_ab_profile", None),
+            getattr(self.waterfall_view, "cmb_wf_ab_profile", None) if hasattr(self, "waterfall_view") else None,
+        ):
             if cmb is None:
                 continue
             cmb.blockSignals(True)
             cmb.clear()
             cmb.addItem("— Özel Aralık —")
-            for pname in sorted(profs.keys()):
+            for pname in names:
                 cmb.addItem(pname)
-            if active_p and active_p in profs:
+            if active_p:
                 cmb.setCurrentText(active_p)
             cmb.blockSignals(False)
 
-        st_to_apply = profs.get(active_p) if (active_p and active_p in profs) else last_st
-        if st_to_apply and self.piece_data:
-            tot_st = max(2, len(self.piece_data.get("steps", [])))
-            a_v = int(np.clip(st_to_apply.get("a", 1), 1, tot_st - 1))
-            b_v = int(np.clip(st_to_apply.get("b", tot_st), a_v + 1, tot_st))
-            l_en = bool(st_to_apply.get("loop_enabled", False))
-            s_en = bool(st_to_apply.get("speed_up", False))
-            t_v = int(np.clip(st_to_apply.get("target_tempo", 100), 50, 250))
-
-            self._syncing_ab_controls = True
-            try:
-                self.chk_edu_ab_loop.setChecked(l_en)
-                self.spn_edu_loop_a.setValue(a_v)
-                self.spn_edu_loop_b.setValue(b_v)
-                self.chk_edu_speed_trainer.setChecked(s_en)
-                self.spn_edu_target_tempo.setValue(t_v)
-                if hasattr(self, "waterfall_view") and self.waterfall_view:
-                    wf = self.waterfall_view
-                    wf.chk_wf_loop.setChecked(l_en)
-                    wf.spn_wf_loop_a.setValue(a_v)
-                    wf.spn_wf_loop_b.setValue(b_v)
-                    wf.chk_wf_speed_up.setChecked(s_en)
-                    wf.spn_wf_target_tempo.setValue(t_v)
-            finally:
-                self._syncing_ab_controls = False
+        if state is not None:
+            self._apply_ab_state_to_ui(state)
         self._update_notation_ab_highlight()
 
     def save_ab_profile_for_current_piece(self, from_waterfall: bool = False):
@@ -6104,21 +5724,15 @@ class PianoStudioPro(QMainWindow):
             self.clear_all_focus()
             return
 
-        pk = self._get_current_piece_key()
-        all_p = self.global_settings.setdefault("piece_ab_profiles", {})
-        p_entry = all_p.setdefault(pk, {"active_profile": "", "profiles": {}, "last_state": {}})
-        self.chk_edu_ab_loop.setChecked(True)
-        if hasattr(self, "waterfall_view") and self.waterfall_view:
-            self.waterfall_view.chk_wf_loop.setChecked(True)
-
-        p_entry["profiles"][pname] = {
-            "loop_enabled": True,
-            "a": self.spn_edu_loop_a.value(),
-            "b": self.spn_edu_loop_b.value(),
-            "speed_up": self.chk_edu_speed_trainer.isChecked(),
-            "target_tempo": self.spn_edu_target_tempo.value()
-        }
-        p_entry["active_profile"] = pname
+        state = ABLoopState(
+            enabled=True,
+            start_step=self.spn_edu_loop_a.value(),
+            end_step=self.spn_edu_loop_b.value(),
+            speed_up=self.chk_edu_speed_trainer.isChecked(),
+            target_tempo=self.spn_edu_target_tempo.value(),
+        )
+        self._apply_ab_state_to_ui(state)
+        ABLoopManager.save_profile(self.global_settings, self.piece_data, pname, state)
         inp.clear()
         self.save_global_settings()
         self._load_ab_profiles_for_current_piece()
@@ -6128,36 +5742,19 @@ class PianoStudioPro(QMainWindow):
         if not self.piece_data:
             return
         cmb = self.waterfall_view.cmb_wf_ab_profile if (from_waterfall and hasattr(self, "waterfall_view")) else self.cmb_edu_ab_profile
-        pname = cmb.currentText()
-        pk = self._get_current_piece_key()
-        all_p = self.global_settings.setdefault("piece_ab_profiles", {})
-        p_entry = all_p.setdefault(pk, {"active_profile": "", "profiles": {}, "last_state": {}})
-        if pname.startswith("—"):
-            p_entry["active_profile"] = ""
-            self.save_global_settings()
-            self._update_notation_ab_highlight()
-            self.clear_all_focus()
-            return
-        p_entry["active_profile"] = pname
+        selected = ABLoopManager.select_profile(self.global_settings, self.piece_data, cmb.currentText())
         self.save_global_settings()
-        self._load_ab_profiles_for_current_piece()
+        if selected:
+            self._load_ab_profiles_for_current_piece()
+        else:
+            self._update_notation_ab_highlight()
         self.clear_all_focus()
 
     def delete_ab_profile_for_current_piece(self, from_waterfall: bool = False):
         if not self.piece_data:
             return
         cmb = self.waterfall_view.cmb_wf_ab_profile if (from_waterfall and hasattr(self, "waterfall_view")) else self.cmb_edu_ab_profile
-        pname = cmb.currentText()
-        if not pname or pname.startswith("—"):
-            return
-        pk = self._get_current_piece_key()
-        all_p = self.global_settings.get("piece_ab_profiles", {})
-        p_entry = all_p.get(pk, {})
-        profs = p_entry.get("profiles", {})
-        if pname in profs:
-            profs.pop(pname, None)
-            if p_entry.get("active_profile") == pname:
-                p_entry["active_profile"] = ""
+        if ABLoopManager.delete_profile(self.global_settings, self.piece_data, cmb.currentText()):
             self.save_global_settings()
             self._load_ab_profiles_for_current_piece()
         self.clear_all_focus()
