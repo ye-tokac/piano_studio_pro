@@ -26,7 +26,7 @@ from src.utils.constants import DEFAULT_PEDALBOARD_FX_PARAMS
 class TestUiWidgetsHeadless(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.app = QApplication.instance() or QApplication([])
+        cls.app = QApplication.instance() or QApplication(["piano_studio_test"])
 
     def test_velocity_curve_graph_widget_presets_and_signal(self) -> None:
         widget = VelocityCurveGraphWidget()

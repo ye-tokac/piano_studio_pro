@@ -13,3 +13,6 @@ data/*.dll
 data/*.dylib
 data/*.cpp
 data/*.npz
+data/osmd_dynamic_viewer.html
+data/osmd_viewer.css
+data/osmd_viewer.js

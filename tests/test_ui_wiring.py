@@ -1,0 +1,245 @@
+"""Headless Qt UI sinyal/slot bağlantı (wiring) entegrasyon testleri."""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
+
+from PyQt6.QtWidgets import QApplication
+
+import piano_studio_pro
+from src.education.waterfall_types import WaterfallActions
+from src.storage.profile_repository import build_default_profile_repositories
+from src.storage.settings_store import SettingsStore
+from src.ui.main_window import PianoStudioPro
+
+
+class TestUiWiringHeadless(unittest.TestCase):
+    """Gerçek PianoStudioPro penceresini donanımsız (offscreen) kurup sinyal/slot akışını doğrular."""
+
+    app: QApplication
+    _tmpdir: tempfile.TemporaryDirectory
+    win: PianoStudioPro
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication(["piano_studio_test"])
+        cls._tmpdir = tempfile.TemporaryDirectory()
+        root = cls._tmpdir.name
+
+        def _temp_settings_store(_config_dir: str) -> SettingsStore:
+            return SettingsStore(os.path.join(root, "config"))
+
+        def _temp_repos(_config_dir: str = "") -> dict:
+            return build_default_profile_repositories(os.path.join(root, "config"))
+
+        with (
+            patch("src.ui.main_window.SettingsStore", side_effect=_temp_settings_store),
+            patch("src.ui.main_window.build_default_profile_repositories", side_effect=_temp_repos),
+        ):
+            cls.win = PianoStudioPro(splash_ref=None, start_hardware=False)
+        cls.app.processEvents()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        try:
+            cls.win.close()
+            cls.app.removeEventFilter(cls.win)
+            cls.app.processEvents()
+        finally:
+            cls._tmpdir.cleanup()
+
+    def setUp(self) -> None:
+        self._slot_errors: list[BaseException] = []
+        self._orig_excepthook = sys.excepthook
+
+        def _capture_slot_exc(exc_type, exc_val, exc_tb) -> None:
+            self._slot_errors.append(exc_val)
+            self._orig_excepthook(exc_type, exc_val, exc_tb)
+
+        sys.excepthook = _capture_slot_exc
+
+    def tearDown(self) -> None:
+        sys.excepthook = self._orig_excepthook
+        self.assertEqual(self._slot_errors, [], f"Qt slot içinde yakalanmamış hata oluştu: {self._slot_errors}")
+
+    def test_entrypoint_exports_main_window(self) -> None:
+        self.assertIs(piano_studio_pro.PianoStudioPro, PianoStudioPro)
+        self.assertTrue(len(piano_studio_pro.REQUIRED_PACKAGES) >= 10)
+
+    def test_sidebar_workspace_switch_and_piano_dock_visibility(self) -> None:
+        # 3: Ses Motoru ve Akustik Tasarım -> piyano otomatik gizlenir
+        self.win.sidebar_view.workspace_selected.emit(3)
+        self.app.processEvents()
+        self.assertEqual(self.win.workspace_stack.currentIndex(), 3)
+        self.assertTrue(self.win.piano_group.isHidden())
+
+        # 0: Sahne ve Performans -> piyano tekrar görünür
+        self.win.sidebar_view.workspace_selected.emit(0)
+        self.app.processEvents()
+        self.assertEqual(self.win.workspace_stack.currentIndex(), 0)
+        self.assertFalse(self.win.piano_group.isHidden())
+
+    def test_top_bar_ui_scale_wiring(self) -> None:
+        initial = self.win.top_bar.spn_ui_scale.value()
+        self.win.top_bar.scale_delta_requested.emit(10)
+        self.app.processEvents()
+        expected = min(145, initial + 10)
+        self.assertEqual(self.win.top_bar.spn_ui_scale.value(), expected)
+        self.assertEqual(self.win.global_settings["ui_scale_pct"], expected)
+
+        self.win.top_bar.scale_value_changed.emit(100)
+        self.app.processEvents()
+        self.assertEqual(self.win.global_settings["ui_scale_pct"], 100)
+
+    def test_engine_studio_acoustic_fx_and_extreme_wiring(self) -> None:
+        ap = self.win.engine_view.acoustic_panel
+        fp = self.win.engine_view.fx_panel
+        rp = self.win.engine_view.routing_panel
+
+        # Realtime parametre anında motora işlenir
+        ap.param_changed.emit("stereo_width", 88, True)
+        self.app.processEvents()
+        self.assertEqual(self.win.global_settings["synth_acoustic_params"]["stereo_width"], 88)
+        self.assertEqual(self.win.custom_driver.acoustic_params["stereo_width"], 88)
+
+        # Debounced parametre önce ayara yazılır, zamanlayıcı tetiklenir, commit ile motora uygulanır
+        ap.param_changed.emit("brightness", 77, False)
+        self.app.processEvents()
+        self.assertEqual(self.win.global_settings["synth_acoustic_params"]["brightness"], 77)
+        self.assertTrue(self.win.audio_ctrl.synth_debounce_timer.isActive())
+        self.win.audio_ctrl.commit_synth_params_to_engine()
+        self.assertEqual(self.win.custom_driver.acoustic_params["brightness"], 77)
+
+        ap.perspective_changed.emit(1)
+        self.app.processEvents()
+        self.assertEqual(self.win.custom_driver.acoustic_params["stereo_perspective"], 1)
+
+        fp.fx_param_changed.emit("reverb_wet_level", 42)
+        self.app.processEvents()
+        self.assertEqual(self.win.global_settings["pedalboard_fx_params"]["reverb_wet_level"], 42)
+
+        sld_brightness = ap.synth_sliders["brightness"][0]
+        orig_max = sld_brightness.maximum()
+        rp.extreme_mode_toggled.emit(True)
+        self.app.processEvents()
+        self.assertGreater(sld_brightness.maximum(), orig_max)
+        rp.extreme_mode_toggled.emit(False)
+        self.app.processEvents()
+        self.assertEqual(sld_brightness.maximum(), orig_max)
+
+    def test_education_waterfall_tempo_ab_loop_and_actions_wiring(self) -> None:
+        wf = self.win.waterfall_view
+        ev = self.win.education_view
+        pv = self.win.performance_view
+
+        # Sentetik 4 adımlık eser yükle (_on_piece_loaded_async akışını uçtan uca sına)
+        steps = [
+            {"time": 0.0, "ql": 0.0, "notes": [60], "rh": [60], "lh": [], "measure": 1, "beat": 1.0, "start_ql": 0.0, "duration": 0.5, "fingers": {60: 1}},
+            {"time": 0.5, "ql": 1.0, "notes": [64], "rh": [64], "lh": [], "measure": 2, "beat": 1.0, "start_ql": 4.0, "duration": 0.5, "fingers": {64: 3}},
+            {"time": 1.0, "ql": 2.0, "notes": [67], "rh": [67], "lh": [], "measure": 3, "beat": 1.0, "start_ql": 8.0, "duration": 0.5, "fingers": {67: 5}},
+            {"time": 1.5, "ql": 3.0, "notes": [72], "rh": [72], "lh": [], "measure": 4, "beat": 1.0, "start_ql": 12.0, "duration": 0.5, "fingers": {72: 5}},
+        ]
+        events = [
+            {"time": 0.0, "type": "note_on", "note": 60, "vel": 80, "hand": "RH", "step_idx": 0},
+            {"time": 0.5, "type": "note_off", "note": 60, "vel": 0, "hand": "RH", "step_idx": 0},
+            {"time": 0.5, "type": "note_on", "note": 64, "vel": 80, "hand": "RH", "step_idx": 1},
+            {"time": 1.0, "type": "note_off", "note": 64, "vel": 0, "hand": "RH", "step_idx": 1},
+            {"time": 1.0, "type": "note_on", "note": 67, "vel": 80, "hand": "RH", "step_idx": 2},
+            {"time": 1.5, "type": "note_off", "note": 67, "vel": 0, "hand": "RH", "step_idx": 2},
+            {"time": 1.5, "type": "note_on", "note": 72, "vel": 80, "hand": "RH", "step_idx": 3},
+            {"time": 2.0, "type": "note_off", "note": 72, "vel": 0, "hand": "RH", "step_idx": 3},
+        ]
+        parsed = {
+            "title": "Test_Piece.mid",
+            "steps": steps,
+            "events": events,
+            "pedal_spans": [],
+            "bpm": 120.0,
+            "is_midi": False,
+            "warning": "",
+            "musicxml_str": "",
+        }
+        self.win.piece_ctrl._on_piece_loaded_async(
+            parsed, "/tmp/test_piece.mid", switch_to_piece_mode=True, silent_warning=True
+        )
+        self.app.processEvents()
+
+        # Waterfall tempo değişimi -> Education & Performance tempo spinboxlarına senkron olmalı
+        wf.tempo_changed.emit(85)
+        self.app.processEvents()
+        self.assertEqual(ev.spn_edu_tempo_pct.value(), 85)
+        self.assertEqual(pv.spn_perf_tempo_pct.value(), 85)
+
+        # Waterfall A-B döngü değişikliği -> Education A-B paneline yansımalı
+        wf.chk_wf_loop.setChecked(True)
+        wf.spn_wf_loop_a.setValue(2)
+        wf.spn_wf_loop_b.setValue(3)
+        wf.ab_controls_changed.emit()
+        self.app.processEvents()
+        self.assertTrue(ev.chk_edu_ab_loop.isChecked())
+        self.assertEqual(ev.spn_edu_loop_a.value(), 2)
+        self.assertEqual(ev.spn_edu_loop_b.value(), 3)
+
+        # Waterfall action bridge -> piano target highlights
+        wf.actions_produced.emit(
+            WaterfallActions(
+                piano_highlights={
+                    "guide": set(),
+                    "target": {60, 64},
+                    "correct": set(),
+                    "wrong": set(),
+                    "fingers": {60: 1, 64: 3},
+                }
+            )
+        )
+        self.app.processEvents()
+        self.assertEqual(self.win.piano_widget.edu_target_notes, {60, 64})
+
+        # Eğitim modunu başlatıp durdurma + asılı vurgu temizliği
+        ev.cmb_edu_mode.setCurrentIndex(1)  # Gam Egzersizi
+        ev.edu_toggled.emit(True)
+        self.app.processEvents()
+        self.assertTrue(self.win.edu_ctrl.edu_active)
+
+        ev.edu_toggled.emit(False)
+        self.app.processEvents()
+        self.assertFalse(self.win.edu_ctrl.edu_active)
+        self.assertEqual(self.win.piano_widget.edu_target_notes, set())
+
+    def test_calibration_preset_and_base_keyboard_tolerance_wiring(self) -> None:
+        mcv = self.win.midi_calib_view
+        bkv = self.win.base_kb_view
+
+        mcv.preset_requested.emit("soft")
+        self.app.processEvents()
+        # Soft eğride orta vuruş (64) lineerden daha yüksek çıkış vermeli
+        self.assertGreater(self.win.calib_ctrl.velocity_map[64], 64)
+
+        bkv.spn_note_tolerance.setValue(320)
+        bkv.note_tolerance_changed.emit(320)
+        self.app.processEvents()
+        self.assertEqual(self.win.global_settings["note_press_tolerance_ms"], 320)
+        self.assertAlmostEqual(self.win.waterfall_view.canvas.tolerance_sec, 0.32, places=3)
+
+    def test_chrome_double_click_default_reset(self) -> None:
+        sld = self.win.engine_view.acoustic_panel.synth_sliders["brightness"][0]
+        default_val = sld.property("default_val")
+        self.assertIsNotNone(default_val)
+        changed_val = int(default_val) + 15 if int(default_val) + 15 <= sld.maximum() else int(default_val) - 15
+        sld.setValue(changed_val)
+        self.assertEqual(sld.value(), changed_val)
+
+        reset_ok = self.win.chrome.reset_single_widget_to_default(sld)
+        self.assertTrue(reset_ok)
+        self.assertEqual(sld.value(), int(default_val))
+
+
+if __name__ == "__main__":
+    unittest.main()

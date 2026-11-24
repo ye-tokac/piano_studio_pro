@@ -1,0 +1,86 @@
+QMainWindow, QWidget {
+    background-color: #1e1e24;
+    color: #e0e0e0;
+    font-family: Sans-Serif;
+    font-size: {base_font_px}px;
+}
+QGroupBox {
+    border: 1px solid #3a3a48;
+    border-radius: 6px;
+    margin-top: {group_margin_top}px;
+    padding-top: {group_padding_top}px;
+    font-weight: bold;
+    font-size: {base_font_px}px;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 10px;
+    padding: 0 5px;
+    color: #6ab0f3;
+}
+QPushButton {
+    background-color: #2e2e38;
+    border: 1px solid #454555;
+    border-radius: 4px;
+    padding: {pad_v}px {pad_h}px;
+    font-size: {base_font_px}px;
+}
+QPushButton:hover { background-color: #3e3e4c; }
+QPushButton:checked { background-color: #0078d7; color: white; }
+QLineEdit, QSpinBox, QComboBox, QListWidget {
+    background-color: #15151a;
+    border: 1px solid #454555;
+    border-radius: 4px;
+    padding: {input_pad}px;
+    color: #ffffff;
+    font-size: {base_font_px}px;
+}
+QLineEdit:focus, QSpinBox:focus {
+    border: 2px solid #ff9f1c;
+    background-color: #22222b;
+}
+QTableWidget {
+    background-color: #15151a;
+    gridline-color: #2e2e38;
+    font-size: {base_font_px}px;
+}
+QHeaderView::section {
+    background-color: #282832;
+    padding: {input_pad}px;
+    border: 1px solid #3a3a48;
+    font-size: {sm_font_px}px;
+}
+QTabBar::tab {
+    background-color: #252530;
+    color: #c8c8d8;
+    padding: {tab_pad_v}px {tab_pad_h}px;
+    border: 1px solid #3a3a48;
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
+    font-weight: bold;
+    font-size: {base_font_px}px;
+}
+QTabBar::tab:selected {
+    background-color: #0078d7;
+    color: #ffffff;
+}
+QRadioButton {
+    font-size: {base_font_px}px;
+    font-weight: bold;
+    padding: {radio_pad}px;
+    spacing: {radio_spacing}px;
+}
+QRadioButton::indicator {
+    width: {rad_sz}px;
+    height: {rad_sz}px;
+}
+QSplitter::handle {
+    background-color: #2c2c38;
+    border: 1px solid #3e3e4f;
+    border-radius: 2px;
+}
+QSplitter::handle:hover {
+    background-color: #0078d7;
+}
+QSplitter::handle:horizontal { width: 6px; margin: 2px 1px; }
+QSplitter::handle:vertical { height: 6px; margin: 1px 2px; }
