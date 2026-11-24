@@ -3,5 +3,13 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
-data/crash_report_*.log
-data/last_session.log
+*.bak
+*.bak_*
+data/cache/
+data/notation_cache/
+data/*.log
+data/*.so
+data/*.dll
+data/*.dylib
+data/*.cpp
+data/*.npz

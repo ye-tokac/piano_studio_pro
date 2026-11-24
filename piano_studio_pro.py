@@ -145,18 +145,13 @@ import copy
 import time
 import datetime
 import random
-import select
-import traceback
 import threading
 import base64
-import html as html_lib
 from collections import deque
 import bisect
 import zipfile
-import xml.etree.ElementTree as ET
 import numpy as np
-import hashlib
-import pickle
+import ctypes
 
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -164,11 +159,10 @@ from PyQt6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QHeaderView, QFileDialog, QMessageBox,
     QGroupBox, QFormLayout, QLineEdit, QAbstractSpinBox, QSlider,
     QRadioButton, QListWidget, QListWidgetItem, QProgressBar,
-    QStackedWidget, QSplitter, QScrollArea, QFrame, QButtonGroup,
-    QSplashScreen
+    QStackedWidget, QSplitter, QScrollArea, QFrame, QButtonGroup
 )
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal, pyqtSlot, QObject, QRectF, QPointF, QPoint, QUrl, QEvent, QThread, QPropertyAnimation, QEasingCurve
-from PyQt6.QtGui import QPainter, QPainterPath, QColor, QPen, QFont, QLinearGradient, QPolygonF, QShortcut, QKeySequence, QPixmap
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal, pyqtSlot, QRectF, QPointF, QPoint, QUrl, QEvent
+from PyQt6.QtGui import QPainter, QPainterPath, QColor, QPen, QFont, QLinearGradient, QPolygonF, QShortcut, QKeySequence
 
 def _configure_webengine_env():
     try:
@@ -192,8 +186,8 @@ def _configure_webengine_env():
         )
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (cleaned_existing + " " + " ".join(flags)).strip()
         os.environ.setdefault("QT_LOGGING_RULES", "js=false;qt.webenginecontext.debug=false")
-    except Exception:
-        pass
+    except (ImportError, OSError):
+        return
 
 _configure_webengine_env()
 
@@ -205,12 +199,6 @@ import sounddevice as sd
 import soundfile as sf
 import mido
 
-if IS_LINUX:
-    import evdev
-    from evdev import ecodes
-elif IS_WINDOWS:
-    from pynput import keyboard as win_keyboard
-
 from src.utils.constants import (
     CONFIG_DIR,
     PROFILES_DIR,
@@ -219,11 +207,15 @@ from src.utils.constants import (
     FX_PROFILES_DIR,
     RECORDINGS_DIR,
     PIECES_DIR,
-    LOG_FILE_PATH,
     SFIZZ_LOG_PATH,
+    DEFAULT_BASE_KEYMAP,
+    DEFAULT_ACOUSTIC_PARAMS,
+    DEFAULT_PEDALBOARD_FX_PARAMS,
+    DEFAULT_GLOBAL_SETTINGS,
+    DEFAULT_PROFILE,
+    DEFAULT_CALIB_PROFILE,
 )
 from src.utils.logger import (
-    SessionLogger,
     logger,
     SENTRY_DSN,
     sentry_sdk,
@@ -234,9 +226,6 @@ from src.utils.music_theory import (
     NOTE_NAMES,
     SCALES_DICT,
     CHORDS_DICT,
-    ALL_88_NOTES_SPN,
-    INTERVAL_NAMES_TR,
-    CHORD_RECOGNITION_TEMPLATES,
     midi_to_spn,
     spn_to_midi,
     detect_live_chord,
@@ -244,1037 +233,22 @@ from src.utils.music_theory import (
 
 install_global_exception_hook()
 
-
-from src.education.fingering import (
-    SCALE_RH_FINGERS,
-    SCALE_LH_FINGERS,
-    compute_scale_or_chord_Traversal_fingers,
-    compute_smart_hand_fingerings_for_steps,
-)
-
-
+from src.education.fingering import compute_scale_or_chord_Traversal_fingers
 from src.education.metrics import PerformanceMetricsTracker
-from src.education.notation_cache import compute_xml_hash, get_or_build_cached_notation_xml
-
-
-# --- VARSAYILAN AYARLAR ---
-DEFAULT_BASE_KEYMAP = {
-    '1': 12, '2': 14, '3': 16, '4': 17, '5': 19, '6': 21, '7': 23, '8': 24, '9': 26, '0': 28,
-    'q': 29, 'w': 31, 'e': 33, 'r': 35, 't': 36, 'y': 38, 'u': 40, 'apostrophe': 41, 'o': 43, 'p': 45,
-    'a': 47, 's': 48, 'd': 50, 'f': 52, 'g': 53, 'h': 55, 'j': 57, 'k': 59, 'l': 60,
-    'z': 62, 'x': 64, 'c': 65, 'v': 67, 'b': 69, 'n': 71, 'm': 72
-}
-
-DEFAULT_ACOUSTIC_PARAMS = {
-    "sub_bass_boost": 88,
-    "low_mid_warmth": 65,
-    "brightness": 72,
-    "high_treble_boost": 65,
-    "timbre_tilt": 50,
-    "strike_position": 50,
-    "even_harmonics": 55,
-    "treble_bell_body": 70,
-    "hammer_click": 70,
-    "detune_width": 50,
-    "attack_ms": 3,
-    "sustain_decay": 82,
-    "release_ms": 230,
-    "master_gain": 85,
-    "stereo_width": 75,
-    "stereo_perspective": 0,
-    "bass_mono_focus": 30,
-    "pan_curve_tilt": 0,
-    "mech_stereo_link": 85,
-    "mech_key_down": 35,
-    "mech_key_up": 25,
-    "mech_damper": 30,
-    "mech_pedal": 35,
-    "mech_unacorda": 30,
-    "mech_sostenuto": 25
-}
-
-DEFAULT_PEDALBOARD_FX_PARAMS = {
-    "fx_master_enable": 1,
-    "eq_enable": 1,
-    "eq_hpf_hz": 28,
-    "eq_low_shelf_db": 15,
-    "eq_low_shelf_hz": 95,
-    "eq_low_mid_db": 10,
-    "eq_low_mid_hz": 320,
-    "eq_high_mid_db": 5,
-    "eq_high_mid_hz": 2400,
-    "eq_high_shelf_db": 15,
-    "eq_high_shelf_hz": 6500,
-    "eq_lpf_hz": 18500,
-    "comp_enable": 1,
-    "comp_threshold_db": -18,
-    "comp_ratio": 25,
-    "comp_attack_ms": 15,
-    "comp_release_ms": 140,
-    "reverb_enable": 1,
-    "reverb_room_size": 42,
-    "reverb_damping": 48,
-    "reverb_wet_level": 24,
-    "reverb_dry_level": 92,
-    "reverb_width": 100,
-    "reverb_freeze": 0,
-    "delay_enable": 0,
-    "delay_seconds_ms": 280,
-    "delay_feedback": 22,
-    "delay_mix": 15,
-    "chorus_enable": 0,
-    "chorus_rate_hz": 85,
-    "chorus_depth": 22,
-    "chorus_centre_delay_ms": 7,
-    "chorus_feedback": 10,
-    "chorus_mix": 18,
-    "phaser_enable": 0,
-    "phaser_rate_hz": 60,
-    "phaser_depth": 35,
-    "phaser_centre_hz": 1100,
-    "phaser_feedback": 15,
-    "phaser_mix": 20,
-    "drive_enable": 0,
-    "drive_db": 40,
-    "drive_mix": 25,
-    "clip_enable": 1,
-    "clip_threshold_db": -10,
-    "limiter_enable": 1,
-    "limiter_threshold_db": -10,
-    "limiter_release_ms": 60,
-    "fx_output_gain_db": 0
-}
-
-DEFAULT_GLOBAL_SETTINGS = {
-    "driver_mode": "custom_synth",
-    "global_audio_output": "default",
-    "midi_port_name": "Virtual (Carla)",
-    "midi_in_port_name": "Yok",
-    "sfz_path": "",
-    "active_calibration_profile": "Varsayılan",
-    "active_sound_profile": "Varsayılan",
-    "active_fx_profile": "Varsayılan",
-    "ui_scale_pct": 100,
-    "notation_zoom_pct": 92,
-    "notation_horizontal": False,
-    "notation_follow_cursor": True,
-    "waterfall_lookahead_ms": 2800,
-    "note_press_tolerance_ms": 200,
-    "waterfall_mode": 0,
-    "waterfall_hand": 0,
-    "waterfall_pedal": 0,
-    "waterfall_tempo_pct": 100,
-    "waterfall_ab_loop": False,
-    "waterfall_loop_a": 1,
-    "waterfall_loop_b": 16,
-    "waterfall_speed_up": False,
-    "waterfall_target_tempo": 100,
-    "active_workspace_idx": 0,
-    "active_settings_tab_idx": 0,
-    "active_profile_name": "Varsayılan",
-    "last_piece_path": "",
-    "last_selected_recording": "",
-    "perf_bpm": 120,
-    "perf_signature": "4/4",
-    "edu_mode_txt": "Parça Çalışması: Beklemeli (Adım Adım)",
-    "edu_hand_txt": "İki El Birlikte (Tam)",
-    "edu_pedal_txt": "Pedal Rehberi (Görsel + Serbest)",
-    "edu_tempo_pct": 100,
-    "edu_root_txt": "C",
-    "edu_octave": 4,
-    "edu_type_txt": "Majör (Ionian)",
-    "edu_dir_txt": "Çıkıcı ve İnici (Tam)",
-    "edu_ab_loop": False,
-    "edu_loop_a": 1,
-    "edu_loop_b": 16,
-    "edu_speed_trainer": False,
-    "edu_target_tempo": 100,
-    "piece_ab_profiles": {},
-    "splitter_main_v": [540, 210],
-    "splitter_main_h": [185, 1100],
-    "splitter_edu_h": [320, 760],
-    "pc_keyboard_active": True,
-    "synth_acoustic_params": DEFAULT_ACOUSTIC_PARAMS.copy(),
-    "pedalboard_fx_params": DEFAULT_PEDALBOARD_FX_PARAMS.copy(),
-    "pedals": {
-        "sustain":   {"key": "space",  "mode": "hold",   "cc": 64, "val_on": 127, "val_off": 0, "active": True},
-        "sostenuto": {"key": "alt_l",  "mode": "hold",   "cc": 66, "val_on": 127, "val_off": 0, "active": True},
-        "soft":      {"key": "ctrl_l", "mode": "toggle", "cc": 67, "val_on": 100, "val_off": 0, "active": True}
-    },
-    "base_keymap": DEFAULT_BASE_KEYMAP.copy()
-}
-
-DEFAULT_PROFILE = {
-    "octave": 4,
-    "transpose": 0,
-    "default_velocity": 100,
-    "humanize": 0,
-    "pc_velocity_rules": [],
-    "midi_velocity_offsets": [],
-    "custom_mapping": {}
-}
-
-DEFAULT_CALIB_PROFILE = {
-    "En Hafif": 15,
-    "Hafif": 45,
-    "Normal": 75,
-    "Ağır": 105,
-    "En Ağır": 127,
-    "y_points": [15, 45, 75, 105, 127],
-    "slopes": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-}
-
-def get_native_samplerate(device=None) -> int:
-    try:
-        dev_arg = None if device in ("default", "", None) else device
-        info = sd.query_devices(dev_arg, 'output')
-        sr = int(info.get('default_samplerate', 48000))
-        if sr in (44100, 48000, 88200, 96000):
-            return sr
-    except Exception:
-        pass
-    return 48000 if IS_LINUX else 44100
-
-
-# ==============================================================================
-# GELİŞMİŞ FİZİKSEL MODELLEME MOTORU (C++ 64-SAMPLE TRUE LOOKAHEAD DSP ÇEKİRDEĞİ)
-# ==============================================================================
-_FAUST_CPP_KERNEL_SOURCE = r"""
-#include <cmath>
-#include <cstdint>
-#include <cstring>
-
-extern "C" {
-
-struct VoiceState {
-    const float* body;
-    const float* bright;
-    int32_t string_len;
-    int32_t loop_start;
-    int32_t loop_end;
-    int32_t pos;
-    float amp_body;
-    float amp_bright;
-    float rel_env;
-    float sustain_env;
-    float bright_env;
-    float blk_rate_body;
-    float blk_rate_bright;
-    float l_pan;
-    float r_pan;
-    float lp_state;
-    float lp_coeff_base;
-    float lp_coeff_Current;
-    float lp_decay_mul;
-    int32_t note;
-    int32_t key_down;
-    int32_t retriggered;
-    int32_t sostenuto_captured;
-    int32_t alive;
-};
-
-void render_voices_cpp(
-    VoiceState* voices,
-    int32_t num_voices,
-    float* mix_l,
-    float* mix_r,
-    float* bridge_bus,
-    int32_t frames,
-    float poly_scale_start,
-    float poly_scale_end,
-    float sustain_level,
-    float sostenuto_level,
-    float rel_mul,
-    float retrig_mul,
-    float half_mul,
-    int32_t use_half_mul
-) {
-    if (num_voices <= 0 || frames <= 0) return;
-
-    const float poly_step = (frames > 1) ? ((poly_scale_end - poly_scale_start) / (float)frames) : 0.0f;
-
-    for (int32_t v_idx = 0; v_idx < num_voices; ++v_idx) {
-        VoiceState& v = voices[v_idx];
-        if (!v.alive || !v.body || !v.bright) continue;
-
-        int32_t pos = v.pos;
-        const int32_t loop_start = v.loop_start;
-        const int32_t loop_end = v.loop_end;
-        const int32_t loop_len = (loop_end > loop_start) ? (loop_end - loop_start) : 1;
-
-        if (pos >= loop_start) {
-            v.sustain_env *= v.blk_rate_body;
-            v.bright_env *= v.blk_rate_bright;
-        }
-
-        const float undamped_tail = (v.note >= 90) ? 0.95f : ((v.note >= 86) ? 0.35f : 0.0f);
-        const float sos_hold = v.sostenuto_captured ? sostenuto_level : 0.0f;
-        float ped_hold_lvl = sustain_level;
-        if (sos_hold > ped_hold_lvl) ped_hold_lvl = sos_hold;
-        if (undamped_tail > ped_hold_lvl) ped_hold_lvl = undamped_tail;
-
-        int32_t mode = 0;
-        float env_step_mul = 1.0f;
-
-        if (v.retriggered) {
-            mode = 1;
-            env_step_mul = retrig_mul;
-        } else if (v.key_down || ped_hold_lvl >= 0.92f) {
-            mode = 0;
-            if (v.sustain_env < 0.0005f) {
-                v.alive = 0;
-                continue;
-            }
-        } else if (ped_hold_lvl > 0.03f && use_half_mul) {
-            mode = 2;
-            env_step_mul = half_mul;
-        } else {
-            mode = 3;
-            env_step_mul = rel_mul;
-        }
-
-        float rel_env = v.rel_env;
-        const float gain_b = v.amp_body * v.sustain_env;
-        const float gain_br = v.amp_bright * v.bright_env;
-        const float l_pan = v.l_pan;
-        const float r_pan = v.r_pan;
-        float lp_state = v.lp_state;
-        const float lp_base = v.lp_coeff_base;
-        float lp_curr = v.lp_coeff_Current;
-        const float lp_dec = v.lp_decay_mul;
-        float curr_poly = poly_scale_start;
-
-        const float bridge_send = (v.key_down || ped_hold_lvl > 0.15f) ? 0.05f : 0.01f;
-
-        for (int32_t i = 0; i < frames; ++i) {
-            if (pos >= loop_end) {
-                pos = loop_start + ((pos - loop_start) % loop_len);
-            }
-
-            const float raw_b = v.body[pos] * gain_b;
-            const float raw_br = v.bright[pos] * gain_br;
-
-            lp_curr = lp_base + (lp_curr - lp_base) * lp_dec;
-            lp_state += lp_curr * (raw_br - lp_state);
-            float sig = raw_b + lp_state;
-
-            if (mode != 0) {
-                rel_env *= env_step_mul;
-            }
-            sig *= rel_env;
-
-            const float sc = curr_poly;
-            mix_l[i] += sig * (l_pan * sc);
-            mix_r[i] += sig * (r_pan * sc);
-            bridge_bus[i] += sig * (sc * bridge_send);
-
-            curr_poly += poly_step;
-            ++pos;
-        }
-
-        v.pos = pos;
-        v.rel_env = rel_env;
-        v.lp_state = lp_state;
-        v.lp_coeff_Current = lp_curr;
-
-        if (mode != 0 && (rel_env < 0.0008f || v.sustain_env < 0.0005f)) {
-            v.alive = 0;
-        }
-    }
-}
-
-void process_sympathetic_harp_cpp(
-    const float* bridge_bus,
-    float* mix_l,
-    float* mix_r,
-    int32_t frames,
-    float symp_gain,
-    float feedback_gain,
-    float damp_coeff,
-    float signed_stereo_width,
-    float* s0, float* s1, float* s2, float* s3, float* s4, float* s5,
-    const int32_t* lens,
-    int32_t* ptrs,
-    float* lp_states,
-    float* dc_prev_in,
-    float* dc_prev_out
-) {
-    if (symp_gain <= 0.0002f) return;
-
-    float* bufs[6] = {s0, s1, s2, s3, s4, s5};
-    const float base_pos[6] = {-0.75f, -0.45f, -0.15f, 0.15f, 0.45f, 0.75f};
-    const float sw = (signed_stereo_width > 1.5f) ? 1.5f : ((signed_stereo_width < -1.5f) ? -1.5f : signed_stereo_width);
-    float pan_l[6];
-    float pan_r[6];
-    for (int k = 0; k < 6; ++k) {
-        float p_pos = base_pos[k] * sw;
-        if (p_pos > 0.95f) p_pos = 0.95f;
-        else if (p_pos < -0.95f) p_pos = -0.95f;
-        pan_l[k] = 0.5f * (1.0f - p_pos);
-        pan_r[k] = 0.5f * (1.0f + p_pos);
-    }
-    const float hh_scale = 2.0f / 6.0f;
-    const float fb_safe = (feedback_gain > 0.86f) ? 0.86f : ((feedback_gain < 0.1f) ? 0.1f : feedback_gain);
-
-    for (int32_t i = 0; i < frames; ++i) {
-        const float exc = bridge_bus[i] * 0.08f;
-        float outs[6];
-        float sum_all = 0.0f;
-
-        for (int k = 0; k < 6; ++k) {
-            const int32_t p = ptrs[k];
-            const float raw = bufs[k][p];
-            float lp = lp_states[k] + damp_coeff * (raw - lp_states[k]);
-            lp_states[k] = lp;
-            const float dc_out = lp - dc_prev_in[k] + 0.995f * dc_prev_out[k];
-            dc_prev_in[k] = lp;
-            dc_prev_out[k] = dc_out;
-            outs[k] = dc_out;
-            sum_all += dc_out;
-        }
-
-        const float coupling = sum_all * hh_scale;
-        float out_l = 0.0f;
-        float out_r = 0.0f;
-
-        for (int k = 0; k < 6; ++k) {
-            int32_t p = ptrs[k];
-            float next_val = exc + (outs[k] - coupling) * fb_safe;
-            if (!std::isfinite(next_val)) next_val = 0.0f;
-            else if (next_val > 1.2f) next_val = 1.2f;
-            else if (next_val < -1.2f) next_val = -1.2f;
-            bufs[k][p] = next_val;
-            ++p;
-            if (p >= lens[k]) p = 0;
-            ptrs[k] = p;
-
-            out_l += outs[k] * pan_l[k];
-            out_r += outs[k] * pan_r[k];
-        }
-
-        mix_l[i] += out_l * symp_gain;
-        mix_r[i] += out_r * symp_gain;
-    }
-}
-
-void process_master_fdn_and_limiter_cpp(
-    float* mix_l,
-    float* mix_r,
-    int32_t frames,
-    float rev_amount,
-    float sustain_level,
-    float* b0, float* b1, float* b2, float* b3,
-    int32_t d0_len, int32_t d1_len, int32_t d2_len, int32_t d3_len,
-    int32_t* ptrs,
-    float* lp_hist,
-    float* lim_env_ptr,
-    float* lim_gain_smooth_ptr,
-    float* look_l,
-    float* look_r,
-    int32_t* look_ptr,
-    int32_t look_len
-) {
-    if (rev_amount > 0.005f) {
-        float* bufs[4] = {b0, b1, b2, b3};
-        int32_t lens[4] = {d0_len, d1_len, d2_len, d3_len};
-        const float wet_scale = (rev_amount <= 1.0f) ? (rev_amount * 0.25f) : (0.25f + (rev_amount - 1.0f) * 0.15f);
-        const float rev_clamped = (rev_amount > 1.2f) ? 1.2f : rev_amount;
-        float fb = (0.65f + (0.038f * sustain_level)) * (0.48f + 0.36f * rev_clamped);
-        if (fb > 0.83f) fb = 0.83f;
-
-        for (int32_t i = 0; i < frames; ++i) {
-            const float mono_in = (mix_l[i] + mix_r[i]) * 0.16f;
-            float d[4];
-
-            for (int k = 0; k < 4; ++k) {
-                int32_t p = ptrs[k];
-                const float out_val = bufs[k][p];
-                const float h0 = lp_hist[k * 2 + 0];
-                const float h1 = lp_hist[k * 2 + 1];
-                d[k] = 0.56f * out_val + 0.31f * h1 + 0.13f * h0;
-                lp_hist[k * 2 + 0] = h1;
-                lp_hist[k * 2 + 1] = out_val;
-            }
-
-            const float s_sum = (d[0] + d[1] + d[2] + d[3]) * 0.5f;
-            const float in_sigs[4] = {
-                mono_in + (s_sum - d[0]) * fb,
-                -mono_in + (s_sum - d[1]) * fb,
-                mono_in * 0.85f + (s_sum - d[2]) * fb,
-                -mono_in * 0.85f + (s_sum - d[3]) * fb
-            };
-
-            for (int k = 0; k < 4; ++k) {
-                int32_t p = ptrs[k];
-                float sv = in_sigs[k];
-                if (!std::isfinite(sv)) sv = 0.0f;
-                else if (sv > 2.5f) sv = 2.5f;
-                else if (sv < -2.5f) sv = -2.5f;
-                bufs[k][p] = sv;
-                ++p;
-                if (p >= lens[k]) p = 0;
-                ptrs[k] = p;
-            }
-
-            mix_l[i] += (d[0] + d[2]) * wet_scale;
-            mix_r[i] += (d[1] + d[3]) * wet_scale;
-        }
-    }
-
-    // --- GERÇEK 64-ÖRNEKLEM İLERİ-BAKIŞLI (TRUE LOOKAHEAD) SIFIR-CIZIRTILI MASTER LIMITER ---
-    float env = *lim_env_ptr;
-    float g_smooth = *lim_gain_smooth_ptr;
-    int32_t l_ptr = *look_ptr;
-    const float ceiling = 0.88f;
-    const float rel_mul = 0.9993f;
-    const float g_atk_c = 1.0f / (float)(look_len > 4 ? look_len : 32);
-    const float g_rel_c = 0.0015f;
-
-    for (int32_t i = 0; i < frames; ++i) {
-        float in_l = mix_l[i];
-        float in_r = mix_r[i];
-        if (!std::isfinite(in_l)) in_l = 0.0f;
-        if (!std::isfinite(in_r)) in_r = 0.0f;
-
-        const float al = std::fabs(in_l);
-        const float ar = std::fabs(in_r);
-        const float pk = (al > ar) ? al : ar;
-
-        // Anlık tepe yakalama (0.0 ms atak - hiçbir transient kaçmaz)
-        if (pk > env) {
-            env = pk;
-        } else {
-            env = pk + (env - pk) * rel_mul;
-        }
-
-        const float target_g = (env > ceiling) ? (ceiling / (env + 1e-6f)) : 1.0f;
-        if (target_g < g_smooth) {
-            g_smooth += g_atk_c * (target_g - g_smooth);
-        } else {
-            g_smooth += g_rel_c * (target_g - g_smooth);
-        }
-
-        // Gecikme hattından (lookahead buffer) 1.3 ms önceki sesi oku ve yumuşatılmış kazançla çarp
-        const float delayed_l = look_l[l_ptr];
-        const float delayed_r = look_r[l_ptr];
-        look_l[l_ptr] = in_l;
-        look_r[l_ptr] = in_r;
-        ++l_ptr;
-        if (l_ptr >= look_len) l_ptr = 0;
-
-        float ol = delayed_l * g_smooth;
-        float or_val = delayed_r * g_smooth;
-
-        // Son güvenlik yastığı (yalnızca 0.92 üstünde ultra-yumuşak doygunluk)
-        if (ol > 0.92f) ol = 0.92f + 0.06f * std::tanh((ol - 0.92f) / 0.06f);
-        else if (ol < -0.92f) ol = -0.92f - 0.06f * std::tanh((-ol - 0.92f) / 0.06f);
-
-        if (or_val > 0.92f) or_val = 0.92f + 0.06f * std::tanh((or_val - 0.92f) / 0.06f);
-        else if (or_val < -0.92f) or_val = -0.92f - 0.06f * std::tanh((-or_val - 0.92f) / 0.06f);
-
-        mix_l[i] = ol;
-        mix_r[i] = or_val;
-    }
-
-    *lim_env_ptr = env;
-    *lim_gain_smooth_ptr = g_smooth;
-    *look_ptr = l_ptr;
-}
-
-} // extern "C"
-"""
-
-import ctypes
-
-class _CppVoiceState(ctypes.Structure):
-    _fields_ = [
-        ("body", ctypes.POINTER(ctypes.c_float)),
-        ("bright", ctypes.POINTER(ctypes.c_float)),
-        ("string_len", ctypes.c_int32),
-        ("loop_start", ctypes.c_int32),
-        ("loop_end", ctypes.c_int32),
-        ("pos", ctypes.c_int32),
-        ("amp_body", ctypes.c_float),
-        ("amp_bright", ctypes.c_float),
-        ("rel_env", ctypes.c_float),
-        ("sustain_env", ctypes.c_float),
-        ("bright_env", ctypes.c_float),
-        ("blk_rate_body", ctypes.c_float),
-        ("blk_rate_bright", ctypes.c_float),
-        ("l_pan", ctypes.c_float),
-        ("r_pan", ctypes.c_float),
-        ("lp_state", ctypes.c_float),
-        ("lp_coeff_base", ctypes.c_float),
-        ("lp_coeff_Current", ctypes.c_float),
-        ("lp_decay_mul", ctypes.c_float),
-        ("note", ctypes.c_int32),
-        ("key_down", ctypes.c_int32),
-        ("retriggered", ctypes.c_int32),
-        ("sostenuto_captured", ctypes.c_int32),
-        ("alive", ctypes.c_int32),
-    ]
-
-_GLOBAL_CPP_DSP_LIB = None
-_GLOBAL_CPP_COMPILE_TRIED = False
-
-def _get_or_compile_cpp_dsp():
-    global _GLOBAL_CPP_DSP_LIB, _GLOBAL_CPP_COMPILE_TRIED
-    if _GLOBAL_CPP_COMPILE_TRIED:
-        return _GLOBAL_CPP_DSP_LIB
-    _GLOBAL_CPP_COMPILE_TRIED = True
-
-    os.makedirs(CONFIG_DIR, exist_ok=True)
-    ext = ".dll" if IS_WINDOWS else ".so"
-    cpp_path = os.path.join(CONFIG_DIR, "piano_faust_dsp_v6.cpp")
-    so_path = os.path.join(CONFIG_DIR, f"libpiano_faust_dsp_v6{ext}")
-    bundled_so = os.path.join(BASE_DIR, f"libpiano_faust_dsp_v6{ext}")
-    if not os.path.exists(so_path) and os.path.exists(bundled_so):
-        try:
-            shutil.copy2(bundled_so, so_path)
-        except Exception:
-            so_path = bundled_so
-
-    try:
-        need_build = not os.path.exists(so_path)
-        if os.path.exists(cpp_path):
-            with open(cpp_path, "r", encoding="utf-8") as f:
-                if f.read() != _FAUST_CPP_KERNEL_SOURCE:
-                    need_build = True
-        else:
-            need_build = True
-
-        if need_build:
-            with open(cpp_path, "w", encoding="utf-8") as f:
-                f.write(_FAUST_CPP_KERNEL_SOURCE)
-            compiler = shutil.which("g++") or shutil.which("clang++")
-            if compiler:
-                cmd = [compiler, "-O3", "-ffast-math", "-shared"]
-                if not IS_WINDOWS:
-                    cmd.append("-fPIC")
-                cmd.extend([cpp_path, "-o", so_path])
-                subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-        if os.path.exists(so_path):
-            lib = ctypes.CDLL(so_path)
-            lib.render_voices_cpp.argtypes = [
-                ctypes.POINTER(_CppVoiceState), ctypes.c_int32,
-                ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
-                ctypes.POINTER(ctypes.c_float),
-                ctypes.c_int32, ctypes.c_float, ctypes.c_float,
-                ctypes.c_float, ctypes.c_float,
-                ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_int32
-            ]
-            lib.render_voices_cpp.restype = None
-
-            lib.process_sympathetic_harp_cpp.argtypes = [
-                ctypes.POINTER(ctypes.c_float),
-                ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
-                ctypes.c_int32, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float,
-                ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
-                ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
-                ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
-                ctypes.POINTER(ctypes.c_int32), ctypes.POINTER(ctypes.c_int32),
-                ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
-                ctypes.POINTER(ctypes.c_float)
-            ]
-            lib.process_sympathetic_harp_cpp.restype = None
-
-            lib.process_master_fdn_and_limiter_cpp.argtypes = [
-                ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
-                ctypes.c_int32, ctypes.c_float, ctypes.c_float,
-                ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
-                ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
-                ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32,
-                ctypes.POINTER(ctypes.c_int32), ctypes.POINTER(ctypes.c_float),
-                ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
-                ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
-                ctypes.POINTER(ctypes.c_int32), ctypes.c_int32
-            ]
-            lib.process_master_fdn_and_limiter_cpp.restype = None
-            _GLOBAL_CPP_DSP_LIB = lib
-            logger.info("Faust/C++ Native DSP v5 (True 64-Sample Lookahead Limiter) yüklendi.")
-    except Exception as e:
-        logger.warn(f"C++ DSP v5 derlenemedi, NumPy yedek motoru kullanılacak: {e}")
-        _GLOBAL_CPP_DSP_LIB = None
-
-    return _GLOBAL_CPP_DSP_LIB
-
-
-# ==============================================================================
-# SPOTIFY PEDALBOARD STÜDYO EFEKT RACK MOTORU (FİZİKSEL MOTOR & SFIZZ ORTAK DSP)
-# ==============================================================================
+from src.education.notation_cache import compute_xml_hash
+from src.audio.cpp_dsp import (
+    _CppVoiceState,
+    _get_or_compile_cpp_dsp,
+    get_native_samplerate,
+)
+from src.audio.pedalboard_rack import HAS_PEDALBOARD, PedalboardMasterRack
+from src.audio.sfizz_bridge import SfizzPedalboardBridge
+# [PIANO162_HYBRID_V2_INTEGRATION]
 try:
-    import pedalboard as pb
-    HAS_PEDALBOARD = True
-except Exception:
-    pb = None
-    HAS_PEDALBOARD = False
+    from src.audio.piano162_hybrid_v2 import Piano162HybridV2Engine
+except ImportError:
+    Piano162HybridV2Engine = None
 
-
-class PedalboardMasterRack:
-    """
-    Hem Fiziksel Piyano Motoru hem de SFZ (sfizz) ses akışı için gerçek zamanlı ve
-    çevrimdışı (WAV dışa aktarım) Spotify Pedalboard Stüdyo Efekt Zinciri.
-    """
-    def __init__(self, sr: int = 48000):
-        self.sr = int(sr)
-        self.params = DEFAULT_PEDALBOARD_FX_PARAMS.copy()
-        self._lock = threading.Lock()
-        self.board = None
-        self.drive_board = None
-        self.drive_mix = 0.0
-        self._rebuild_board()
-
-    def set_samplerate(self, sr: int):
-        new_sr = int(sr)
-        if new_sr != self.sr:
-            self.sr = new_sr
-            self._rebuild_board()
-
-    def update_params(self, new_params: dict):
-        self.params.update(new_params)
-        self._rebuild_board()
-
-    def _rebuild_board(self):
-        if not HAS_PEDALBOARD:
-            return
-        p = self.params
-        if not int(p.get("fx_master_enable", 1)):
-            with self._lock:
-                self.board = None
-                self.drive_board = None
-                self.drive_mix = 0.0
-            return
-
-        plugins = []
-
-        # 1. 6-Bant Parametrik Stüdyo EQ & Filtreler
-        if int(p.get("eq_enable", 1)):
-            hpf_hz = float(np.clip(p.get("eq_hpf_hz", 28), 15.0, 600.0))
-            if hpf_hz > 16.0:
-                plugins.append(pb.HighpassFilter(cutoff_frequency_hz=hpf_hz))
-
-            low_db = float(np.clip(p.get("eq_low_shelf_db", 15) / 10.0, -24.0, 24.0))
-            low_hz = float(np.clip(p.get("eq_low_shelf_hz", 95), 35.0, 450.0))
-            if abs(low_db) > 0.05:
-                plugins.append(pb.LowShelfFilter(cutoff_frequency_hz=low_hz, gain_db=low_db, q=0.707))
-
-            lmid_db = float(np.clip(p.get("eq_low_mid_db", 10) / 10.0, -24.0, 24.0))
-            lmid_hz = float(np.clip(p.get("eq_low_mid_hz", 320), 120.0, 1200.0))
-            if abs(lmid_db) > 0.05:
-                plugins.append(pb.PeakFilter(cutoff_frequency_hz=lmid_hz, gain_db=lmid_db, q=0.85))
-
-            hmid_db = float(np.clip(p.get("eq_high_mid_db", 5) / 10.0, -24.0, 24.0))
-            hmid_hz = float(np.clip(p.get("eq_high_mid_hz", 2400), 800.0, 6500.0))
-            if abs(hmid_db) > 0.05:
-                plugins.append(pb.PeakFilter(cutoff_frequency_hz=hmid_hz, gain_db=hmid_db, q=0.90))
-
-            high_db = float(np.clip(p.get("eq_high_shelf_db", 15) / 10.0, -24.0, 24.0))
-            high_hz = float(np.clip(p.get("eq_high_shelf_hz", 6500), 2500.0, 16000.0))
-            if abs(high_db) > 0.05:
-                plugins.append(pb.HighShelfFilter(cutoff_frequency_hz=high_hz, gain_db=high_db, q=0.707))
-
-            lpf_hz = float(np.clip(p.get("eq_lpf_hz", 18500), 2000.0, min(20000.0, self.sr * 0.47)))
-            if lpf_hz < min(19800.0, self.sr * 0.46):
-                plugins.append(pb.LowpassFilter(cutoff_frequency_hz=lpf_hz))
-
-        # 2. Stüdyo Kompresörü
-        if int(p.get("comp_enable", 1)):
-            c_thresh = float(np.clip(p.get("comp_threshold_db", -18), -60.0, 0.0))
-            c_ratio = float(np.clip(p.get("comp_ratio", 25) / 10.0, 1.0, 20.0))
-            c_atk = float(np.clip(p.get("comp_attack_ms", 15), 0.5, 250.0))
-            c_rel = float(np.clip(p.get("comp_release_ms", 140), 10.0, 1500.0))
-            if c_ratio > 1.05:
-                plugins.append(pb.Compressor(
-                    threshold_db=c_thresh,
-                    ratio=c_ratio,
-                    attack_ms=c_atk,
-                    release_ms=c_rel
-                ))
-
-        # 3. Harmonik Sıcaklık / Tube Saturation (Paralel Miks)
-        drv_board = None
-        drv_mix = 0.0
-        if int(p.get("drive_enable", 0)):
-            drv_db = float(np.clip(p.get("drive_db", 40) / 10.0, 0.0, 36.0))
-            drv_mix = float(np.clip(p.get("drive_mix", 25) / 100.0, 0.0, 1.0))
-            if drv_db > 0.1 and drv_mix > 0.01:
-                drv_board = pb.Pedalboard([
-                    pb.Distortion(drive_db=drv_db),
-                    pb.LowpassFilter(cutoff_frequency_hz=min(9500.0, self.sr * 0.44)),
-                    pb.Gain(gain_db=-drv_db * 0.55)
-                ])
-
-        # 4. Stereo Koro (Chorus)
-        if int(p.get("chorus_enable", 0)):
-            ch_mix = float(np.clip(p.get("chorus_mix", 18) / 100.0, 0.0, 1.0))
-            if ch_mix > 0.005:
-                plugins.append(pb.Chorus(
-                    rate_hz=float(np.clip(p.get("chorus_rate_hz", 85) / 100.0, 0.05, 10.0)),
-                    depth=float(np.clip(p.get("chorus_depth", 22) / 100.0, 0.0, 1.0)),
-                    centre_delay_ms=float(np.clip(p.get("chorus_centre_delay_ms", 7), 1.0, 30.0)),
-                    feedback=float(np.clip(p.get("chorus_feedback", 10) / 100.0, -0.95, 0.95)),
-                    mix=ch_mix
-                ))
-
-        # 5. Phaser
-        if int(p.get("phaser_enable", 0)):
-            ph_mix = float(np.clip(p.get("phaser_mix", 20) / 100.0, 0.0, 1.0))
-            if ph_mix > 0.005:
-                plugins.append(pb.Phaser(
-                    rate_hz=float(np.clip(p.get("phaser_rate_hz", 60) / 100.0, 0.05, 10.0)),
-                    depth=float(np.clip(p.get("phaser_depth", 35) / 100.0, 0.0, 1.0)),
-                    centre_frequency_hz=float(np.clip(p.get("phaser_centre_hz", 1100), 150.0, 8000.0)),
-                    feedback=float(np.clip(p.get("phaser_feedback", 15) / 100.0, -0.95, 0.95)),
-                    mix=ph_mix
-                ))
-
-        # 6. Stereo Eko / Delay
-        if int(p.get("delay_enable", 0)):
-            dl_mix = float(np.clip(p.get("delay_mix", 15) / 100.0, 0.0, 1.0))
-            if dl_mix > 0.005:
-                plugins.append(pb.Delay(
-                    delay_seconds=float(np.clip(p.get("delay_seconds_ms", 280) / 1000.0, 0.01, 2.5)),
-                    feedback=float(np.clip(p.get("delay_feedback", 22) / 100.0, 0.0, 0.95)),
-                    mix=dl_mix
-                ))
-
-        # 7. Pedalboard Akustik Salon Yankısı (Reverb)
-        if int(p.get("reverb_enable", 1)):
-            wet_lvl = float(np.clip(p.get("reverb_wet_level", 24) / 100.0, 0.0, 1.0))
-            dry_lvl = float(np.clip(p.get("reverb_dry_level", 92) / 100.0, 0.0, 1.0))
-            if wet_lvl > 0.002 or dry_lvl < 0.999:
-                plugins.append(pb.Reverb(
-                    room_size=float(np.clip(p.get("reverb_room_size", 42) / 100.0, 0.0, 1.0)),
-                    damping=float(np.clip(p.get("reverb_damping", 48) / 100.0, 0.0, 1.0)),
-                    wet_level=wet_lvl,
-                    dry_level=dry_lvl,
-                    width=float(np.clip(p.get("reverb_width", 100) / 100.0, 0.0, 1.0)),
-                    freeze_mode=1.0 if int(p.get("reverb_freeze", 0)) else 0.0
-                ))
-
-        # 8. Çıkış Kazancı (Output Makeup Gain)
-        out_gain_db = float(np.clip(p.get("fx_output_gain_db", 0) / 10.0, -30.0, 24.0))
-        if abs(out_gain_db) > 0.05:
-            plugins.append(pb.Gain(gain_db=out_gain_db))
-
-        # 9. Yumuşak Tepe Kırpıcı (Soft Clipper)
-        if int(p.get("clip_enable", 1)):
-            clip_db = float(np.clip(p.get("clip_threshold_db", -10) / 10.0, -18.0, 0.0))
-            plugins.append(pb.Clipping(threshold_db=clip_db))
-
-        # 10. Master Limiter
-        if int(p.get("limiter_enable", 1)):
-            lim_db = float(np.clip(p.get("limiter_threshold_db", -10) / 10.0, -24.0, 0.0))
-            lim_rel = float(np.clip(p.get("limiter_release_ms", 60), 10.0, 1000.0))
-            plugins.append(pb.Limiter(threshold_db=lim_db, release_ms=lim_rel))
-
-        new_board = pb.Pedalboard(plugins) if plugins else None
-        with self._lock:
-            self.board = new_board
-            self.drive_board = drv_board
-            self.drive_mix = drv_mix
-
-    def process_stereo_inplace(self, mix_l: np.ndarray, mix_r: np.ndarray, reset: bool = False):
-        if not HAS_PEDALBOARD:
-            return
-        with self._lock:
-            board = self.board
-            drv_board = self.drive_board
-            drv_mix = self.drive_mix
-
-        if board is None and drv_board is None:
-            return
-
-        stereo = np.vstack((mix_l, mix_r)).astype(np.float32, copy=False)
-        try:
-            if drv_board is not None and drv_mix > 0.01:
-                wet_drv = drv_board(stereo, self.sr, reset=reset)
-                stereo = (1.0 - drv_mix) * stereo + drv_mix * wet_drv
-            if board is not None:
-                stereo = board(stereo, self.sr, reset=reset)
-            mix_l[:] = stereo[0]
-            mix_r[:] = stereo[1]
-        except Exception:
-            pass
-
-
-class SfizzPedalboardBridge:
-    """
-    SFZ Motoru (sfizz_jack) aktifken PipeWire/PulseAudio sanal ses lavabosu (null-sink)
-    veya JACK portları üzerinden sfizz sesini 100% izole yakalayıp Spotify Pedalboard
-    efekt zincirinden geçirerek gerçek ses çıkışına veren köprü.
-    """
-    SINK_NAME = "PianoStudioPro_SFZ_FX_Sink"
-
-    def __init__(self, fx_rack: PedalboardMasterRack):
-        self.fx_rack = fx_rack
-        self.sr = 48000
-        self.blocksize = 1024
-        self.stream = None
-        self.parec_proc = None
-        self.pacat_proc = None
-        self.worker_thread = None
-        self.null_sink_module_id = None
-        self.active = False
-        self.output_device = None
-        import threading
-        self._recorded_lock = threading.Lock()
-        self.recording_audio = False
-        self.recorded_chunks = []
-
-    def _ensure_null_sink(self) -> bool:
-        import shutil, subprocess
-        if not sys.platform.startswith("linux") or not shutil.which("pactl"):
-            return False
-        if self.null_sink_module_id is not None:
-            return True
-        try:
-            out = subprocess.check_output(["pactl", "list", "short", "sinks"], text=True, stderr=subprocess.DEVNULL)
-            if self.SINK_NAME in out:
-                return True
-            res = subprocess.run(
-                [
-                    "pactl", "load-module", "module-null-sink",
-                    f"sink_name={self.SINK_NAME}",
-                    f"sink_properties=device.description=PianoStudioPro_SFZ_FX_Bus",
-                    f"rate={self.sr}",
-                    "channels=2"
-                ],
-                capture_output=True, text=True
-            )
-            if res.returncode == 0 and res.stdout.strip():
-                self.null_sink_module_id = res.stdout.strip()
-                return True
-        except Exception:
-            pass
-        return False
-
-    def _remove_null_sink(self):
-        import shutil, subprocess
-        if sys.platform.startswith("linux") and self.null_sink_module_id and shutil.which("pactl"):
-            try:
-                subprocess.run(["pactl", "unload-module", str(self.null_sink_module_id)], stderr=subprocess.DEVNULL)
-            except Exception:
-                pass
-            self.null_sink_module_id = None
-
-    def _find_monitor_input_device(self):
-        import sounddevice as sd
-        try:
-            for idx, d in enumerate(sd.query_devices()):
-                if d.get("max_input_channels", 0) >= 2:
-                    name_l = str(d.get("name", "")).lower()
-                    if "pianostudiopro_sfz_fx" in name_l or self.SINK_NAME.lower() in name_l:
-                        return idx
-        except Exception:
-            pass
-        return None
-
-    def _pipe_worker_loop(self):
-        import numpy as np
-        frame_bytes = self.blocksize * 2 * 4
-        while self.active and self.parec_proc and self.parec_proc.poll() is None:
-            try:
-                raw = self.parec_proc.stdout.read(frame_bytes)
-                if not raw or len(raw) < 8:
-                    break
-                n_floats = len(raw) // 4
-                n_frames = n_floats // 2
-                if n_frames <= 0:
-                    continue
-                arr = np.frombuffer(raw[:n_frames * 8], dtype=np.float32).reshape(n_frames, 2)
-                mix_l = arr[:, 0].copy()
-                mix_r = arr[:, 1].copy()
-                self.fx_rack.process_stereo_inplace(mix_l, mix_r, reset=False)
-                np.clip(mix_l, -0.98, 0.98, out=mix_l)
-                np.clip(mix_r, -0.98, 0.98, out=mix_r)
-                out_arr = np.column_stack((mix_l, mix_r)).astype(np.float32)
-                if self.recording_audio:
-                    with self._recorded_lock:
-                        self.recorded_chunks.append(out_arr.copy())
-                if self.pacat_proc and self.pacat_proc.poll() is None and self.pacat_proc.stdin:
-                    self.pacat_proc.stdin.write(out_arr.tobytes())
-                    self.pacat_proc.stdin.flush()
-            except Exception:
-                break
-
-    def _sd_callback(self, indata, outdata, frames, time_info, status):
-        import numpy as np
-        if indata is None or frames <= 0:
-            outdata.fill(0)
-            return
-        mix_l = indata[:, 0].astype(np.float32, copy=True)
-        mix_r = (indata[:, 1] if indata.shape[1] > 1 else indata[:, 0]).astype(np.float32, copy=True)
-        self.fx_rack.process_stereo_inplace(mix_l, mix_r, reset=False)
-        np.clip(mix_l, -0.98, 0.98, out=outdata[:, 0])
-        np.clip(mix_r, -0.98, 0.98, out=outdata[:, 1])
-        if self.recording_audio:
-            with self._recorded_lock:
-                self.recorded_chunks.append(outdata.copy())
-
-    def start(self, device=None, pa_sink: str = None):
-        import shutil, subprocess
-        import sounddevice as sd
-        self.stop()
-        self.output_device = device
-        self.fx_rack.set_samplerate(self.sr)
-
-        if sys.platform.startswith("linux"):
-            self._ensure_null_sink()
-            if shutil.which("parec") and shutil.which("pacat"):
-                try:
-                    parec_cmd = ["parec", f"--device={self.SINK_NAME}.monitor", "--format=float32le", f"--rate={self.sr}", "--channels=2", "--latency-msec=15"]
-                    pacat_cmd = ["pacat", "--playback", "--format=float32le", f"--rate={self.sr}", "--channels=2", "--latency-msec=15"]
-                    if pa_sink: pacat_cmd.append(f"--device={pa_sink}")
-                    self.parec_proc = subprocess.Popen(parec_cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=self.blocksize * 8)
-                    self.pacat_proc = subprocess.Popen(pacat_cmd, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=self.blocksize * 8)
-                    self.active = True
-                    import threading
-                    self.worker_thread = threading.Thread(target=self._pipe_worker_loop, daemon=True)
-                    self.worker_thread.start()
-                    return True
-                except Exception:
-                    self.stop()
-            os.environ["PIPEWIRE_NODE"] = "PianoStudioPro_FX_Bridge"
-            os.environ["PULSE_PROP_application.name"] = "PianoStudioPro_FX_Bridge"
-        try:
-            in_dev = self._find_monitor_input_device()
-            out_dev = None if device in ("default", "", None) else device
-            self.stream = sd.Stream(samplerate=self.sr, device=(in_dev, out_dev), channels=2, dtype='float32', blocksize=self.blocksize, latency='low', callback=self._sd_callback)
-            self.stream.start()
-            self.active = True
-            return True
-        except Exception:
-            self.stream = None
-            self.active = False
-            return False
-
-    def stop(self):
-        self.active = False
-        if self.parec_proc is not None:
-            try:
-                self.parec_proc.terminate()
-                self.parec_proc.wait(timeout=0.3)
-            except Exception: pass
-            self.parec_proc = None
-        if self.pacat_proc is not None:
-            try:
-                if self.pacat_proc.stdin: self.pacat_proc.stdin.close()
-                self.pacat_proc.terminate()
-                self.pacat_proc.wait(timeout=0.3)
-            except Exception: pass
-            self.pacat_proc = None
-        if self.stream is not None:
-            try:
-                self.stream.stop()
-                self.stream.close()
-            except Exception: pass
-            self.stream = None
-
-    def shutdown(self):
-        self.stop()
-        self._remove_null_sink()
 
 class CustomSynthAudioDriver:
     def __init__(self, prewarm: bool = True):
@@ -1314,8 +288,39 @@ class CustomSynthAudioDriver:
         self._look_l = np.zeros(self._look_len, dtype=np.float32)
         self._look_r = np.zeros(self._look_len, dtype=np.float32)
         self._look_ptr_c = ctypes.c_int32(0)
+        self.hybrid_v2_engine = None
+        self.hybrid_v2_path = ""
+        self.hybrid_v2_enabled = False
+        self._auto_load_piano162_v2()
         self._init_DSP_tables_and_reverb()
         if prewarm:
+            threading.Thread(target=self._prewarm_cache_worker, args=(self.cache_version,), daemon=True).start()
+
+    def _auto_load_piano162_v2(self):
+        if Piano162HybridV2Engine is None:
+            return
+        candidates = [
+            os.path.join(BASE_DIR, "data", "piano162_v2_model.npz"),
+            os.path.join(CONFIG_DIR, "piano162_v2_model.npz"),
+            os.path.join(BASE_DIR, "piano162_v2_model.npz"),
+        ]
+        for cand in candidates:
+            if os.path.isfile(cand):
+                eng = Piano162HybridV2Engine.load(cand)
+                if eng is not None:
+                    self.hybrid_v2_engine = eng
+                    self.hybrid_v2_path = cand
+                    self.hybrid_v2_enabled = True
+                    logger.info(f"Piano in 162 V2 Hibrit Motor yüklendi: {cand}")
+                    return
+
+    def set_hybrid_v2_enabled(self, enabled: bool, rebuild: bool = True):
+        new_state = bool(enabled) and (self.hybrid_v2_engine is not None)
+        if new_state == self.hybrid_v2_enabled:
+            return
+        self.hybrid_v2_enabled = new_state
+        if rebuild:
+            self.cache_version += 1
             threading.Thread(target=self._prewarm_cache_worker, args=(self.cache_version,), daemon=True).start()
 
     def _convolve_with_soundboard(self, sig: np.ndarray, wet: float = 0.55) -> np.ndarray:
@@ -1600,7 +605,7 @@ class CustomSynthAudioDriver:
     def _prewarm_cache_worker(self, target_ver: int):
         # UI donmasını önlemek için öncelikle en sık kullanılan orta oktavları (C3 - C6) önbelleğe al,
         # aralarda zaman bırakarak Qt olay döngüsünün nefes almasını sağla.
-        order = list(range(55, 75)) + list(range(48, 55)) + list(range(75, 85))
+        order = list(range(55, 75)) + list(range(48, 55)) + list(range(75, 85)) + list(range(47, 20, -1)) + list(range(85, 109))
         for n in order:
             if self.cache_version != target_ver:
                 return
@@ -1635,6 +640,19 @@ class CustomSynthAudioDriver:
         cached = self.string_cache.get(key)
         if cached is not None:
             return cached
+        if self.hybrid_v2_engine is not None and self.hybrid_v2_enabled:
+            res_v2 = self.hybrid_v2_engine.synthesize_string_pair(
+                note=note, sr=self.sr, string_len=self.string_len, env_step=self.env_step,
+                t_uint32=self.t_uint32, t_env=self.t_env, sin_table=self.sin_table,
+                acoustic_params=self.acoustic_params,
+            )
+            if res_v2 is not None:
+                body_wave, bright_wave, loop_start, loop_end = res_v2
+                pair = (body_wave, bright_wave)
+                self.loop_points_cache[key] = (loop_start, loop_end)
+                self.string_cache[key] = pair
+                self.active_note_table[note] = (body_wave, bright_wave, loop_start, loop_end)
+                return pair
 
         p = self.acoustic_params
         bright_raw = p.get("brightness", 72) / 100.0
@@ -1966,8 +984,8 @@ class CustomSynthAudioDriver:
             try:
                 self.stream.stop()
                 self.stream.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.info(f"Ses akışı kapatılırken uyarı: {exc}")
             self.stream = None
         self.cmd_queue.clear()
         self.voices.clear()
@@ -2029,6 +1047,8 @@ class CustomSynthAudioDriver:
                 else:
                     t_ness = (note - 64.0) / 44.0
                     amp *= float(np.clip(1.20 + t_ness * (0.28 + 0.38 * treble_boost), 0.10, 3.0))
+                if self.hybrid_v2_engine is not None and self.hybrid_v2_enabled:
+                    amp *= self.hybrid_v2_engine.get_note_gain_mul(note)
 
                 pan = (note - 21) / 87.0
                 l_pan, r_pan = self._compute_note_stereo_pan(note, is_mech=False)
@@ -2074,19 +1094,25 @@ class CustomSynthAudioDriver:
                     blk_rate_bright = 1.0
                 else:
                     t60_sec = max(0.35, float((44.0 * ((0.20) ** np.clip((note - 21.0) / 87.0, 0.0, 1.0))) * (0.25 + 1.15 * (sus_pos ** 1.2))))
+                    if self.hybrid_v2_engine is not None and self.hybrid_v2_enabled:
+                        t60_sec = self.hybrid_v2_engine.get_t60_sec(note, t60_sec, sus_pos)
                     blk_rate_body = float(np.exp(-6.907755 * self.blocksize / (t60_sec * self.sr)))
-                    blk_rate_bright = float(np.exp(-6.907755 * self.blocksize / (max(0.20, t60_sec * 0.45) * self.sr)))
+                    blk_rate_bright = float(np.exp(-6.907755 * self.blocksize / (max(0.20, t60_sec * 0.55) * self.sr)))
 
                 t_boost = float(np.clip((note - 60.0) / 48.0, 0.0, 1.0))
-                f0_est = 440.0 * (2.0 ** ((note - 69.0) / 12.0))
-                br_factor = float(np.clip(0.6 + 0.65 * bright_param, 0.05, 3.2))
-                fc_steady = float(np.clip(f0_est * (0.95 + (10.5 - 2.5 * t_boost) * (vel_norm ** 2.10) * br_factor) + 90.0 + 950.0 * (vel_norm ** 2.20), 160.0, self.sr * 0.43))
-                fc_strike = float(np.clip(fc_steady * (1.10 + 1.85 * (vel_norm ** 1.40)) * retrig_bright_boost, 220.0, self.sr * 0.45))
-                lp_coeff_base = float(1.0 - np.exp(-2.0 * np.pi * fc_steady / float(self.sr)))
-                lp_coeff_init = float(1.0 - np.exp(-2.0 * np.pi * fc_strike / float(self.sr)))
-
-                decay_time_s = max(0.085, 0.22 * (1.0 - 0.45 * t_boost))
-                lp_decay_mul = float(np.exp(-1.0 / (decay_time_s * self.sr)))
+                if self.hybrid_v2_engine is not None and self.hybrid_v2_enabled:
+                    w_soft, w_hard, lp_coeff_base, lp_coeff_init, lp_decay_mul = self.hybrid_v2_engine.compute_velocity_and_filter(
+                        note, vel_norm, self.sr, bright_param
+                    )
+                else:
+                    f0_est = 440.0 * (2.0 ** ((note - 69.0) / 12.0))
+                    br_factor = float(np.clip(0.6 + 0.65 * bright_param, 0.05, 3.2))
+                    fc_steady = float(np.clip(f0_est * (0.95 + (10.5 - 2.5 * t_boost) * (vel_norm ** 2.10) * br_factor) + 90.0 + 950.0 * (vel_norm ** 2.20), 160.0, self.sr * 0.43))
+                    fc_strike = float(np.clip(fc_steady * (1.10 + 1.85 * (vel_norm ** 1.40)) * retrig_bright_boost, 220.0, self.sr * 0.45))
+                    lp_coeff_base = float(1.0 - np.exp(-2.0 * np.pi * fc_steady / float(self.sr)))
+                    lp_coeff_init = float(1.0 - np.exp(-2.0 * np.pi * fc_strike / float(self.sr)))
+                    decay_time_s = max(0.085, 0.22 * (1.0 - 0.45 * t_boost))
+                    lp_decay_mul = float(np.exp(-1.0 / (decay_time_s * self.sr)))
 
                 self.voices.append({
                     "note": note, "body": body_arr, "bright": bright_arr,
@@ -2365,7 +1391,8 @@ class CustomSynthAudioDriver:
 
         if self.cpp_lib is not None:
             symp_activity = max(self.sustain_level, min(0.55, max(0, held_keys_count - 1) * 0.14))
-            symp_gain = float(symp_activity * (0.015 + 0.020 * min(1.5, rev_amount)))
+            symp_mul = float(self.hybrid_v2_engine.sympathetic_scale) if (self.hybrid_v2_engine is not None and self.hybrid_v2_enabled) else 1.0
+            symp_gain = float(symp_activity * (0.015 + 0.020 * min(1.5, rev_amount)) * symp_mul)
             if symp_gain > 0.0004 or self.sustain_level > 0.05:
                 fb_symp = float(0.74 + 0.10 * symp_activity)
                 damp_symp = float(np.clip(0.25 + 0.15 * (p.get("brightness", 72) / 100.0), 0.08, 0.65))
@@ -2519,6 +1546,8 @@ class CustomSynthAudioDriver:
                 fx_params["reverb_enable"] = 0
                 fx_params["reverb_wet_level"] = 0
             temp.fx_rack.update_params(fx_params)
+        temp.hybrid_v2_engine = self.hybrid_v2_engine
+        temp.hybrid_v2_enabled = self.hybrid_v2_enabled
         temp.string_cache = self.string_cache
         temp.loop_points_cache = self.loop_points_cache
         temp.cache_version = self.cache_version
@@ -2592,125 +1621,6 @@ class CustomSynthAudioDriver:
         return True
 
 
-# ==============================================================================
-# ÇAPRAZ PLATFORM ARKA PLAN DONANIM KLAVYE DİNLEYİCİSİ
-# ==============================================================================
-class CrossPlatformKeyboardBridge(QObject):
-    key_pressed = pyqtSignal(str)
-    key_released = pyqtSignal(str)
-    permission_error = pyqtSignal()
-
-    def __init__(self):
-        super().__init__()
-        self.running = True
-        self.win_listener = None
-        if IS_LINUX:
-            self.thread = threading.Thread(target=self._run_linux_evdev, daemon=True)
-            self.thread.start()
-        elif IS_WINDOWS:
-            self._start_windows_hook()
-
-    def _start_windows_hook(self):
-        def norm_win_key(key):
-            try:
-                if hasattr(key, 'char') and key.char:
-                    c = key.char.lower()
-                    if c == "\t":
-                        return "tab"
-                    if c in ["'", '"', "i", "ı"]:
-                        return "apostrophe" if c in ["'", '"'] else c
-                    return c
-                name = key.name.lower()
-                return {
-                    "shift": "shift", "shift_l": "shift", "shift_r": "shift",
-                    "ctrl": "ctrl_l", "ctrl_l": "ctrl_l", "ctrl_r": "ctrl_r",
-                    "alt": "alt_l", "alt_l": "alt_l", "alt_gr": "alt_r", "alt_r": "alt_r",
-                    "space": "space", "enter": "enter", "esc": "esc", "tab": "tab",
-                    "caps_lock": "capslock", "backspace": "backspace"
-                }.get(name, name)
-            except Exception:
-                return None
-
-        def on_press(key):
-            if k := norm_win_key(key):
-                self.key_pressed.emit(k)
-
-        def on_release(key):
-            if k := norm_win_key(key):
-                self.key_released.emit(k)
-
-        self.win_listener = win_keyboard.Listener(on_press=on_press, on_release=on_release)
-        self.win_listener.daemon = True
-        self.win_listener.start()
-
-    def _normalize_evdev_key(self, keycode):
-        if not keycode:
-            return None
-        if isinstance(keycode, (list, tuple)):
-            keycode = keycode[0]
-        k_str = str(keycode)
-        if not k_str.startswith("KEY_"):
-            return None
-        name = k_str.replace("KEY_", "").lower()
-        return {
-            "leftshift": "shift", "rightshift": "shift",
-            "leftctrl": "ctrl_l", "rightctrl": "ctrl_r",
-            "leftalt": "alt_l", "rightalt": "alt_r",
-            "space": "space", "enter": "enter", "esc": "esc",
-            "tab": "tab", "capslock": "capslock", "backspace": "backspace"
-        }.get(name, name)
-
-    def _run_linux_evdev(self):
-        devices = []
-        try:
-            for path in evdev.list_devices():
-                try:
-                    dev = evdev.InputDevice(path)
-                    caps = dev.capabilities()
-                    if ecodes.EV_KEY in caps and ecodes.EV_REL not in caps:
-                        key_caps = caps[ecodes.EV_KEY]
-                        if ecodes.KEY_Q in key_caps or ecodes.KEY_SPACE in key_caps:
-                            devices.append(dev)
-                except Exception:
-                    pass
-            if not devices:
-                self.permission_error.emit()
-                return
-        except Exception:
-            self.permission_error.emit()
-            return
-
-        fds = {dev.fd: dev for dev in devices}
-        while self.running and fds:
-            try:
-                r, _, _ = select.select(list(fds.keys()), [], [], 0.2)
-                for fd in r:
-                    dev = fds.get(fd)
-                    if not dev:
-                        continue
-                    try:
-                        for event in dev.read():
-                            if event.type == ecodes.EV_KEY and event.value in (0, 1):
-                                k_name = self._normalize_evdev_key(ecodes.KEY.get(event.code))
-                                if not k_name:
-                                    continue
-                                if event.value == 1:
-                                    self.key_pressed.emit(k_name)
-                                elif event.value == 0:
-                                    self.key_released.emit(k_name)
-                    except OSError:
-                        fds.pop(fd, None)
-                    except Exception:
-                        pass
-            except Exception:
-                pass
-
-    def stop(self):
-        self.running = False
-        if self.win_listener:
-            self.win_listener.stop()
-
-
 from src.audio.metronome import MetronomeEngine
 from src.audio.sample_exporter import (
     DEFAULT_SILENCE_THRESHOLD_DB,
@@ -2725,1059 +1635,22 @@ from src.audio.sample_exporter import (
     export_synth_dataset,
     trim_audio_at_threshold,
 )
+from src.midi.keyboard_bridge import CrossPlatformKeyboardBridge
+from src.midi.piece_parser import PieceLoaderThread, PieceStepParser
 from src.midi.sequencer import SequencerPlayer
-
-
-
-class PieceLoaderThread(QThread):
-    """MusicXML, MXL ve MIDI dosyalarını arayüzü dondurmadan arka planda çözümleyen iş parçacığı."""
-    piece_ready = pyqtSignal(dict)
-    piece_error = pyqtSignal(str)
-
-    def __init__(self, filepath: str, quantize_ms: int = 45):
-        super().__init__()
-        self.filepath = filepath
-        self.quantize_ms = quantize_ms
-        self._is_cancelled = False
-
-    def cancel(self):
-        self._is_cancelled = True
-
-    def run(self):
-        try:
-            parsed = PieceStepParser.parse_file(self.filepath, quantize_ms=self.quantize_ms)
-            if self._is_cancelled:
-                return
-            parsed["filepath"] = self.filepath
-            self.piece_ready.emit(parsed)
-        except Exception as e:
-            if not self._is_cancelled:
-                self.piece_error.emit(str(e))
-
-
-class AsyncLoadingOverlay(QWidget):
-    """
-    MusicXML, MXL ve MIDI dosyaları arka planda çözümlenirken
-    kullanıcıya gösterilen modern, donmayan yükleme ekranı.
-    """
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
-        
-        main_vl = QVBoxLayout(self)
-        main_vl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        
-        card = QFrame()
-        card.setStyleSheet("""
-            QFrame {
-                background-color: #1a1a24;
-                border: 2px solid #48cae4;
-                border-radius: 12px;
-            }
-        """)
-        card.setMinimumSize(420, 165)
-        card_vl = QVBoxLayout(card)
-        card_vl.setContentsMargins(26, 22, 26, 22)
-        card_vl.setSpacing(10)
-        card_vl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        
-        self.lbl_title = QLabel("⏳ Müzik Notasyonu Çözümleniyor...")
-        self.lbl_title.setFont(QFont("Sans", 12, QFont.Weight.Bold))
-        self.lbl_title.setStyleSheet("color: #48cae4; border: none; background: transparent;")
-        self.lbl_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        card_vl.addWidget(self.lbl_title)
-        
-        self.pbar = QProgressBar()
-        self.pbar.setRange(0, 0)
-        self.pbar.setFixedHeight(8)
-        self.pbar.setTextVisible(False)
-        self.pbar.setStyleSheet("""
-            QProgressBar {
-                background-color: #121218;
-                border: 1px solid #3a3a4c;
-                border-radius: 4px;
-            }
-            QProgressBar::chunk {
-                background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                    stop:0 #0077b6, stop:0.5 #48cae4, stop:1 #06d6a0);
-                border-radius: 4px;
-            }
-        """)
-        card_vl.addWidget(self.pbar)
-        
-        self.lbl_subtitle = QLabel("Ölçüler, armoni ve notalar arka planda işleniyor...")
-        self.lbl_subtitle.setFont(QFont("Sans", 8))
-        self.lbl_subtitle.setStyleSheet("color: #b0b0c4; border: none; background: transparent;")
-        self.lbl_subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        card_vl.addWidget(self.lbl_subtitle)
-        
-        main_vl.addWidget(card)
-        self.hide()
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(14, 14, 20, 195))
-
-    def show_loading(self, title: str = "⏳ Notasyon Çözümleniyor...", subtitle: str = "Lütfen bekleyin, müzik verileri işleniyor..."):
-        self.lbl_title.setText(title)
-        self.lbl_subtitle.setText(subtitle)
-        if self.parentWidget():
-            self.setGeometry(0, 0, self.parentWidget().width(), self.parentWidget().height())
-            self.raise_()
-        self.show()
-        QApplication.processEvents()
-
-    def hide_loading(self):
-        self.hide()
-
-
-class StudioStartupSplashScreen(QWidget):
-    """
-    Modern, profesyonel piyano stüdyosu açılış yükleme ekranı.
-    DSP, ses motoru ve arayüz başlatılırken kullanıcıya görsel durum sunar.
-    """
-    def __init__(self):
-        super().__init__()
-        self.setWindowFlags(
-            Qt.WindowType.Window |
-            Qt.WindowType.FramelessWindowHint |
-            Qt.WindowType.WindowStaysOnTopHint
-        )
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedSize(560, 310)
-
-        screen = QApplication.primaryScreen()
-        if screen:
-            geom = screen.geometry()
-            self.move((geom.width() - 560) // 2, (geom.height() - 310) // 2)
-
-        main_vl = QVBoxLayout(self)
-        main_vl.setContentsMargins(10, 10, 10, 10)
-
-        card = QFrame(self)
-        card.setObjectName("splashCard")
-        card.setStyleSheet("""
-            #splashCard {
-                background-color: #151520;
-                border: 2px solid #00b4d8;
-                border-radius: 14px;
-            }
-        """)
-        card_vl = QVBoxLayout(card)
-        card_vl.setContentsMargins(34, 30, 34, 28)
-        card_vl.setSpacing(10)
-
-        lbl_brand = QLabel("🎹 PIANO STUDIO PRO")
-        lbl_brand.setFont(QFont("Sans", 15, QFont.Weight.Bold))
-        lbl_brand.setStyleSheet("color: #48cae4; letter-spacing: 1.5px;")
-        card_vl.addWidget(lbl_brand)
-
-        lbl_sub = QLabel("Fiziksel Akustik Modelleme & Gerçek Zamanlı Müzik Çalışma İstasyonu")
-        lbl_sub.setFont(QFont("Sans", 9))
-        lbl_sub.setStyleSheet("color: #90e0ef;")
-        card_vl.addWidget(lbl_sub)
-        card_vl.addSpacing(12)
-
-        self.pbar = QProgressBar()
-        self.pbar.setRange(0, 100)
-        self.pbar.setValue(10)
-        self.pbar.setFixedHeight(10)
-        self.pbar.setTextVisible(False)
-        self.pbar.setStyleSheet("""
-            QProgressBar {
-                background-color: #0d0d14;
-                border: 1px solid #333348;
-                border-radius: 5px;
-            }
-            QProgressBar::chunk {
-                background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                    stop:0 #0077b6, stop:0.5 #48cae4, stop:1 #06d6a0);
-                border-radius: 5px;
-            }
-        """)
-        card_vl.addWidget(self.pbar)
-
-        self.lbl_status = QLabel("⚡ Motor ve ses filtreleri başlatılıyor... (%10)")
-        self.lbl_status.setFont(QFont("Sans", 9))
-        self.lbl_status.setStyleSheet("color: #b8b8cc; font-weight: bold;")
-        card_vl.addWidget(self.lbl_status)
-        card_vl.addStretch()
-
-        main_vl.addWidget(card)
-
-    def set_progress(self, val: int, message: str = ""):
-        self.pbar.setValue(int(val))
-        if message:
-            self.lbl_status.setText(f"{message} (%{int(val)})")
-        QApplication.processEvents()
-
-    def finish(self, win):
-        def _close_splash():
-            try:
-                self.close()
-                if win:
-                    win.raise_()
-                    win.activateWindow()
-            except Exception:
-                pass
-        # Ana pencere ekranda ilk karesini çizene kadar splash'i açık tut, pürüzsüz geçiş yap
-        QTimer.singleShot(120, _close_splash)
-
-class DockableSlidePanel(QObject):
-    """
-    Hem normal modda isteğe bağlı gizleme/sabitleme hem de tam ekran modunda
-    kenar fare yaklaşımıyla kayarak açılma ve sabitleme sağlayan hibrit panel kontrolcüsü.
-    Sabitlendiğinde çalışma alanını yeniden boyutlandırır, serbestken overlay olarak kayar.
-    """
-    def __init__(self, target_widget, dock_container, dock_type, dock_index, overlay_parent, orientation, pin_button, initial_pinned=True, hide_pin_in_normal_mode=True):
-        super().__init__()
-        self.target_widget = target_widget
-        self.dock_container = dock_container
-        self.dock_type = dock_type
-        self.dock_index = dock_index
-        self.overlay_parent = overlay_parent
-        self.orientation = orientation
-        self.pin_button = pin_button
-        self.is_pinned = initial_pinned
-        self.is_open = False
-        self.in_fullscreen = False
-        self.hide_pin_in_normal_mode = hide_pin_in_normal_mode
-
-        self.overlay_frame = QFrame(overlay_parent)
-        self.overlay_frame.setStyleSheet("""
-            QFrame {
-                background-color: rgba(20, 20, 28, 0.98);
-                border: 2px solid #48cae4;
-                border-radius: 8px;
-            }
-        """)
-        self.overlay_vl = QVBoxLayout(self.overlay_frame)
-        self.overlay_vl.setContentsMargins(6, 6, 6, 6)
-        self.overlay_vl.setSpacing(4)
-        self.overlay_frame.hide()
-
-        self.anim = QPropertyAnimation(self.overlay_frame, b"pos")
-        self.anim.setDuration(170)
-        self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-
-        self.hide_timer = QTimer(self)
-        self.hide_timer.setSingleShot(True)
-        self.hide_timer.setInterval(320)
-        self.hide_timer.timeout.connect(self.slide_out)
-        self.on_pin_changed = None
-
-        self.pin_button.clicked.connect(self.toggle_pinned)
-
-        if not self.is_pinned:
-            self.set_pinned(False)
-        else:
-            self.set_pinned(True)
-
-    def toggle_pinned(self):
-        self.set_pinned(not self.is_pinned)
-
-    def set_pinned(self, pinned: bool):
-        self.is_pinned = pinned
-        self.hide_timer.stop()
-        self.anim.stop()
-        if pinned:
-            self.overlay_frame.hide()
-            self.is_open = False
-            if self.dock_type == "splitter":
-                self.dock_container.insertWidget(self.dock_index, self.target_widget)
-                target_w = 310
-                if hasattr(self.target_widget, "minimumWidth"):
-                    target_w = max(target_w, self.target_widget.minimumWidth())
-                if hasattr(self.target_widget, "maximumWidth") and self.target_widget.maximumWidth() < 2000:
-                    target_w = min(target_w, self.target_widget.maximumWidth())
-                tot_w = max(1000, sum(self.dock_container.sizes()) or self.dock_container.width())
-                rem_w = max(200, tot_w - target_w)
-                if self.dock_index == 0:
-                    self.dock_container.setSizes([target_w, rem_w])
-                else:
-                    self.dock_container.setSizes([rem_w, target_w])
-            elif self.dock_type == "layout":
-                self.dock_container.insertWidget(self.dock_index, self.target_widget)
-            self.target_widget.setVisible(True)
-            txt = "▲ Gizle" if self.orientation == "top" else "◀ Gizle"
-            self.pin_button.setText("🔓 Serbest Bırak" if self.in_fullscreen else txt)
-            if not self.in_fullscreen and self.hide_pin_in_normal_mode:
-                self.pin_button.setVisible(False)
-            else:
-                self.pin_button.setVisible(True)
-        else:
-            self.overlay_vl.addWidget(self.target_widget)
-            self.target_widget.setVisible(True)
-            self.overlay_frame.hide()
-            self.is_open = False
-            self.pin_button.setText("📌 Sabitle")
-            self.pin_button.setVisible(True)
-
-        if not self.in_fullscreen and callable(self.on_pin_changed):
-            try:
-                self.on_pin_changed(pinned)
-            except Exception:
-                pass
-
-    def slide_in(self):
-        if self.is_pinned or self.is_open:
-            return
-        self.hide_timer.stop()
-        self.is_open = True
-        self.overlay_frame.show()
-        self.overlay_frame.raise_()
-        p = self.overlay_parent
-        if self.orientation == "left":
-            w = max(260, min(420, self.target_widget.sizeHint().width()))
-            h = p.height()
-            self.overlay_frame.resize(w, h)
-            self.anim.stop()
-            self.anim.setStartValue(QPoint(-w, 0))
-            self.anim.setEndValue(QPoint(0, 0))
-            self.anim.start()
-        elif self.orientation == "top":
-            w = p.width()
-            h = max(42, self.target_widget.sizeHint().height() + 10)
-            self.overlay_frame.resize(w, h)
-            self.anim.stop()
-            self.anim.setStartValue(QPoint(0, -h))
-            self.anim.setEndValue(QPoint(0, 0))
-            self.anim.start()
-
-    def slide_out(self):
-        if self.is_pinned or not self.is_open:
-            return
-        if QApplication.activePopupWidget() is not None:
-            return
-        self.hide_timer.stop()
-        self.is_open = False
-        p = self.overlay_parent
-        w = self.overlay_frame.width()
-        h = self.overlay_frame.height()
-        self.anim.stop()
-        if self.orientation == "left":
-            self.anim.setStartValue(self.overlay_frame.pos())
-            self.anim.setEndValue(QPoint(-w, 0))
-        elif self.orientation == "top":
-            self.anim.setStartValue(self.overlay_frame.pos())
-            self.anim.setEndValue(QPoint(0, -h))
-        self.anim.finished.connect(self._on_anim_finished)
-        self.anim.start()
-
-    def _on_anim_finished(self):
-        try:
-            self.anim.finished.disconnect(self._on_anim_finished)
-        except Exception:
-            pass
-        if not self.is_open and not self.is_pinned:
-            self.overlay_frame.hide()
-
-    def start_hide_timer(self):
-        if QApplication.activePopupWidget() is not None:
-            return
-        if self.is_open and not self.hide_timer.isActive():
-            self.hide_timer.start()
-
-    def cancel_hide_timer(self):
-        if self.hide_timer.isActive():
-            self.hide_timer.stop()
-
-
-class PieceStepParser:
-    """music21 tabanlı MusicXML (.xml/.musicxml/.mxl) ve MIDI (.mid) Adım Kuyruğu, Pedal ve Notasyon Çözümleyicisi."""
-    CC_TO_PEDAL = {64: "sustain", 66: "sostenuto", 67: "soft"}
-    PEDAL_TO_CC = {"sustain": 64, "sostenuto": 66, "soft": 67}
-    MIDI_PC_TO_STEP_ALTER = {
-        0: ('C', 0), 1: ('C', 1), 2: ('D', 0), 3: ('D', 1),
-        4: ('E', 0), 5: ('F', 0), 6: ('F', 1), 7: ('G', 0),
-        8: ('G', 1), 9: ('A', 0), 10: ('A', 1), 11: ('B', 0)
-    }
-    DYN_VEL_MAP = {
-        'pppp': 22, 'ppp': 34, 'pp': 48, 'p': 62, 'mp': 76,
-        'mf': 88, 'f': 102, 'ff': 114, 'fff': 123, 'ffff': 127,
-        'sf': 112, 'sfz': 116, 'sffz': 122, 'fp': 96, 'rfz': 110
-    }
-    MIDI_WARN_TEXT = (
-        "⚠️ MIDI Kaydı Uyarısı: MIDI dosyaları doğrudan sağ/sol el (staff) ayrımı barındırmaz ve "
-        "insan çalımındaki milisaniyelik farklar nedeniyle akorları %100 kesinlikle ayırt edemeyebilir "
-        "(45 ms kuantizasyon penceresi ve İz / Kanal / Orta Do [C4] ayrımı uygulanmaktadır). "
-        "Kesin el ayrımı ve orijinal nota kağıdı dizgisi için MusicXML (.xml / .mxl) önerilir."
-    )
-
-    @classmethod
-    def _get_cache_path(cls, filepath: str, quantize_ms: int = 45) -> str:
-        try:
-            cache_dir = os.path.join(CONFIG_DIR, "cache", "parsed_pieces")
-            os.makedirs(cache_dir, exist_ok=True)
-            stat = os.stat(filepath)
-            cache_key = hashlib.md5(f"{os.path.abspath(filepath)}:{stat.st_mtime}:{stat.st_size}:{quantize_ms}".encode("utf-8")).hexdigest()
-            return os.path.join(cache_dir, f"{cache_key}.pkl")
-        except Exception:
-            return None
-
-    @classmethod
-    def parse_file(cls, filepath: str, quantize_ms: int = 45) -> dict:
-        if not filepath or not os.path.exists(filepath):
-            raise FileNotFoundError(f"Dosya bulunamadı: {filepath}")
-
-        # Hızlı Disk Önbelleği: Daha önce çözümlenmiş parçayı 5 milisaniyede yükle (music21 CPU/GIL kilitlenmesini önler)
-        cache_path = cls._get_cache_path(filepath, quantize_ms)
-        if cache_path and os.path.exists(cache_path):
-            try:
-                with open(cache_path, "rb") as f:
-                    cached_data = pickle.load(f)
-                if isinstance(cached_data, dict) and "steps" in cached_data and "events" in cached_data:
-                    return cached_data
-            except Exception:
-                pass
-
-        ext = os.path.splitext(filepath)[1].lower()
-        if ext in (".xml", ".musicxml", ".mxl"):
-            res = cls.parse_musicxml(filepath)
-        elif ext in (".mid", ".midi"):
-            res = cls.parse_midi(filepath, quantize_sec=quantize_ms / 1000.0)
-        else:
-            raise ValueError(f"Desteklenmeyen dosya formatı: {ext}")
-
-        if cache_path and res:
-            try:
-                with open(cache_path, "wb") as f:
-                    pickle.dump(res, f, protocol=pickle.HIGHEST_PROTOCOL)
-            except Exception:
-                pass
-
-        return res
-
-    @classmethod
-    def _strip_ns(cls, tag: str) -> str:
-        return tag.split('}', 1)[1] if '}' in tag else tag
-
-    @classmethod
-    def read_raw_musicxml_string(cls, filepath: str) -> str:
-        if filepath.lower().endswith(".mxl"):
-            with zipfile.ZipFile(filepath, 'r') as zf:
-                xml_target = None
-                if "META-INF/container.xml" in zf.namelist():
-                    c_root = ET.fromstring(zf.read("META-INF/container.xml"))
-                    for elem in c_root.iter():
-                        if cls._strip_ns(elem.tag) == "rootfile" and elem.attrib.get("full-path"):
-                            xml_target = elem.attrib["full-path"]
-                            break
-                if not xml_target:
-                    candidates = [n for n in zf.namelist() if n.lower().endswith((".xml", ".musicxml")) and not n.startswith("META-INF")]
-                    if candidates:
-                        xml_target = candidates[0]
-                if not xml_target:
-                    raise ValueError("MXL paketi içinde geçerli bir XML nota dosyası bulunamadı.")
-                return zf.read(xml_target).decode("utf-8", errors="replace")
-        with open(filepath, "r", encoding="utf-8", errors="replace") as f:
-            return f.read()
-
-    @classmethod
-    def _div_to_xml_type_and_dot(cls, div_val: int):
-        mapping = {
-            1: ("16th", False),
-            2: ("eighth", False),
-            3: ("eighth", True),
-            4: ("quarter", False),
-            6: ("quarter", True),
-            8: ("half", False),
-            12: ("half", True),
-            16: ("whole", False),
-        }
-        if div_val in mapping:
-            return div_val, mapping[div_val][0], mapping[div_val][1]
-        best_d = min(mapping.keys(), key=lambda k: abs(k - div_val))
-        return best_d, mapping[best_d][0], mapping[best_d][1]
-
-    @classmethod
-    def steps_to_musicxml(cls, title: str, steps: list) -> str:
-        """MIDI dosyaları ve Gam/Akor egzersizleri için gerçek ritim/süre destekli çift porteli MusicXML üretir."""
-        esc_title = html_lib.escape(str(title or "Egzersiz"))
-        lines = [
-            '<?xml version="1.0" encoding="UTF-8"?>',
-            '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">',
-            '<score-partwise version="3.1">',
-            f'  <work><work-title>{esc_title}</work-title></work>',
-            '  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>',
-            '  <part id="P1">'
-        ]
-        if not steps:
-            lines.append('    <measure number="1"><attributes><divisions>4</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-unit>4</beat-unit></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes><note><rest/><duration>16</duration><voice>1</voice><type>whole</type><staff>1</staff></note></measure>')
-            lines.extend(['  </part>', '</score-partwise>'])
-            return "\n".join(lines)
-
-        has_real_ql = any(st.get("ql") is not None for st in steps) and len(steps) > 1
-        measures = []
-        curr_m = []
-        curr_m_divs = 0
-        cum_divs = 0
-
-        for idx, st in enumerate(steps):
-            if has_real_ql:
-                curr_q = float(st.get("ql", idx))
-                if idx + 1 < len(steps):
-                    next_q = float(steps[idx + 1].get("ql", curr_q + 1.0))
-                    raw_dql = max(0.25, min(4.0, next_q - curr_q))
-                else:
-                    max_dur_s = max(st.get("durs", {}).values(), default=0.5)
-                    raw_dql = max(0.25, min(4.0, max_dur_s * 2.0))
-                raw_divs = int(round(raw_dql * 4.0))
-            else:
-                raw_divs = 4
-
-            rem_in_measure = 16 - curr_m_divs
-            if raw_divs > rem_in_measure:
-                raw_divs = rem_in_measure
-            div_val, n_type, is_dotted = cls._div_to_xml_type_and_dot(max(1, raw_divs))
-            if div_val > rem_in_measure:
-                div_val, n_type, is_dotted = cls._div_to_xml_type_and_dot(max(1, rem_in_measure))
-
-            st["ql"] = round(cum_divs / 4.0, 4)
-            curr_m.append((st, div_val, n_type, is_dotted))
-            curr_m_divs += div_val
-            cum_divs += div_val
-
-            if curr_m_divs >= 16:
-                measures.append((curr_m, curr_m_divs))
-                curr_m = []
-                curr_m_divs = 0
-
-        if curr_m:
-            measures.append((curr_m, curr_m_divs))
-
-        for m_idx, (m_items, total_m_divs) in enumerate(measures):
-            lines.append(f'    <measure number="{m_idx + 1}">')
-            if m_idx == 0:
-                lines.append(
-                    '      <attributes><divisions>4</divisions><key><fifths>0</fifths></key>'
-                    '<time><beats>4</beats><beat-unit>4</beat-unit></time><staves>2</staves>'
-                    '<clef number="1"><sign>G</sign><line>2</line></clef>'
-                    '<clef number="2"><sign>F</sign><line>4</line></clef></attributes>'
-                )
-            for st, div_val, n_type, is_dotted in m_items:
-                dot_tag = "<dot/>" if is_dotted else ""
-                rh_notes = sorted(st.get("rh") or [n for n in st.get("all", []) if n >= 60])
-                if rh_notes:
-                    for idx_n, m_val in enumerate(rh_notes):
-                        step_c, alter_v = cls.MIDI_PC_TO_STEP_ALTER[m_val % 12]
-                        oct_v = (m_val // 12) - 1
-                        chord_tag = "<chord/>" if idx_n > 0 else ""
-                        alter_tag = f"<alter>{alter_v}</alter>" if alter_v != 0 else ""
-                        lines.append(
-                            f'      <note>{chord_tag}<pitch><step>{step_c}</step>{alter_tag}<octave>{oct_v}</octave></pitch>'
-                            f'<duration>{div_val}</duration><voice>1</voice><type>{n_type}</type>{dot_tag}<staff>1</staff></note>'
-                        )
-                else:
-                    lines.append(f'      <note><rest/><duration>{div_val}</duration><voice>1</voice><type>{n_type}</type>{dot_tag}<staff>1</staff></note>')
-
-            lines.append(f'      <backup><duration>{total_m_divs}</duration></backup>')
-
-            for st, div_val, n_type, is_dotted in m_items:
-                dot_tag = "<dot/>" if is_dotted else ""
-                lh_notes = sorted(st.get("lh") or [n for n in st.get("all", []) if n < 60])
-                if lh_notes:
-                    for idx_n, m_val in enumerate(lh_notes):
-                        step_c, alter_v = cls.MIDI_PC_TO_STEP_ALTER[m_val % 12]
-                        oct_v = (m_val // 12) - 1
-                        chord_tag = "<chord/>" if idx_n > 0 else ""
-                        alter_tag = f"<alter>{alter_v}</alter>" if alter_v != 0 else ""
-                        lines.append(
-                            f'      <note>{chord_tag}<pitch><step>{step_c}</step>{alter_tag}<octave>{oct_v}</octave></pitch>'
-                            f'<duration>{div_val}</duration><voice>2</voice><type>{n_type}</type>{dot_tag}<staff>2</staff></note>'
-                        )
-                else:
-                    lines.append(f'      <note><rest/><duration>{div_val}</duration><voice>2</voice><type>{n_type}</type>{dot_tag}<staff>2</staff></note>')
-
-            lines.append('    </measure>')
-        lines.extend(['  </part>', '</score-partwise>'])
-        return "\n".join(lines)
-
-    @classmethod
-    def extract_pedal_spans_from_events(cls, events: list, total_dur: float = None) -> list:
-        if total_dur is None:
-            total_dur = max((e["time"] for e in events), default=1.0) + 0.5
-        active_cc = {}
-        spans = []
-        for ev in sorted(events, key=lambda x: x["time"]):
-            if ev.get("type") != "cc":
-                continue
-            cc = ev.get("cc")
-            if cc not in cls.CC_TO_PEDAL:
-                continue
-            val = int(ev.get("val", 0))
-            t = float(ev.get("time", 0.0))
-            p_name = cls.CC_TO_PEDAL[cc]
-            is_down = (val >= 10)
-            if is_down:
-                if cc not in active_cc:
-                    active_cc[cc] = (t, val)
-            else:
-                if cc in active_cc:
-                    st_t, st_val = active_cc.pop(cc)
-                    dur = max(0.06, t - st_t)
-                    spans.append({
-                        "pedal": p_name, "cc": cc,
-                        "start": round(st_t, 4), "end": round(st_t + dur, 4),
-                        "dur": round(dur, 4), "val": st_val
-                    })
-        for cc, (st_t, st_val) in active_cc.items():
-            dur = max(0.15, total_dur - st_t)
-            spans.append({
-                "pedal": cls.CC_TO_PEDAL[cc], "cc": cc,
-                "start": round(st_t, 4), "end": round(st_t + dur, 4),
-                "dur": round(dur, 4), "val": st_val
-            })
-        spans.sort(key=lambda x: x["start"])
-        return spans
-
-    @classmethod
-    def _extract_xml_pedal_cc_with_m21_map(cls, root_el, measure_ql_map: dict, ql_to_sec_fn) -> list:
-        cc_events = []
-        try:
-            parts = [el for el in root_el if cls._strip_ns(el.tag) == "part"] or [root_el]
-            for part in parts:
-                divisions = 1.0
-                m_idx = 0
-                for measure in part:
-                    if cls._strip_ns(measure.tag) != "measure":
-                        continue
-                    m_start_ql = measure_ql_map.get(m_idx, 0.0)
-                    curr_div = 0.0
-                    for elem in measure:
-                        etag = cls._strip_ns(elem.tag)
-                        if etag == "attributes":
-                            for child in elem:
-                                if cls._strip_ns(child.tag) == "divisions" and child.text:
-                                    try:
-                                        divisions = max(1.0, float(child.text.strip()))
-                                    except ValueError:
-                                        pass
-                        elif etag == "backup":
-                            dur_el = next((c for c in elem if cls._strip_ns(c.tag) == "duration"), None)
-                            if dur_el is not None and dur_el.text:
-                                try:
-                                    curr_div = max(0.0, curr_div - float(dur_el.text.strip()))
-                                except ValueError:
-                                    pass
-                        elif etag == "forward":
-                            dur_el = next((c for c in elem if cls._strip_ns(c.tag) == "duration"), None)
-                            if dur_el is not None and dur_el.text:
-                                try:
-                                    curr_div += float(dur_el.text.strip())
-                                except ValueError:
-                                    pass
-                        elif etag == "note":
-                            is_grace = any(cls._strip_ns(c.tag) == "grace" for c in elem)
-                            is_chord = any(cls._strip_ns(c.tag) == "chord" for c in elem)
-                            if not is_grace and not is_chord:
-                                dur_el = next((c for c in elem if cls._strip_ns(c.tag) == "duration"), None)
-                                if dur_el is not None and dur_el.text:
-                                    try:
-                                        curr_div += float(dur_el.text.strip())
-                                    except ValueError:
-                                        pass
-                        elif etag == "direction":
-                            offset_div = 0.0
-                            for child in elem:
-                                if cls._strip_ns(child.tag) == "offset" and child.text:
-                                    try:
-                                        offset_div = float(child.text.strip())
-                                    except ValueError:
-                                        pass
-                            dir_ql = max(0.0, m_start_ql + ((curr_div + offset_div) / divisions))
-                            dir_sec = ql_to_sec_fn(dir_ql)
-                            for sub in elem.iter():
-                                stag = cls._strip_ns(sub.tag)
-                                if stag == "pedal":
-                                    ptype = sub.attrib.get("type", "start").strip().lower()
-                                    if ptype == "start":
-                                        cc_events.append({"time": round(dir_sec, 4), "type": "cc", "cc": 64, "val": 127})
-                                    elif ptype == "sostenuto":
-                                        cc_events.append({"time": round(dir_sec, 4), "type": "cc", "cc": 66, "val": 127})
-                                    elif ptype in ("change", "continue"):
-                                        cc_events.append({"time": round(max(0.0, dir_sec - 0.008), 4), "type": "cc", "cc": 64, "val": 0})
-                                        cc_events.append({"time": round(dir_sec + 0.012, 4), "type": "cc", "cc": 64, "val": 127})
-                                    elif ptype in ("stop", "discontinue"):
-                                        cc_events.append({"time": round(dir_sec, 4), "type": "cc", "cc": 64, "val": 0})
-                                elif stag == "words" and sub.text:
-                                    wtxt = sub.text.strip().lower()
-                                    if wtxt in ("ped", "ped.", "con ped.", "sustain"):
-                                        cc_events.append({"time": round(dir_sec, 4), "type": "cc", "cc": 64, "val": 127})
-                                    elif wtxt in ("*", "senza ped.", "senza ped"):
-                                        cc_events.append({"time": round(dir_sec, 4), "type": "cc", "cc": 64, "val": 0})
-                                    elif "una corda" in wtxt:
-                                        cc_events.append({"time": round(dir_sec, 4), "type": "cc", "cc": 67, "val": 100})
-                                    elif "tre corde" in wtxt or "tutte le corde" in wtxt:
-                                        cc_events.append({"time": round(dir_sec, 4), "type": "cc", "cc": 67, "val": 0})
-                    m_idx += 1
-        except Exception as e:
-            logger.warn(f"XML Pedal tarama uyarısı: {e}")
-        return cc_events
-
-    @classmethod
-    def parse_musicxml(cls, filepath: str) -> dict:
-        import music21
-
-        raw_xml_str = cls.read_raw_musicxml_string(filepath)
-        score = music21.converter.parse(filepath)
-        try:
-            score = score.toSoundingPitch()
-        except Exception:
-            pass
-
-        flat_score = score.flatten()
-
-        segments = []
-        try:
-            bounds = flat_score.metronomeMarkBoundaries()
-            curr_sec = 0.0
-            for st_ql, end_ql, mm in bounds:
-                q_bpm = None
-                if mm is not None:
-                    try:
-                        q_bpm = mm.getQuarterBPM()
-                    except Exception:
-                        q_bpm = None
-                    if not q_bpm and getattr(mm, "number", None):
-                        try:
-                            q_bpm = float(mm.number)
-                        except Exception:
-                            q_bpm = None
-                q_bpm = max(20.0, float(q_bpm)) if q_bpm else 120.0
-                spq = 60.0 / q_bpm
-                segments.append((float(st_ql), float(end_ql), curr_sec, spq))
-                curr_sec += max(0.0, float(end_ql) - float(st_ql)) * spq
-        except Exception:
-            pass
-
-        if not segments:
-            segments.append((0.0, 999999.0, 0.0, 0.5))
-
-        def ql_to_sec(ql_val: float) -> float:
-            q = max(0.0, float(ql_val))
-            for st_q, end_q, st_s, spq in segments:
-                if st_q <= q <= end_q:
-                    return st_s + (q - st_q) * spq
-            last_st_q, _, last_st_s, last_spq = segments[-1]
-            return last_st_s + (q - last_st_q) * last_spq
-
-        dyn_points = []
-        for dyn in flat_score.getElementsByClass(music21.dynamics.Dynamic):
-            d_val = (dyn.value or "").strip().lower()
-            if d_val in cls.DYN_VEL_MAP:
-                vel = cls.DYN_VEL_MAP[d_val]
-            elif dyn.volumeScalar is not None:
-                vel = int(round(max(0.15, min(1.0, float(dyn.volumeScalar))) * 120))
-            else:
-                vel = 84
-            dyn_points.append((float(dyn.offset), vel))
-        dyn_points.sort(key=lambda x: x[0])
-
-        def get_dyn_vel_at(ql_val: float) -> int:
-            v = 84
-            for d_ql, d_vel in dyn_points:
-                if d_ql <= ql_val + 0.01:
-                    v = d_vel
-                else:
-                    break
-            return v
-
-        measure_ql_map = {}
-        part_staves = list(score.getElementsByClass(music21.stream.PartStaff)) if hasattr(music21.stream, "PartStaff") else []
-        if len(part_staves) >= 2:
-            parts_list = part_staves
-        else:
-            parts_list = list(score.parts) if hasattr(score, "parts") and len(score.parts) > 0 else [score]
-
-        non_ossia_parts = [
-            p for p in parts_list
-            if "ossia" not in str(getattr(p, "partName", "") or "").lower()
-        ]
-        if non_ossia_parts:
-            parts_list = non_ossia_parts
-
-        for m_idx, m_obj in enumerate(parts_list[0].getElementsByClass(music21.stream.Measure)):
-            measure_ql_map[m_idx] = float(m_obj.offset)
-
-        raw_notes = []  # (onset_sec, dur_sec, midi_note, staff_id, vel, ql_start)
-        for part_idx, part in enumerate(parts_list):
-            p_id_str = str(getattr(part, "id", "") or "")
-            if p_id_str.endswith("-Staff1") or p_id_str.endswith("Staff1"):
-                default_staff_id = 1
-            elif p_id_str.endswith("-Staff2") or p_id_str.endswith("Staff2"):
-                default_staff_id = 2
-            else:
-                default_staff_id = 1 if part_idx == 0 else 2
-            try:
-                p_stripped = part.stripTies(inPlace=False)
-            except Exception:
-                p_stripped = part
-            p_flat = p_stripped.flatten()
-
-            grace_cluster_idx = 0
-            last_grace_ql = -1.0
-
-            for el in p_flat.notes:
-                ql_start = float(el.offset)
-                ql_dur = float(el.duration.quarterLength)
-                is_grace = bool(el.duration.isGrace)
-
-                if is_grace:
-                    if abs(ql_start - last_grace_ql) < 0.001:
-                        grace_cluster_idx += 1
-                    else:
-                        grace_cluster_idx = 0
-                        last_grace_ql = ql_start
-                    anchor_sec = ql_to_sec(ql_start)
-                    onset_sec = max(0.0, anchor_sec - 0.045 + (grace_cluster_idx * 0.022))
-                    dur_sec = 0.045
-                else:
-                    if ql_dur <= 0.0:
-                        continue
-                    onset_sec = ql_to_sec(ql_start)
-                    end_sec = ql_to_sec(ql_start + ql_dur)
-                    dur_sec = max(0.025, end_sec - onset_sec)
-
-                el_staff = getattr(el, "staffNumber", None)
-                staff_id = int(el_staff) if el_staff in (1, 2) else default_staff_id
-                base_vel = get_dyn_vel_at(ql_start)
-                if getattr(el, "volume", None) and el.volume.velocity is not None:
-                    base_vel = int(el.volume.velocity)
-                else:
-                    if getattr(el, "articulations", None):
-                        for art in el.articulations:
-                            aname = art.classes[0].lower() if art.classes else ""
-                            if "strongaccent" in aname:
-                                base_vel = min(127, base_vel + 16)
-                            elif "accent" in aname:
-                                base_vel = min(127, base_vel + 10)
-                            elif "staccato" in aname and not is_grace:
-                                dur_sec = max(0.025, dur_sec * 0.55)
-                            elif "fingering" in aname and getattr(art, "fingerNumber", None):
-                                try:
-                                    f_int = int(art.fingerNumber)
-                                    if 1 <= f_int <= 5:
-                                        if not hasattr(cls, "_temp_xml_fingers"):
-                                            cls._temp_xml_fingers = {}
-                                        if el.isNote:
-                                            cls._temp_xml_fingers[(round(onset_sec, 3), int(el.pitch.midi))] = f_int
-                                except Exception:
-                                    pass
-                    if staff_id == 2:
-                        base_vel = max(20, base_vel - 4)
-
-                if el.isChord:
-                    for n_in_chord in el.notes:
-                        m_num = int(n_in_chord.pitch.midi)
-                        if 21 <= m_num <= 108:
-                            v_n = int(n_in_chord.volume.velocity) if (getattr(n_in_chord, "volume", None) and n_in_chord.volume.velocity is not None) else base_vel
-                            raw_notes.append((round(onset_sec, 4), round(dur_sec, 4), m_num, staff_id, max(1, min(127, v_n)), round(ql_start, 4)))
-                elif el.isNote:
-                    m_num = int(el.pitch.midi)
-                    if 21 <= m_num <= 108:
-                        raw_notes.append((round(onset_sec, 4), round(dur_sec, 4), m_num, staff_id, max(1, min(127, base_vel)), round(ql_start, 4)))
-
-        cc_events = []
-        try:
-            root_el = ET.fromstring(raw_xml_str.encode("utf-8"))
-            cc_events = cls._extract_xml_pedal_cc_with_m21_map(root_el, measure_ql_map, ql_to_sec)
-        except Exception:
-            pass
-
-        return cls._build_steps_and_events(
-            os.path.basename(filepath), raw_notes, cc_events,
-            is_midi=False, quantize_sec=0.015, musicxml_str=raw_xml_str
-        )
-
-    @classmethod
-    def _ticks_to_sec_with_map(cls, target_tick: int, tempo_map: list, tpb: int) -> float:
-        sec = 0.0
-        last_tick = 0
-        current_tempo = 500000
-        for t_tick, t_val in tempo_map:
-            if target_tick <= t_tick:
-                break
-            sec += mido.tick2second(t_tick - last_tick, tpb, current_tempo)
-            last_tick = t_tick
-            current_tempo = t_val
-        sec += mido.tick2second(max(0, target_tick - last_tick), tpb, current_tempo)
-        return sec
-
-    @classmethod
-    def parse_midi(cls, filepath: str, quantize_sec: float = 0.045) -> dict:
-        mid = mido.MidiFile(filepath)
-        tpb = max(1, mid.ticks_per_beat)
-
-        tempo_changes = []
-        for tr in mid.tracks:
-            abs_tick = 0
-            for msg in tr:
-                abs_tick += msg.time
-                if msg.type == 'set_tempo':
-                    tempo_changes.append((abs_tick, msg.tempo))
-        tempo_changes.sort(key=lambda x: x[0])
-
-        active_tracks = [i for i, tr in enumerate(mid.tracks) if any(m.type == 'note_on' and m.velocity > 0 for m in tr)]
-        track_staff_map = {}
-        if len(active_tracks) >= 2:
-            track_avgs = []
-            for ti in active_tracks:
-                tr = mid.tracks[ti]
-                t_name = " ".join(
-                    str(getattr(m, "name", "") or "") for m in tr if m.type == "track_name"
-                ).lower()
-                pitches = [m.note for m in tr if m.type == "note_on" and m.velocity > 0]
-                avg_p = (sum(pitches) / len(pitches)) if pitches else 60.0
-                if any(k in t_name for k in ("left", "bass", "lh", "sol")):
-                    track_staff_map[ti] = 2
-                elif any(k in t_name for k in ("right", "treble", "rh", "sağ", "sag")):
-                    track_staff_map[ti] = 1
-                else:
-                    track_avgs.append((avg_p, ti))
-            if track_avgs:
-                track_avgs.sort(key=lambda x: x[0], reverse=True)
-                for rank_idx, (_avg_p, ti) in enumerate(track_avgs):
-                    track_staff_map[ti] = 1 if rank_idx == 0 else 2
-
-        raw_notes = []
-        cc_events = []
-
-        for t_idx, tr in enumerate(mid.tracks):
-            abs_tick = 0
-            open_notes = {}
-            for msg in tr:
-                abs_tick += msg.time
-                curr_sec = cls._ticks_to_sec_with_map(abs_tick, tempo_changes, tpb)
-                curr_ql = abs_tick / float(tpb)
-                if msg.is_meta:
-                    continue
-                ch = getattr(msg, 'channel', 0)
-                if len(active_tracks) >= 2:
-                    staff_id = track_staff_map.get(t_idx, 1)
-                else:
-                    staff_id = 2 if (ch == 1 or getattr(msg, 'note', 60) < 60) else 1
-
-                if msg.type == 'note_on' and msg.velocity > 0:
-                    open_notes[(msg.note, ch)] = (curr_sec, int(msg.velocity), staff_id, curr_ql)
-                elif msg.type == 'note_off' or (msg.type == 'note_on' and msg.velocity == 0):
-                    st, vel, stf, st_ql = open_notes.pop((msg.note, ch), (max(0.0, curr_sec - 0.25), 85, staff_id, max(0.0, curr_ql - 0.5)))
-                    if 21 <= msg.note <= 108:
-                        raw_notes.append((round(st, 4), max(0.03, round(curr_sec - st, 4)), msg.note, stf, vel, round(st_ql, 4)))
-                elif msg.type == 'control_change':
-                    cc_events.append({"time": round(curr_sec, 4), "type": "cc", "cc": msg.control, "val": msg.value})
-
-        return cls._build_steps_and_events(
-            os.path.basename(filepath), raw_notes, cc_events,
-            is_midi=True, quantize_sec=quantize_sec, musicxml_str=None
-        )
-
-    @classmethod
-    def _sanitize_overlapping_notes(cls, raw_notes: list) -> list:
-        if not raw_notes:
-            return []
-        by_pitch = {}
-        for item in raw_notes:
-            by_pitch.setdefault(item[2], []).append(list(item))
-
-        cleaned = []
-        for note_num, n_list in by_pitch.items():
-            n_list.sort(key=lambda x: x[0])
-            dedup = []
-            for curr in n_list:
-                if dedup and abs(curr[0] - dedup[-1][0]) < 0.006:
-                    if curr[1] > dedup[-1][1]:
-                        dedup[-1][1] = curr[1]
-                    if curr[4] > dedup[-1][4]:
-                        dedup[-1][4] = curr[4]
-                else:
-                    dedup.append(curr)
-            for i in range(len(dedup) - 1):
-                onset_i, dur_i = dedup[i][0], dedup[i][1]
-                next_onset = dedup[i + 1][0]
-                if onset_i + dur_i > next_onset - 0.004:
-                    dedup[i][1] = max(0.015, round(next_onset - onset_i - 0.004, 4))
-            cleaned.extend(tuple(x) for x in dedup)
-
-        cleaned.sort(key=lambda x: (x[0], x[2]))
-        return cleaned
-
-    @classmethod
-    def _build_steps_and_events(cls, title: str, raw_notes: list, cc_events: list, is_midi: bool, quantize_sec: float, musicxml_str: str = None) -> dict:
-        staves_present = {item[3] for item in raw_notes}
-        if is_midi and len(staves_present) <= 1 and raw_notes:
-            min_n = min(item[2] for item in raw_notes)
-            max_n = max(item[2] for item in raw_notes)
-            split_point = 60 if (min_n < 60 <= max_n) else int((min_n + max_n) // 2)
-            raw_notes = [
-                (onset, dur, note, (1 if note >= split_point else 2), vel, ql)
-                for (onset, dur, note, _stf, vel, ql) in raw_notes
-            ]
-
-        raw_notes = cls._sanitize_overlapping_notes(raw_notes)
-        steps = []
-        events = list(cc_events)
-
-        for onset, dur, note, staff, vel, ql in raw_notes:
-            vel_clamped = max(1, min(127, int(vel)))
-            if steps and abs(onset - steps[-1]["time"]) <= quantize_sec:
-                step = steps[-1]
-            else:
-                step = {"time": onset, "ql": ql, "rh": set(), "lh": set(), "all": set(), "durs": {}, "vels": {}, "pedals": {}, "pedal_vals": {}}
-                steps.append(step)
-            step_idx = len(steps) - 1
-            events.append({"time": onset, "type": "note_on", "note": note, "vel": vel_clamped, "staff": staff, "dur": dur, "ql": ql, "_step_idx": step_idx})
-            events.append({"time": round(onset + dur, 4), "type": "note_off", "note": note, "vel": 0, "staff": staff, "dur": 0.0, "ql": ql})
-            if staff == 1:
-                step["rh"].add(note)
-            else:
-                step["lh"].add(note)
-            step["all"].add(note)
-            step["durs"][note] = max(step["durs"].get(note, 0.0), float(dur))
-            step["vels"][note] = vel_clamped
-
-        if not musicxml_str:
-            musicxml_str = cls.steps_to_musicxml(title, steps)
-            step_ql_map = {st["time"]: st["ql"] for st in steps}
-            for ev in events:
-                if ev.get("type") in ("note_on", "note_off") and ev["time"] in step_ql_map:
-                    ev["ql"] = step_ql_map[ev["time"]]
-
-        xml_f_map = getattr(cls, "_temp_xml_fingers", {})
-        compute_smart_hand_fingerings_for_steps(steps, xml_f_map)
-        cls._temp_xml_fingers = {}
-        if musicxml_str:
-            musicxml_str = get_or_build_cached_notation_xml(musicxml_str, steps)
-        for ev in events:
-            if ev.get("type") == "note_on":
-                s_idx = ev.pop("_step_idx", None)
-                if s_idx is not None and 0 <= s_idx < len(steps):
-                    ev["finger"] = steps[s_idx].get("fingers", {}).get(ev["note"], 0)
-                else:
-                    ev["finger"] = 0
-
-        total_piece_dur = max((e["time"] for e in events), default=1.0)
-        pedal_spans = cls.extract_pedal_spans_from_events(events, total_dur=total_piece_dur)
-
-        for idx, step in enumerate(steps):
-            st_t = step["time"]
-            next_st_t = steps[idx + 1]["time"] if (idx + 1 < len(steps)) else (st_t + max(step["durs"].values(), default=0.5))
-            step_window = max(0.10, next_st_t - st_t)
-            for sp in pedal_spans:
-                if (sp["start"] - 0.08) <= st_t <= (sp["end"] - 0.04):
-                    rem_span = max(0.08, sp["end"] - st_t)
-                    step["pedals"][sp["pedal"]] = min(rem_span, max(step["durs"].values(), default=step_window))
-                    step["pedal_vals"][sp["pedal"]] = sp["val"]
-
-        return {
-            "title": title,
-            "is_midi": is_midi,
-            "warning": cls.MIDI_WARN_TEXT if is_midi else "",
-            "steps": steps,
-            "pedal_spans": pedal_spans,
-            "musicxml_str": musicxml_str,
-            "events": sorted(events, key=lambda x: (x["time"], 0 if x["type"] == "note_off" else (1 if x["type"] == "cc" else 2)))
-        }
+from src.ui.widgets.fx_graphs import (
+    InteractiveCompressorGraphWidget,
+    InteractiveEQGraphWidget,
+    InteractiveXYPadWidget,
+)
+from src.ui.widgets.overlays import (
+    AsyncLoadingOverlay,
+    DockableSlidePanel,
+    StudioStartupSplashScreen,
+)
+from src.ui.widgets.pedal_indicator import PedalIndicatorWidget
+from src.ui.widgets.piano_keyboard import Piano88Widget
+from src.ui.widgets.waterfall_canvas import WaterfallCanvasWidget
 
 
 # ==============================================================================
@@ -4143,345 +2016,6 @@ class VelocityCurveGraphWidget(QWidget):
         event.accept()
 
 
-# ==============================================================================
-# YENİ GRAFİKSEL KONTROL WIDGET'LARI (PEDALBOARD EQ, KOMPRESÖR VE 2B XY PAD)
-# ==============================================================================
-class InteractiveEQGraphWidget(QWidget):
-    """6-Bant Pedalboard EQ için Sürükle-Bırak Frekans/Kazanç (Bode Plot) Grafiği."""
-    params_changed = pyqtSignal(str, int)
-
-    BANDS = [
-        ("HPF", "eq_hpf_hz", None, QColor(239, 71, 111), (15, 400)),
-        ("Low", "eq_low_shelf_hz", "eq_low_shelf_db", QColor(255, 159, 28), (40, 350)),
-        ("LMid", "eq_low_mid_hz", "eq_low_mid_db", QColor(255, 209, 102), (150, 1000)),
-        ("HMid", "eq_high_mid_hz", "eq_high_mid_db", QColor(6, 214, 160), (900, 6000)),
-        ("High", "eq_high_shelf_hz", "eq_high_shelf_db", QColor(17, 138, 178), (3000, 15000)),
-        ("LPF", "eq_lpf_hz", None, QColor(155, 93, 229), (2500, 20000)),
-    ]
-
-    def __init__(self, fx_params: dict):
-        super().__init__()
-        self.setMinimumSize(320, 170)
-        self.setMouseTracking(True)
-        self.p = fx_params
-        self.drag_idx = None
-        self.hover_idx = None
-        self.freqs = np.logspace(np.log10(20.0), np.log10(20000.0), 200)
-
-    def _rect(self) -> QRectF:
-        return QRectF(34, 10, max(80, self.width() - 44), max(70, self.height() - 28))
-
-    def _f_to_x(self, f: float, r: QRectF) -> float:
-        return r.left() + (np.log10(np.clip(f, 20.0, 20000.0) / 20.0) / 3.0) * r.width()
-
-    def _x_to_f(self, x: float, r: QRectF) -> float:
-        norm = np.clip((x - r.left()) / max(1.0, r.width()), 0.0, 1.0)
-        return float(20.0 * (10.0 ** (norm * 3.0)))
-
-    def _db_to_y(self, db: float, r: QRectF) -> float:
-        return r.center().y() - (np.clip(db, -18.0, 18.0) / 18.0) * (r.height() * 0.5)
-
-    def _y_to_db(self, y: float, r: QRectF) -> float:
-        norm = (r.center().y() - y) / max(1.0, r.height() * 0.5)
-        return float(np.clip(norm * 18.0, -18.0, 18.0))
-
-    def _compute_curve(self) -> np.ndarray:
-        f = self.freqs
-        resp = np.zeros_like(f)
-        if not int(self.p.get("eq_enable", 1)):
-            return resp
-        f_hpf = float(self.p.get("eq_hpf_hz", 28))
-        resp -= 10.0 * np.log10(1.0 + (f_hpf / np.maximum(1.0, f)) ** 4)
-
-        ls_f = float(self.p.get("eq_low_shelf_hz", 95))
-        ls_db = float(self.p.get("eq_low_shelf_db", 15)) / 10.0
-        resp += ls_db / (1.0 + (f / ls_f) ** 2.2)
-
-        lm_f = float(self.p.get("eq_low_mid_hz", 320))
-        lm_db = float(self.p.get("eq_low_mid_db", 10)) / 10.0
-        resp += lm_db * np.exp(-0.5 * (np.log2(f / lm_f) / 0.75) ** 2)
-
-        hm_f = float(self.p.get("eq_high_mid_hz", 2400))
-        hm_db = float(self.p.get("eq_high_mid_db", 5)) / 10.0
-        resp += hm_db * np.exp(-0.5 * (np.log2(f / hm_f) / 0.70) ** 2)
-
-        hs_f = float(self.p.get("eq_high_shelf_hz", 6500))
-        hs_db = float(self.p.get("eq_high_shelf_db", 15)) / 10.0
-        resp += hs_db / (1.0 + (hs_f / f) ** 2.2)
-
-        f_lpf = float(self.p.get("eq_lpf_hz", 18500))
-        resp -= 10.0 * np.log10(1.0 + (f / f_lpf) ** 4)
-        return np.clip(resp, -18.0, 18.0)
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = self._rect()
-        painter.setBrush(QColor(18, 18, 24))
-        painter.setPen(QPen(QColor(58, 58, 72), 1.2))
-        painter.drawRoundedRect(r, 6, 6)
-
-        painter.setFont(QFont("Sans", 7))
-        for f_m, lbl in [(50, "50"), (100, "100"), (500, "500"), (1000, "1k"), (5000, "5k"), (10000, "10k")]:
-            x = self._f_to_x(f_m, r)
-            painter.setPen(QPen(QColor(38, 38, 50), 1, Qt.PenStyle.DotLine))
-            painter.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
-            painter.setPen(QColor(130, 130, 150))
-            painter.drawText(QRectF(x - 14, r.bottom() + 2, 28, 12), Qt.AlignmentFlag.AlignCenter, lbl)
-
-        for db_m in (-12, -6, 0, 6, 12):
-            y = self._db_to_y(db_m, r)
-            painter.setPen(QPen(QColor(65, 65, 82) if db_m == 0 else QColor(38, 38, 50), 1))
-            painter.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
-            painter.setPen(QColor(130, 130, 150))
-            painter.drawText(QRectF(2, y - 6, r.left() - 5, 12), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, f"{db_m:+d}" if db_m else "0")
-
-        resp_db = self._compute_curve()
-        path = QPainterPath()
-        fill = QPainterPath()
-        y0 = self._db_to_y(0.0, r)
-        fill.moveTo(QPointF(r.left(), y0))
-        for i, (fv, dbv) in enumerate(zip(self.freqs, resp_db)):
-            pt = QPointF(self._f_to_x(fv, r), self._db_to_y(dbv, r))
-            if i == 0:
-                path.moveTo(pt)
-            else:
-                path.lineTo(pt)
-            fill.lineTo(pt)
-        fill.lineTo(QPointF(r.right(), y0))
-        fill.closeSubpath()
-
-        grad = QLinearGradient(0, r.top(), 0, r.bottom())
-        grad.setColorAt(0.0, QColor(72, 202, 228, 65))
-        grad.setColorAt(0.5, QColor(72, 202, 228, 12))
-        grad.setColorAt(1.0, QColor(239, 71, 111, 65))
-        painter.fillPath(fill, grad)
-        painter.setPen(QPen(QColor(72, 202, 228), 2.2))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawPath(path)
-
-        painter.setFont(QFont("Sans", 7, QFont.Weight.Bold))
-        for idx, (name, fk, dbk, col, _) in enumerate(self.BANDS):
-            fv = float(self.p.get(fk, 100))
-            dbv = (float(self.p.get(dbk, 0)) / 10.0) if dbk else 0.0
-            pt = QPointF(self._f_to_x(fv, r), self._db_to_y(dbv, r))
-            rad = 6.8 if idx in (self.drag_idx, self.hover_idx) else 5.2
-            painter.setBrush(col)
-            painter.setPen(QPen(QColor(255, 255, 255), 1.4))
-            painter.drawEllipse(pt, rad, rad)
-            painter.setPen(col.lighter(135))
-            painter.drawText(QRectF(pt.x() - 20, pt.y() - 16, 40, 12), Qt.AlignmentFlag.AlignCenter, name)
-
-    def _hit_band(self, pos: QPointF):
-        r = self._rect()
-        for idx, (_, fk, dbk, _, _) in enumerate(self.BANDS):
-            fv = float(self.p.get(fk, 100))
-            dbv = (float(self.p.get(dbk, 0)) / 10.0) if dbk else 0.0
-            pt = QPointF(self._f_to_x(fv, r), self._db_to_y(dbv, r))
-            if np.hypot(pos.x() - pt.x(), pos.y() - pt.y()) <= 10.0:
-                return idx
-        return None
-
-    def mousePressEvent(self, event):
-        hit = self._hit_band(event.position())
-        if event.button() == Qt.MouseButton.RightButton and hit is not None:
-            _, fk, dbk, _, _ = self.BANDS[hit]
-            self.params_changed.emit(fk, int(DEFAULT_PEDALBOARD_FX_PARAMS[fk]))
-            if dbk:
-                self.params_changed.emit(dbk, int(DEFAULT_PEDALBOARD_FX_PARAMS[dbk]))
-            self.update()
-            return
-        if event.button() == Qt.MouseButton.LeftButton and hit is not None:
-            self.drag_idx = hit
-            self.update()
-
-    def mouseMoveEvent(self, event):
-        if self.drag_idx is None:
-            hov = self._hit_band(event.position())
-            if hov != self.hover_idx:
-                self.hover_idx = hov
-                self.setCursor(Qt.CursorShape.PointingHandCursor if hov is not None else Qt.CursorShape.ArrowCursor)
-                self.update()
-            return
-        r = self._rect()
-        _, fk, dbk, _, (fmin, fmax) = self.BANDS[self.drag_idx]
-        new_f = int(np.clip(self._x_to_f(event.position().x(), r), fmin, fmax))
-        self.params_changed.emit(fk, new_f)
-        if dbk:
-            new_db10 = int(np.clip(round(self._y_to_db(event.position().y(), r) * 10.0), -180, 180))
-            self.params_changed.emit(dbk, new_db10)
-        self.update()
-
-    def mouseReleaseEvent(self, event):
-        self.drag_idx = None
-        self.update()
-
-
-class InteractiveCompressorGraphWidget(QWidget):
-    """Kompresör Eşik (Threshold) ve Oran (Ratio) Grafik Kontrolcüsü."""
-    params_changed = pyqtSignal(str, int)
-
-    def __init__(self, fx_params: dict):
-        super().__init__()
-        self.setMinimumSize(170, 150)
-        self.p = fx_params
-        self.dragging = False
-
-    def _rect(self) -> QRectF:
-        return QRectF(26, 10, max(70, self.width() - 36), max(70, self.height() - 26))
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = self._rect()
-        painter.setBrush(QColor(18, 18, 24))
-        painter.setPen(QPen(QColor(58, 58, 72), 1.2))
-        painter.drawRoundedRect(r, 6, 6)
-
-        painter.setPen(QPen(QColor(65, 65, 85), 1, Qt.PenStyle.DashLine))
-        painter.drawLine(QPointF(r.left(), r.bottom()), QPointF(r.right(), r.top()))
-
-        thresh = float(np.clip(self.p.get("comp_threshold_db", -18), -55.0, 0.0))
-        ratio = float(np.clip(self.p.get("comp_ratio", 25) / 10.0, 1.0, 15.0))
-
-        def db_pt(in_db, out_db):
-            return QPointF(
-                r.left() + ((in_db + 55.0) / 55.0) * r.width(),
-                r.bottom() - ((out_db + 55.0) / 55.0) * r.height()
-            )
-
-        knee = db_pt(thresh, thresh)
-        top_out = thresh + (0.0 - thresh) / ratio
-        end_pt = db_pt(0.0, top_out)
-
-        path = QPainterPath(QPointF(r.left(), r.bottom()))
-        path.lineTo(knee)
-        path.lineTo(end_pt)
-        painter.setPen(QPen(QColor(6, 214, 160), 2.3))
-        painter.drawPath(path)
-
-        painter.setBrush(QColor(255, 209, 102))
-        painter.setPen(QPen(QColor(20, 20, 28), 1.4))
-        painter.drawEllipse(knee, 6.0, 6.0)
-
-        painter.setPen(QColor(220, 220, 235))
-        painter.setFont(QFont("Sans", 7, QFont.Weight.Bold))
-        painter.drawText(
-            QRectF(r.left() + 5, r.top() + 3, r.width() - 10, 26),
-            Qt.AlignmentFlag.AlignLeft,
-            f"Eşik: {int(thresh)} dB\nOran: {ratio:.1f}:1"
-        )
-
-    def _apply_pos(self, pos: QPointF):
-        r = self._rect()
-        nx = np.clip((pos.x() - r.left()) / max(1.0, r.width()), 0.0, 1.0)
-        ny = np.clip((r.bottom() - pos.y()) / max(1.0, r.height()), 0.0, 1.0)
-        t_val = int(round(-55.0 + nx * 55.0))
-        r_val = int(np.clip(round((1.0 + (1.0 - ny) * 14.0) * 10.0), 10, 150))
-        self.params_changed.emit("comp_threshold_db", t_val)
-        self.params_changed.emit("comp_ratio", r_val)
-        self.update()
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.dragging = True
-            self._apply_pos(event.position())
-        elif event.button() == Qt.MouseButton.RightButton:
-            self.params_changed.emit("comp_threshold_db", int(DEFAULT_PEDALBOARD_FX_PARAMS["comp_threshold_db"]))
-            self.params_changed.emit("comp_ratio", int(DEFAULT_PEDALBOARD_FX_PARAMS["comp_ratio"]))
-            self.update()
-
-    def mouseMoveEvent(self, event):
-        if self.dragging:
-            self._apply_pos(event.position())
-
-    def mouseReleaseEvent(self, event):
-        self.dragging = False
-
-
-class InteractiveXYPadWidget(QWidget):
-    """2 Boyutlu XY Kontrol Yüzeyi (Reverb Salon/Wet, Eko Süre/Mix veya Sahne Genişlik/Eksen için)."""
-    params_changed = pyqtSignal(str, int)
-
-    def __init__(self, params_ref: dict, x_key: str, y_key: str, x_range: tuple, y_range: tuple, title: str, x_lbl: str, y_lbl: str, defaults: dict, accent: QColor):
-        super().__init__()
-        self.setMinimumSize(165, 145)
-        self.p = params_ref
-        self.xk, self.yk = x_key, y_key
-        self.xmin, self.xmax = x_range
-        self.ymin, self.ymax = y_range
-        self.title = title
-        self.xlbl, self.ylbl = x_lbl, y_lbl
-        self.defaults = defaults
-        self.accent = accent
-        self.dragging = False
-
-    def _rect(self) -> QRectF:
-        return QRectF(10, 20, max(60, self.width() - 20), max(60, self.height() - 36))
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = self._rect()
-        painter.setBrush(QColor(18, 18, 24))
-        painter.setPen(QPen(QColor(58, 58, 72), 1.2))
-        painter.drawRoundedRect(r, 6, 6)
-
-        painter.setPen(QPen(QColor(42, 42, 55), 1, Qt.PenStyle.DotLine))
-        painter.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()))
-        painter.drawLine(QPointF(r.left(), r.center().y()), QPointF(r.right(), r.center().y()))
-
-        xv = float(np.clip(self.p.get(self.xk, self.defaults.get(self.xk, 0)), self.xmin, self.xmax))
-        yv = float(np.clip(self.p.get(self.yk, self.defaults.get(self.yk, 0)), self.ymin, self.ymax))
-        nx = (xv - self.xmin) / max(1.0, float(self.xmax - self.xmin))
-        ny = (yv - self.ymin) / max(1.0, float(self.ymax - self.ymin))
-        pt = QPointF(r.left() + nx * r.width(), r.bottom() - ny * r.height())
-
-        painter.setPen(QPen(self.accent, 1.2, Qt.PenStyle.DashLine))
-        painter.drawLine(QPointF(pt.x(), r.bottom()), pt)
-        painter.drawLine(QPointF(r.left(), pt.y()), pt)
-
-        painter.setBrush(self.accent)
-        painter.setPen(QPen(QColor(255, 255, 255), 1.5))
-        painter.drawEllipse(pt, 6.5, 6.5)
-
-        painter.setPen(QColor(210, 210, 230))
-        painter.setFont(QFont("Sans", 7, QFont.Weight.Bold))
-        painter.drawText(QRectF(r.left(), 2, r.width(), 16), Qt.AlignmentFlag.AlignCenter, self.title)
-        painter.setPen(QColor(150, 150, 170))
-        painter.drawText(
-            QRectF(r.left(), r.bottom() + 2, r.width(), 14),
-            Qt.AlignmentFlag.AlignCenter,
-            f"{self.xlbl}: {int(xv)} | {self.ylbl}: {int(yv)}"
-        )
-
-    def _apply_pos(self, pos: QPointF):
-        r = self._rect()
-        nx = np.clip((pos.x() - r.left()) / max(1.0, r.width()), 0.0, 1.0)
-        ny = np.clip((r.bottom() - pos.y()) / max(1.0, r.height()), 0.0, 1.0)
-        xv = int(round(self.xmin + nx * (self.xmax - self.xmin)))
-        yv = int(round(self.ymin + ny * (self.ymax - self.ymin)))
-        self.params_changed.emit(self.xk, xv)
-        self.params_changed.emit(self.yk, yv)
-        self.update()
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.dragging = True
-            self._apply_pos(event.position())
-        elif event.button() == Qt.MouseButton.RightButton:
-            self.params_changed.emit(self.xk, int(self.defaults.get(self.xk, 0)))
-            self.params_changed.emit(self.yk, int(self.defaults.get(self.yk, 0)))
-            self.update()
-
-    def mouseMoveEvent(self, event):
-        if self.dragging:
-            self._apply_pos(event.position())
-
-    def mouseReleaseEvent(self, event):
-        self.dragging = False
-
-
 class DynamicNotationWidget(QWidget):
     OSMD_CDN_URL = "https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@1.8.9/build/opensheetmusicdisplay.min.js"
     seek_requested = pyqtSignal(float)
@@ -4609,8 +2143,8 @@ class DynamicNotationWidget(QWidget):
         if hasattr(self, "btn_notation_piano") and self.studio:
             try:
                 self.btn_notation_piano.clicked.disconnect()
-            except Exception:
-                pass
+            except TypeError as exc:
+                logger.info(f"Notasyon piyano butonu sinyal ayırma bilgisi: {exc}")
             self.btn_notation_piano.clicked.connect(self.studio.toggle_piano_visibility)
             if not hasattr(self.studio, "_piano_toggle_buttons"):
                 self.studio._piano_toggle_buttons = []
@@ -4619,8 +2153,8 @@ class DynamicNotationWidget(QWidget):
         if hasattr(self, "btn_notation_fs") and self.studio:
             try:
                 self.btn_notation_fs.clicked.disconnect()
-            except Exception:
-                pass
+            except TypeError as exc:
+                logger.info(f"Notasyon tam ekran butonu sinyal ayırma bilgisi: {exc}")
             self.btn_notation_fs.clicked.connect(self.studio.toggle_canvas_fullscreen)
             if not hasattr(self.studio, "_fullscreen_buttons"):
                 self.studio._fullscreen_buttons = []
@@ -4638,14 +2172,14 @@ class DynamicNotationWidget(QWidget):
             if len(parts) >= 2:
                 try:
                     self.seek_requested.emit(max(0.0, float(parts[1])))
-                except ValueError:
-                    pass
+                except ValueError as exc:
+                    logger.info(f"Geçersiz OSMD_SEEK konumu: {exc}")
         elif title and title.startswith("OSMD_ERROR:"):
             try:
                 err_msg = urllib.parse.unquote(title[len("OSMD_ERROR:"):])
                 logger.error(f"Dinamik Notasyon (OSMD) Hatası: {err_msg}")
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warn(f"OSMD hata başlığı çözümlenemedi: {exc}")
 
     def _ensure_osmd_assets(self):
         os.makedirs(CONFIG_DIR, exist_ok=True)
@@ -4657,8 +2191,8 @@ class DynamicNotationWidget(QWidget):
                 if len(data) > 100000:
                     with open(self.osmd_js_path, "wb") as f:
                         f.write(data)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.info(f"OSMD JS çevrimdışı önbelleğe indirilemedi (CDN kullanılacak): {exc}")
 
         script_tag = (
             '<script src="opensheetmusicdisplay.min.js"></script>\n'
@@ -5236,8 +2770,8 @@ window.moveCursorToQL = function(targetQL, state, forceReset, isUserSeek) {{
         try:
             with open(self.html_viewer_path, "w", encoding="utf-8") as f:
                 f.write(html_doc)
-        except Exception:
-            pass
+        except OSError as exc:
+            logger.warn(f"OSMD HTML görüntüleyici dosyası yazılamadı: {exc}")
 
     def apply_saved_preferences(self, zoom_pct: int, horizontal: bool, follow_cursor: bool):
         self.zoom_level = float(np.clip(zoom_pct / 100.0, 0.45, 1.80))
@@ -5371,515 +2905,6 @@ window.moveCursorToQL = function(targetQL, state, forceReset, isUserSeek) {{
         self.web_view.page().runJavaScript(
             f"if (window.setABLoopHighlight) window.setABLoopHighlight({en_js}, {ql_a:.4f}, {ql_b:.4f}, {la}, {lb});"
         )
-
-
-# ==============================================================================
-# SÜRE DOLUM ÇUBUKLU PEDAL GÖSTERGE WIDGET'I (NOTALARLA AYNI MANTIK)
-# ==============================================================================
-class PedalIndicatorWidget(QWidget):
-    def __init__(self, title: str):
-        super().__init__()
-        self.base_title = title
-        self.setMinimumSize(142, 30)
-        self.active = False
-        self.level = 0.0
-        self.edu_target = False
-        self.edu_guide = False
-        self.edu_correct = False
-        self.edu_wrong = False
-        self.hold_progress = 0.0
-        self.extra_text = ""
-
-    def setText(self, txt: str):
-        self.base_title = txt
-        self.update()
-
-    def setStyleSheet(self, _s: str):
-        pass
-
-    def reset_edu(self):
-        if not (self.edu_target or self.edu_guide or self.edu_correct or self.edu_wrong or self.hold_progress > 0.0 or self.extra_text):
-            return
-        self.edu_target = False
-        self.edu_guide = False
-        self.edu_correct = False
-        self.edu_wrong = False
-        self.hold_progress = 0.0
-        self.extra_text = ""
-        self.update()
-
-    def set_pedal_state(self, active: bool, level: float = None):
-        self.active = bool(active)
-        if level is not None:
-            self.level = float(np.clip(level, 0.0, 1.0))
-        else:
-            self.level = 1.0 if active else 0.0
-        self.update()
-
-    def set_edu_visual(self, target=False, guide=False, correct=False, wrong=False, progress=0.0, extra_text=""):
-        self.edu_target = bool(target)
-        self.edu_guide = bool(guide)
-        self.edu_correct = bool(correct)
-        self.edu_wrong = bool(wrong)
-        self.hold_progress = float(np.clip(progress, 0.0, 1.0))
-        self.extra_text = str(extra_text)
-        self.update()
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(1.5, 1.5, self.width() - 3.0, self.height() - 3.0)
-
-        border_pen = QPen(QColor(65, 65, 80), 1.2)
-        text_col = QColor(150, 150, 165)
-
-        if self.edu_wrong:
-            bg_col = QColor(239, 71, 111)
-            border_pen = QPen(QColor(255, 180, 195), 2.0)
-            text_col = QColor(255, 255, 255)
-        elif self.edu_correct and self.active:
-            bg_col = QColor(6, 214, 160)
-            border_pen = QPen(QColor(180, 255, 230), 2.0)
-            text_col = QColor(15, 20, 20)
-        elif self.edu_target:
-            bg_col = QColor(95, 72, 18) if not self.active else QColor(125, 95, 20)
-            border_pen = QPen(QColor(255, 209, 102), 2.2)
-            text_col = QColor(255, 235, 175)
-        elif self.active:
-            alpha_g = int(110 + 145 * self.level)
-            bg_col = QColor(6, alpha_g, int(alpha_g * 0.75))
-            border_pen = QPen(QColor(6, 214, 160), 1.8)
-            text_col = QColor(10, 15, 15)
-        elif self.edu_guide:
-            bg_col = QColor(42, 56, 95)
-            border_pen = QPen(QColor(142, 202, 230), 1.8)
-            text_col = QColor(210, 235, 255)
-        else:
-            bg_col = QColor(43, 43, 54)
-
-        painter.setBrush(bg_col)
-        painter.setPen(border_pen)
-        painter.drawRoundedRect(r, 5, 5)
-
-        if self.hold_progress > 0.0 and not self.edu_wrong:
-            fill_w = max(4.0, (r.width() - 4.0) * min(1.0, self.hold_progress))
-            fill_rect = QRectF(r.left() + 2.0, r.top() + 2.0, fill_w, r.height() - 4.0)
-            painter.setBrush(QColor(6, 214, 160, 215))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawRoundedRect(fill_rect, 4, 4)
-            if self.hold_progress > 0.45:
-                text_col = QColor(15, 20, 20)
-
-        label_str = self.base_title
-        if self.extra_text:
-            label_str = f"{self.base_title} {self.extra_text}"
-        elif self.active and 0.05 < self.level < 0.96:
-            label_str = f"{self.base_title} %{int(self.level * 100)}"
-
-        painter.setPen(text_col)
-        painter.setFont(QFont("Sans", 8, QFont.Weight.Bold))
-        painter.drawText(r, Qt.AlignmentFlag.AlignCenter, label_str)
-
-
-# ==============================================================================
-# EĞİTİM MODU VE SÜRE BARLI 88 TUŞ GÖRSEL PİYANO WIDGET'I
-# ==============================================================================
-class Piano88Widget(QWidget):
-    note_clicked = pyqtSignal(int, bool)
-    clicked_anywhere = pyqtSignal()
-
-    def __init__(self):
-        super().__init__()
-        self.setMinimumHeight(105)
-        self.active_notes = {}
-        self.mouse_note = None
-        self.key_rects = {}
-        self.needs_redraw = False
-
-        self.edu_guide_notes = set()
-        self.edu_target_notes = set()
-        self.edu_correct_notes = set()
-        self.edu_wrong_notes = set()
-        self.edu_hold_progress = {}
-        self.edu_finger_hints = {}
-
-        self.render_timer = QTimer(self)
-        self.render_timer.timeout.connect(self._check_redraw)
-
-    def _check_redraw(self):
-        if self.needs_redraw:
-            self.needs_redraw = False
-            self.update()
-        else:
-            self.render_timer.stop()
-
-    def request_redraw(self):
-        self.needs_redraw = True
-        if not self.render_timer.isActive():
-            self.render_timer.start(16)
-
-    def clear_education_highlights(self):
-        self.edu_guide_notes.clear()
-        self.edu_target_notes.clear()
-        self.edu_correct_notes.clear()
-        self.edu_wrong_notes.clear()
-        self.edu_hold_progress.clear()
-        self.edu_finger_hints.clear()
-        self.request_redraw()
-
-    def set_education_highlights(self, guide=None, target=None, correct=None, wrong=None, hold_progress=None, fingers=None):
-        if guide is not None:
-            self.edu_guide_notes = set(guide)
-        if target is not None:
-            self.edu_target_notes = set(target)
-        if correct is not None:
-            self.edu_correct_notes = set(correct)
-        if wrong is not None:
-            self.edu_wrong_notes = set(wrong)
-        if hold_progress is not None:
-            self.edu_hold_progress = dict(hold_progress)
-        if fingers is not None:
-            self.edu_finger_hints = dict(fingers)
-        self.request_redraw()
-
-    def set_note_state(self, note, velocity, active):
-        if active:
-            self.active_notes[note] = velocity
-        else:
-            self.active_notes.pop(note, None)
-        self.request_redraw()
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w, h = self.width(), self.height()
-        w_width, b_width, b_height = w / 52, (w / 52) * 0.64, h * 0.62
-        white_semitones = {0, 2, 4, 5, 7, 9, 11}
-        self.key_rects.clear()
-
-        w_idx, white_positions = 0, {}
-        font_normal = QFont("Sans", 7, QFont.Weight.Normal)
-        font_bold = QFont("Sans", 7, QFont.Weight.Bold)
-
-        for midi_note in range(21, 109):
-            if (midi_note % 12) in white_semitones:
-                x = w_idx * w_width
-                rect = QRectF(x, 0, w_width - 1, h - 2)
-                self.key_rects[midi_note] = (rect, False)
-                white_positions[midi_note] = x
-
-                border_pen = QPen(QColor(40, 40, 40), 1)
-                if midi_note in self.edu_wrong_notes:
-                    col = QColor(239, 71, 111)
-                elif midi_note in self.edu_correct_notes and midi_note in self.active_notes:
-                    col = QColor(6, 214, 160)
-                elif midi_note in self.edu_target_notes:
-                    col = QColor(255, 209, 102)
-                    border_pen = QPen(QColor(217, 119, 6), 2)
-                elif midi_note in self.active_notes:
-                    col = QColor(50, min(255, 120 + self.active_notes[midi_note]), 255)
-                elif midi_note in self.edu_correct_notes:
-                    col = QColor(168, 240, 216)
-                elif midi_note in self.edu_guide_notes:
-                    col = QColor(195, 215, 255)
-                else:
-                    col = QColor(245, 245, 245)
-
-                painter.setBrush(col)
-                painter.setPen(border_pen)
-                painter.drawRoundedRect(rect, 3, 3)
-
-                prog = self.edu_hold_progress.get(midi_note, 0.0)
-                if prog > 0.0 and midi_note not in self.edu_wrong_notes:
-                    fill_h = max(4.0, (rect.height() - 4.0) * min(1.0, prog))
-                    fill_rect = QRectF(rect.left() + 1.5, rect.bottom() - 2.0 - fill_h, rect.width() - 3.0, fill_h)
-                    painter.setBrush(QColor(6, 214, 160, 215))
-                    painter.setPen(Qt.PenStyle.NoPen)
-                    painter.drawRoundedRect(fill_rect, 2, 2)
-
-                is_edu_note = (midi_note in self.edu_target_notes or midi_note in self.edu_guide_notes or midi_note in self.edu_correct_notes)
-                f_hint = self.edu_finger_hints.get(midi_note)
-                if f_hint:
-                    badge_r = QRectF(rect.center().x() - 7.5, rect.bottom() - 36.0, 15.0, 15.0)
-                    painter.setBrush(QColor(217, 119, 6) if midi_note in self.edu_target_notes else QColor(29, 53, 87))
-                    painter.setPen(QPen(QColor(255, 255, 255), 1.0))
-                    painter.drawEllipse(badge_r)
-                    painter.setPen(QColor(255, 255, 255))
-                    painter.setFont(font_bold)
-                    painter.drawText(badge_r, Qt.AlignmentFlag.AlignCenter, str(f_hint))
-                if midi_note % 12 == 0 or midi_note == 21 or is_edu_note:
-                    painter.setPen(QColor(15, 15, 15) if is_edu_note else QColor(90, 90, 90))
-                    painter.setFont(font_bold if (midi_note == 60 or midi_note in self.edu_target_notes) else font_normal)
-                    painter.drawText(rect.adjusted(0, 0, 0, -6), Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter, midi_to_spn(midi_note))
-                w_idx += 1
-
-        for midi_note in range(21, 109):
-            if (midi_note % 12) not in white_semitones:
-                x = white_positions.get(midi_note - 1, 0) + w_width - (b_width / 2)
-                rect = QRectF(x, 0, b_width, b_height)
-                self.key_rects[midi_note] = (rect, True)
-
-                border_pen = QPen(QColor(10, 10, 10), 1)
-                if midi_note in self.edu_wrong_notes:
-                    col = QColor(239, 71, 111)
-                elif midi_note in self.edu_correct_notes and midi_note in self.active_notes:
-                    col = QColor(6, 214, 160)
-                elif midi_note in self.edu_target_notes:
-                    col = QColor(245, 158, 11)
-                    border_pen = QPen(QColor(255, 230, 150), 2)
-                elif midi_note in self.active_notes:
-                    col = QColor(255, max(50, 200 - self.active_notes[midi_note]), 50)
-                elif midi_note in self.edu_correct_notes:
-                    col = QColor(25, 135, 100)
-                elif midi_note in self.edu_guide_notes:
-                    col = QColor(65, 85, 155)
-                else:
-                    col = QColor(25, 25, 30)
-
-                painter.setBrush(col)
-                painter.setPen(border_pen)
-                painter.drawRoundedRect(rect, 2, 2)
-
-                prog = self.edu_hold_progress.get(midi_note, 0.0)
-                if prog > 0.0 and midi_note not in self.edu_wrong_notes:
-                    fill_h = max(3.0, (rect.height() - 3.0) * min(1.0, prog))
-                    fill_rect = QRectF(rect.left() + 1.0, rect.bottom() - 1.5 - fill_h, rect.width() - 2.0, fill_h)
-                    painter.setBrush(QColor(6, 214, 160, 230))
-                    painter.setPen(Qt.PenStyle.NoPen)
-                    painter.drawRoundedRect(fill_rect, 2, 2)
-
-                f_hint_b = self.edu_finger_hints.get(midi_note)
-                if f_hint_b:
-                    badge_rb = QRectF(rect.center().x() - 6.5, rect.bottom() - 31.0, 13.0, 13.0)
-                    painter.setBrush(QColor(239, 71, 111) if midi_note in self.edu_target_notes else QColor(0, 119, 182))
-                    painter.setPen(QPen(QColor(255, 255, 255), 1.0))
-                    painter.drawEllipse(badge_rb)
-                    painter.setPen(QColor(255, 255, 255))
-                    painter.setFont(font_bold)
-                    painter.drawText(badge_rb, Qt.AlignmentFlag.AlignCenter, str(f_hint_b))
-                if midi_note in self.edu_target_notes or midi_note in self.edu_guide_notes:
-                    painter.setPen(QColor(255, 255, 255))
-                    painter.setFont(font_normal)
-                    painter.drawText(rect.adjusted(0, 0, 0, -4), Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter, NOTE_NAMES[midi_note % 12])
-
-    def mousePressEvent(self, event):
-        self.clicked_anywhere.emit()
-        pos = event.position()
-        for note, (rect, is_black) in self.key_rects.items():
-            if is_black and rect.contains(pos):
-                self.mouse_note = note
-                self.note_clicked.emit(note, True)
-                return
-        for note, (rect, is_black) in self.key_rects.items():
-            if not is_black and rect.contains(pos):
-                self.mouse_note = note
-                self.note_clicked.emit(note, True)
-                return
-
-    def mouseReleaseEvent(self, event):
-        if self.mouse_note is not None:
-            self.note_clicked.emit(self.mouse_note, False)
-            self.mouse_note = None
-
-
-# ==============================================================================
-# SYNTHESIA BENZERİ WATERFALL / FALLING NOTES (KAYAN NOTALAR) MOTORU
-# ==============================================================================
-class WaterfallCanvasWidget(QWidget):
-    seek_delta_requested = pyqtSignal(float)
-    clicked_anywhere = pyqtSignal()
-
-    WHITE_SEMITONES = {0, 2, 4, 5, 7, 9, 11}
-
-    def __init__(self, piano_widget: Piano88Widget):
-        super().__init__()
-        self.piano_widget = piano_widget
-        self.setMinimumHeight(200)
-        self.lookahead_sec = 2.8
-        self.current_time = 0.0
-        self.total_duration = 1.0
-        self.note_bars = []      # [{"note", "start", "end", "dur", "vel", "staff", "is_black"}]
-        self.pedal_spans = []
-        self.active_user_notes = set()
-        self.waiting_target_notes = set()
-        self.wrong_user_notes = set()
-        self.tolerance_sec = 0.20
-
-    def set_visual_data(self, note_bars: list, pedal_spans: list, total_dur: float):
-        self.note_bars = note_bars
-        self.pedal_spans = pedal_spans
-        self.total_duration = max(1.0, float(total_dur))
-        self.current_time = 0.0
-        self.update()
-
-    def _compute_key_geometry(self):
-        if self.piano_widget and self.piano_widget.key_rects:
-            return self.piano_widget.key_rects
-        w = float(self.width())
-        w_width = w / 52.0
-        b_width = w_width * 0.64
-        rects = {}
-        w_idx = 0
-        white_pos = {}
-        for m in range(21, 109):
-            if (m % 12) in self.WHITE_SEMITONES:
-                x = w_idx * w_width
-                rects[m] = (QRectF(x, 0, w_width - 1.0, 100.0), False)
-                white_pos[m] = x
-                w_idx += 1
-        for m in range(21, 109):
-            if (m % 12) not in self.WHITE_SEMITONES:
-                x = white_pos.get(m - 1, 0.0) + w_width - (b_width / 2.0)
-                rects[m] = (QRectF(x, 0, b_width, 60.0), True)
-        return rects
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w, h = float(self.width()), float(self.height())
-        hit_y = h - 6.0
-
-        # Arka plan gradyanı
-        bg_grad = QLinearGradient(0, 0, 0, h)
-        bg_grad.setColorAt(0.0, QColor(14, 14, 20))
-        bg_grad.setColorAt(1.0, QColor(22, 22, 32))
-        painter.fillRect(self.rect(), bg_grad)
-
-        key_rects = self._compute_key_geometry()
-
-        # Dikey tuş şeritleri ve Oktav (C) kılavuz çizgileri
-        for m in range(21, 109):
-            if m not in key_rects:
-                continue
-            kr, is_black = key_rects[m]
-            if is_black:
-                painter.fillRect(QRectF(kr.left(), 0, kr.width(), hit_y), QColor(255, 255, 255, 4))
-            if m % 12 == 0:
-                painter.setPen(QPen(QColor(110, 130, 165, 55), 1.0, Qt.PenStyle.DashLine))
-                painter.drawLine(QPointF(kr.left(), 0), QPointF(kr.left(), hit_y))
-                painter.setPen(QColor(120, 140, 175, 110))
-                painter.setFont(QFont("Sans", 7, QFont.Weight.Bold))
-                painter.drawText(QRectF(kr.left() + 2, 4, 28, 14), Qt.AlignmentFlag.AlignLeft, midi_to_spn(m))
-
-        # Yatay zaman ızgara çizgileri (her 0.5 saniyede bir)
-        px_per_sec = hit_y / max(0.4, self.lookahead_sec)
-        first_grid_t = np.ceil(self.current_time * 2.0) / 2.0
-        t_g = first_grid_t
-        painter.setPen(QPen(QColor(255, 255, 255, 15), 1.0))
-        while t_g <= self.current_time + self.lookahead_sec:
-            gy = hit_y - (t_g - self.current_time) * px_per_sec
-            if 0 <= gy <= hit_y:
-                painter.drawLine(QPointF(0, gy), QPointF(w, gy))
-            t_g += 0.5
-
-        # Sağ kenarda Sustain Pedal (CC64) zaman şeritleri
-        vis_start = self.current_time - 0.1
-        vis_end = self.current_time + self.lookahead_sec
-        for sp in self.pedal_spans:
-            if sp.get("pedal") != "sustain":
-                continue
-            if sp["end"] < vis_start or sp["start"] > vis_end:
-                continue
-            y_bottom = hit_y - max(0.0, sp["start"] - self.current_time) * px_per_sec
-            y_top = hit_y - min(self.lookahead_sec, sp["end"] - self.current_time) * px_per_sec
-            bar_h = max(4.0, y_bottom - y_top)
-            ped_rect = QRectF(w - 10.0, y_top, 6.0, bar_h)
-            painter.setBrush(QColor(255, 209, 102, 130))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawRoundedRect(ped_rect, 3, 3)
-
-        # Kayan Nota Blokları (Önce beyaz tuşlar, sonra siyah tuşlar)
-        font_note = QFont("Sans", 7, QFont.Weight.Bold)
-        painter.setFont(font_note)
-
-        for pass_black in (False, True):
-            for nb in self.note_bars:
-                if nb["end"] < vis_start or nb["start"] > vis_end:
-                    continue
-                if nb["is_black"] != pass_black:
-                    continue
-                m = nb["note"]
-                if m not in key_rects:
-                    continue
-                kr, is_black = key_rects[m]
-
-                dt_start = nb["start"] - self.current_time
-                dt_end = nb["end"] - self.current_time
-                y_bottom = min(hit_y, hit_y - dt_start * px_per_sec)
-                y_top = max(-10.0, hit_y - dt_end * px_per_sec)
-                box_h = max(7.0, y_bottom - y_top)
-
-                pad_x = 1.2 if not is_black else 0.6
-                n_rect = QRectF(kr.left() + pad_x, y_top, max(4.0, kr.width() - 2 * pad_x), box_h)
-
-                is_hitting_now = (nb["start"] <= self.current_time + 0.03 and nb["end"] >= self.current_time - 0.02)
-                tol_sec = getattr(self, "tolerance_sec", 0.20)
-                is_waiting_target = (m in self.waiting_target_notes and abs(nb["start"] - self.current_time) <= tol_sec)
-
-                if is_waiting_target:
-                    c_top = QColor(255, 225, 120)
-                    c_bot = QColor(245, 158, 11)
-                    border_col = QColor(255, 255, 255)
-                elif nb["staff"] == 1:
-                    # Sağ El: Mavi / Turkuaz
-                    if is_black:
-                        c_top = QColor(0, 150, 199) if not is_hitting_now else QColor(144, 224, 239)
-                        c_bot = QColor(2, 62, 138) if not is_hitting_now else QColor(0, 180, 216)
-                    else:
-                        c_top = QColor(72, 202, 228) if not is_hitting_now else QColor(202, 240, 248)
-                        c_bot = QColor(0, 119, 182) if not is_hitting_now else QColor(72, 202, 228)
-                    border_col = QColor(180, 245, 255) if is_hitting_now else QColor(15, 25, 40)
-                else:
-                    # Sol El: Zümrüt Yeşili
-                    if is_black:
-                        c_top = QColor(4, 167, 119) if not is_hitting_now else QColor(152, 245, 225)
-                        c_bot = QColor(2, 95, 70) if not is_hitting_now else QColor(6, 214, 160)
-                    else:
-                        c_top = QColor(6, 214, 160) if not is_hitting_now else QColor(195, 255, 235)
-                        c_bot = QColor(15, 138, 105) if not is_hitting_now else QColor(6, 214, 160)
-                    border_col = QColor(210, 255, 240) if is_hitting_now else QColor(15, 35, 25)
-
-                grad = QLinearGradient(n_rect.left(), n_rect.top(), n_rect.right(), n_rect.bottom())
-                grad.setColorAt(0.0, c_top)
-                grad.setColorAt(1.0, c_bot)
-
-                painter.setBrush(grad)
-                painter.setPen(QPen(border_col, 1.5 if (is_hitting_now or is_waiting_target) else 1.0))
-                painter.drawRoundedRect(n_rect, 4.0, 4.0)
-
-                if box_h >= 16.0 and n_rect.width() >= 10.0:
-                    lbl_bar = midi_to_spn(m)
-                    painter.setPen(QColor(10, 15, 20) if (is_hitting_now or is_waiting_target) else QColor(245, 250, 255))
-                    painter.drawText(
-                        n_rect.adjusted(1, 1, -1, -3),
-                        Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter,
-                        lbl_bar
-                    )
-
-        # Vuruş Çizgisi (Strike Line) ve Aktif Tuş Parlaması
-        strike_grad = QLinearGradient(0, hit_y - 3, 0, h)
-        strike_grad.setColorAt(0.0, QColor(72, 202, 228, 190))
-        strike_grad.setColorAt(1.0, QColor(0, 119, 182, 60))
-        painter.fillRect(QRectF(0, hit_y - 2, w, 6.0), strike_grad)
-
-        for m in self.active_user_notes:
-            if m in key_rects:
-                kr, _ = key_rects[m]
-                glow_col = QColor(239, 71, 111, 210) if m in self.wrong_user_notes else QColor(6, 214, 160, 220)
-                painter.setBrush(glow_col)
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.drawRoundedRect(QRectF(kr.left(), hit_y - 7.0, kr.width(), 10.0), 3, 3)
-
-
-
-    def mousePressEvent(self, event):
-        self.clicked_anywhere.emit()
-        super().mousePressEvent(event)
-
-    def wheelEvent(self, event):
-        delta_sec = -0.35 if event.angleDelta().y() > 0 else 0.35
-        self.seek_delta_requested.emit(delta_sec)
-        event.accept()
 
 
 class WaterfallFlowWidget(QWidget):
@@ -6566,8 +3591,8 @@ class PianoStudioPro(QMainWindow):
         if hasattr(self, "splash_ref") and self.splash_ref:
             try:
                 self.splash_ref.set_progress(pct, msg)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.info(f"Splash ilerleme güncelleme uyarısı: {exc}")
 
     def __init__(self, splash_ref=None):
         super().__init__()
@@ -6604,8 +3629,8 @@ class PianoStudioPro(QMainWindow):
             if os.path.exists(path):
                 try:
                     os.remove(path)
-                except Exception:
-                    pass
+                except OSError as exc:
+                    logger.info(f"Eski Varsayılan.json temizlenemedi: {exc}")
 
         self.global_settings = self.load_global_settings()
         self.profiles = self.scan_profiles()
@@ -6690,6 +3715,8 @@ class PianoStudioPro(QMainWindow):
 
         self._update_splash(35, "🔊 Ses Motoru ve DSP Filtreleri Başlatılıyor...")
         self.custom_driver = CustomSynthAudioDriver()
+        if self.custom_driver.hybrid_v2_engine is not None:
+            self.custom_driver.set_hybrid_v2_enabled(bool(self.global_settings.get("piano162_v2_enabled", True)), rebuild=False)
         self.custom_driver.update_params(self.global_settings.get("synth_acoustic_params", DEFAULT_ACOUSTIC_PARAMS))
         self.custom_driver.update_fx_params(self.global_settings.get("pedalboard_fx_params", DEFAULT_PEDALBOARD_FX_PARAMS))
         self.sfizz_fx_bridge = SfizzPedalboardBridge(self.custom_driver.fx_rack)
@@ -6742,8 +3769,8 @@ class PianoStudioPro(QMainWindow):
                 try:
                     out = subprocess.check_output(["pw-link", "-i"], text=True, stderr=subprocess.DEVNULL)
                     pw_ports = [l.strip() for l in out.splitlines() if l.strip()]
-                except Exception:
-                    pass
+                except (OSError, subprocess.SubprocessError) as exc:
+                    logger.info(f"PipeWire port taraması atlandı: {exc}")
             grouped = {}
             for p in pw_ports:
                 if ":" not in p or "PianoStudioPro_SFZ" in p or "Midi-Bridge" in p:
@@ -6765,8 +3792,8 @@ class PianoStudioPro(QMainWindow):
                 for idx, d in enumerate(sd.query_devices()):
                     if d["max_output_channels"] >= 2:
                         outputs[f"🔈 [{idx}] {d['name']}"] = {"pa_sink": None, "pw_left": None, "pw_right": None, "sd_dev": idx}
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.info(f"Sounddevice çıkış aygıtları taranamadı: {exc}")
         return outputs
 
     def refresh_audio_targets_ui(self):
@@ -6806,14 +3833,14 @@ class PianoStudioPro(QMainWindow):
             try:
                 self.sfizz_process.terminate()
                 self.sfizz_process.wait(timeout=0.5)
-            except Exception:
-                pass
+            except (OSError, subprocess.SubprocessError) as exc:
+                logger.info(f"sfizz süreci kapatılırken uyarı: {exc}")
             self.sfizz_process = None
         if self.sfizz_log_file:
             try:
                 self.sfizz_log_file.close()
-            except Exception:
-                pass
+            except OSError as exc:
+                logger.info(f"sfizz log dosyası kapatılırken uyarı: {exc}")
             self.sfizz_log_file = None
 
     def switch_driver_easy(self, mode: str):
@@ -7234,16 +4261,16 @@ class PianoStudioPro(QMainWindow):
                                 settings[k].update(v)
                             else:
                                 settings[k] = v
-            except Exception:
-                pass
+            except (OSError, json.JSONDecodeError) as exc:
+                logger.warn(f"Genel ayarlar okunamadı, varsayılanlar kullanılacak: {exc}")
         return settings
 
     def save_global_settings(self):
         try:
             with open(os.path.join(CONFIG_DIR, "global_settings.json"), "w", encoding="utf-8") as f:
                 json.dump(self.global_settings, f, indent=4, ensure_ascii=False)
-        except Exception:
-            pass
+        except OSError as exc:
+            logger.warn(f"Genel ayarlar kaydedilemedi: {exc}")
 
     def scan_profiles(self):
         scenes_dir = os.path.join(CONFIG_DIR, "scenes")
@@ -7276,15 +4303,15 @@ class PianoStudioPro(QMainWindow):
                     if "pedalboard_fx_params" in sc:
                         self.global_settings["pedalboard_fx_params"].update(sc["pedalboard_fx_params"])
                 return prof
-            except Exception:
-                pass
+            except (OSError, json.JSONDecodeError) as exc:
+                logger.warn(f"Sahne profili okunamadı ({name}): {exc}")
         if os.path.exists(path := os.path.join(PROFILES_DIR, f"{name}.json")):
             try:
                 with open(path, "r", encoding="utf-8") as f:
                     if isinstance((saved := json.load(f)), dict):
                         prof.update(saved)
-            except Exception:
-                pass
+            except (OSError, json.JSONDecodeError) as exc:
+                logger.warn(f"Klavye profili okunamadı ({name}): {exc}")
         return prof
 
     def save_profile(self, name):
@@ -7305,8 +4332,8 @@ class PianoStudioPro(QMainWindow):
             if name not in self.profiles:
                 self.profiles.append(name)
                 self.cmb_profile.addItem(name)
-        except Exception:
-            pass
+        except OSError as exc:
+            logger.warn(f"Sahne profili kaydedilemedi ({name}): {exc}")
 
     def delete_current_scene_profile(self):
         name = self.cmb_profile.currentText()
@@ -7317,8 +4344,8 @@ class PianoStudioPro(QMainWindow):
             if os.path.exists(p):
                 try:
                     os.remove(p)
-                except Exception:
-                    pass
+                except OSError as exc:
+                    logger.warn(f"Profil dosyası silinemedi ({p}): {exc}")
         if name in self.profiles:
             self.profiles.remove(name)
         idx = self.cmb_profile.findText(name)
@@ -7353,8 +4380,8 @@ class PianoStudioPro(QMainWindow):
                 with open(path, "r", encoding="utf-8") as f:
                     if isinstance((saved := json.load(f)), dict):
                         prof.update(saved)
-            except Exception:
-                pass
+            except (OSError, json.JSONDecodeError) as exc:
+                logger.warn(f"Kalibrasyon profili okunamadı ({name}): {exc}")
         return prof
 
     def save_calib_profile(self, name):
@@ -7366,16 +4393,16 @@ class PianoStudioPro(QMainWindow):
             if name not in self.calib_profiles:
                 self.calib_profiles.append(name)
                 self.cmb_calib_profile.addItem(name)
-        except Exception:
-            pass
+        except OSError as exc:
+            logger.warn(f"Kalibrasyon profili kaydedilemedi ({name}): {exc}")
 
     def init_midi(self):
         if IS_LINUX:
             try:
                 self.virtual_midi_out = rtmidi.MidiOut()
                 self.virtual_midi_out.open_virtual_port("PianoStudio_Out")
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.info(f"Sanal MIDI çıkışı açılamadı: {exc}")
         try:
             self.midi_out = rtmidi.MidiOut()
         except Exception:
@@ -7387,8 +4414,8 @@ class PianoStudioPro(QMainWindow):
             try:
                 for p in self.midi_out.get_ports():
                     ports.append(p)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.info(f"MIDI çıkış portları alınamadı: {exc}")
         return ports
 
     def select_midi_port(self, port_text):
@@ -7404,8 +4431,8 @@ class PianoStudioPro(QMainWindow):
                 ports = self.midi_out.get_ports()
                 if port_text in ports:
                     self.midi_out.open_port(ports.index(port_text))
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warn(f"MIDI çıkış portu seçilemedi ({port_text}): {exc}")
         self.save_global_settings()
         self.clear_all_focus()
 
@@ -7416,8 +4443,8 @@ class PianoStudioPro(QMainWindow):
                     self.midi_out.send_message(msg)
                 elif self.virtual_midi_out:
                     self.virtual_midi_out.send_message(msg)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.info(f"Ham MIDI gönderim uyarısı: {exc}")
 
     # --- TAM EKRAN (NOTA KAĞIDI VE AKIŞ MODU) & KENAR ÇEKMECE YÖNETİMİ ---
     def toggle_canvas_fullscreen(self):
@@ -10345,6 +7372,58 @@ class PianoStudioPro(QMainWindow):
         vl_sp.addWidget(btn_export_88)
 
         left_vl.addWidget(grp_snd_prof)
+
+        grp_v2 = QGroupBox("🎯 Piano in 162 — V2 Hibrit Steinway Motoru")
+        vl_v2 = QVBoxLayout(grp_v2)
+        has_v2 = self.custom_driver.hybrid_v2_engine is not None
+        self.chk_p162_v2 = QCheckBox("V2 Hibrit Motoru Aktif Et (Gerçek Atak + 48 Zarf)")
+        self.chk_p162_v2.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.chk_p162_v2.setEnabled(has_v2)
+        self.chk_p162_v2.setChecked(bool(has_v2 and self.custom_driver.hybrid_v2_enabled))
+        self.chk_p162_v2.setStyleSheet("color: #06d6a0; font-weight: bold;")
+        def _on_v2_toggle(checked):
+            self.global_settings["piano162_v2_enabled"] = bool(checked)
+            self.custom_driver.set_hybrid_v2_enabled(bool(checked), rebuild=True)
+            self.save_global_settings()
+            self.clear_all_focus()
+        self.chk_p162_v2.toggled.connect(_on_v2_toggle)
+        vl_v2.addWidget(self.chk_p162_v2)
+        st_txt = "✅ V2 Hibrit Model Yüklü (88 tuş | 120ms gerçek atak)" if has_v2 else "⚠️ data/piano162_v2_model.npz bulunamadı"
+        lbl_v2_st = QLabel(st_txt)
+        lbl_v2_st.setStyleSheet("color: #8ecae6; font-size: 11px;")
+        vl_v2.addWidget(lbl_v2_st)
+        def _apply_v2_preset(pkey):
+            eng = self.custom_driver.hybrid_v2_engine
+            if eng is None or pkey not in eng.presets:
+                return
+            self.chk_p162_v2.setChecked(True)
+            pr = eng.presets[pkey]
+            ac = DEFAULT_ACOUSTIC_PARAMS.copy()
+            ac.update(pr.get("acoustic") or {})
+            self.global_settings["synth_acoustic_params"] = ac
+            self._apply_sound_dict_to_sliders(ac)
+            fx = DEFAULT_PEDALBOARD_FX_PARAMS.copy()
+            fx.update(pr.get("fx") or {})
+            self.global_settings["pedalboard_fx_params"] = fx
+            self._apply_fx_dict_to_ui(fx)
+            self._commit_synth_params_to_engine()
+            self._commit_fx_params_to_engine()
+            self.clear_all_focus()
+        hl_v2_btns = QHBoxLayout()
+        btn_v2_close = QPushButton("🎹 Close (Yakın)")
+        btn_v2_close.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        btn_v2_close.setEnabled(has_v2)
+        btn_v2_close.setStyleSheet("background-color: #1d3557; color: #ffd166; font-weight: bold;")
+        btn_v2_close.clicked.connect(lambda: _apply_v2_preset("close"))
+        btn_v2_conc = QPushButton("🏛️ Concert (Oda)")
+        btn_v2_conc.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        btn_v2_conc.setEnabled(has_v2)
+        btn_v2_conc.setStyleSheet("background-color: #264653; color: #a8dadc; font-weight: bold;")
+        btn_v2_conc.clicked.connect(lambda: _apply_v2_preset("concert"))
+        hl_v2_btns.addWidget(btn_v2_close)
+        hl_v2_btns.addWidget(btn_v2_conc)
+        vl_v2.addLayout(hl_v2_btns)
+        left_vl.addWidget(grp_v2)
 
         # --- 2. PEDALBOARD EFEKT (FX) PROFİL YÖNETİCİSİ ---
         grp_fx_prof = QGroupBox("🎛️ Pedalboard Efekt (FX) Profilleri (Ortak)")
