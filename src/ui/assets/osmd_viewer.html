@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="osmd_viewer.css">
+<script src="opensheetmusicdisplay.min.js"></script>
+<script>
+if (typeof opensheetmusicdisplay === "undefined") {
+  document.write('<script src="https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@1.8.9/build/opensheetmusicdisplay.min.js"><\/script>');
+}
+</script>
+</head>
+<body>
+<div id="status-banner" style="display:none;"></div>
+<div id="loading-overlay">
+  <div id="loading-title">⏳ Nota Kağıdı Hesaplanıyor...</div>
+  <div class="sub" id="loading-sub">Lütfen bekleyin...</div>
+</div>
+<div id="osmd-container" title="İstediğiniz ölçü veya notaya tıklayarak oradan başlatabilir / sıçrayabilirsiniz"></div>
+<script src="osmd_viewer.js"></script>
+</body>
+</html>

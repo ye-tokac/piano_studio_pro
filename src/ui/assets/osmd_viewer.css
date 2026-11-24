@@ -1,0 +1,89 @@
+html {
+  margin: 0; padding: 0;
+  background-color: #f8f5ec; color: #1a1a1a;
+  font-family: sans-serif;
+  overflow-x: auto; overflow-y: auto;
+}
+body { margin: 0; padding: 0; background-color: #f8f5ec; min-width: 100%; }
+#status-banner {
+  display: none;
+  background: #1e1e24; color: #ffd166;
+  padding: 6px 12px; font-size: 12px; font-weight: bold;
+  border-bottom: 1px solid #3a3a48;
+  position: sticky; top: 0; left: 0; z-index: 999;
+}
+#loading-overlay {
+  display: none; position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(24, 24, 32, 0.88); color: #ffd166;
+  z-index: 9999; flex-direction: column;
+  align-items: center; justify-content: center;
+  font-size: 15px; font-weight: bold; text-align: center;
+}
+#loading-overlay .sub { color: #8ecae6; font-size: 12px; margin-top: 6px; font-weight: normal; }
+#osmd-container {
+  position: relative; z-index: 1;
+  width: 98%; min-height: 180px;
+  margin: 0 auto; padding: 8px 4px 24px 4px; cursor: pointer;
+}
+#osmd-container.horizontal-strip {
+  width: max-content; min-width: 98%;
+  margin: 0; padding: 12px 24px 24px 16px;
+  display: inline-block;
+  white-space: nowrap;
+}
+#osmd-container img[id^="cursorImg"], #osmd-container img {
+  z-index: 15 !important; mix-blend-mode: multiply;
+  pointer-events: none; border-radius: 3px;
+}
+.ab-loop-region {
+  position: absolute;
+  background: rgba(6, 214, 160, 0.13);
+  border-top: 2px dashed rgba(6, 214, 160, 0.65);
+  border-bottom: 2px dashed rgba(6, 214, 160, 0.65);
+  pointer-events: none;
+  z-index: 8;
+  border-radius: 4px;
+}
+.ab-loop-line-a {
+  position: absolute;
+  width: 3px;
+  background: #06d6a0;
+  box-shadow: 0 0 6px rgba(6, 214, 160, 0.9);
+  pointer-events: none;
+  z-index: 20;
+}
+.ab-loop-line-b {
+  position: absolute;
+  width: 3px;
+  background: #ff9f1c;
+  box-shadow: 0 0 6px rgba(255, 159, 28, 0.9);
+  pointer-events: none;
+  z-index: 20;
+}
+.ab-loop-badge-a {
+  position: absolute;
+  top: -18px;
+  left: 0px;
+  background: #06d6a0;
+  color: #0b132b;
+  font-size: 10px;
+  font-weight: bold;
+  padding: 1px 5px;
+  border-radius: 3px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ab-loop-badge-b {
+  position: absolute;
+  top: -18px;
+  right: 0px;
+  background: #ff9f1c;
+  color: #0b132b;
+  font-size: 10px;
+  font-weight: bold;
+  padding: 1px 5px;
+  border-radius: 3px;
+  white-space: nowrap;
+  pointer-events: none;
+}

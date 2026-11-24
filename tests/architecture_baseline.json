@@ -2,9 +2,9 @@
   "max_module_lines": 400,
   "legacy_files": {
     "piano_studio_pro.py": {
-      "max_lines": 8223,
+      "max_lines": 6970,
       "max_except_pass": 7,
-      "max_studio_refs": 88
+      "max_studio_refs": 74
     }
   }
 }
