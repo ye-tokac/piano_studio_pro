@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
+import ctypes
 import os
 from typing import Any, Iterable, Optional
 
@@ -32,13 +33,22 @@ class MultiSamplePianoDriver:
         async_load: bool = True,
     ) -> None:
         self.sr: int = get_native_samplerate(None)
-        self.blocksize: int = 256
+        self.blocksize: int = 512
         self.stream: Any = None
         self.active: bool = False
         self.output_device: Any = None
         self.bypass_fx: bool = False
+        self.xrun_count: int = 0
         self.sampler_params: dict[str, Any] = DEFAULT_SAMPLER_PARAMS.copy()
         self.fx_rack: PedalboardMasterRack = PedalboardMasterRack(self.sr)
+
+        self._mix_l: np.ndarray = np.zeros(self.blocksize, dtype=np.float32)
+        self._mix_r: np.ndarray = np.zeros(self.blocksize, dtype=np.float32)
+        self._t_idx: np.ndarray = np.arange(self.blocksize, dtype=np.float64)
+        self._mech_rel_vec: np.ndarray = np.empty(self.blocksize, dtype=np.float32)
+        self._mech_rel_sr: int = 0
+        self._mix_l_ptr: Any = self._mix_l.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+        self._mix_r_ptr: Any = self._mix_r.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
 
         self.cmd_queue: deque = deque()
         self.voices: list[dict[str, Any]] = []
@@ -134,10 +144,11 @@ class MultiSamplePianoDriver:
             if self.fx_rack is not None:
                 self.fx_rack.set_samplerate(self.sr)
         try:
+            self.xrun_count = 0
             self.stream = sd.OutputStream(
                 samplerate=self.sr,
                 device=None if self.output_device in ("default", "", None) else self.output_device,
-                channels=2, dtype="float32", blocksize=self.blocksize, latency="low",
+                channels=2, dtype="float32", blocksize=self.blocksize, latency=0.024,
                 callback=self._audio_callback,
             )
             self.stream.start()
@@ -157,6 +168,11 @@ class MultiSamplePianoDriver:
 
     def stop(self) -> None:
         self.active = False
+        if self.xrun_count > 0:
+            logger.warn(
+                f"Multi-Sample ses akışında {self.xrun_count} adet buffer underrun (XRUN) algılandı."
+            )
+            self.xrun_count = 0
         if self.stream is not None:
             try:
                 self.stream.stop()

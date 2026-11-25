@@ -11,20 +11,16 @@ from src.audio.pedalboard_rack import HAS_PEDALBOARD
 from src.audio.sampler.cpp_sampler_kernel import render_sampler_voices_numpy
 
 MAX_POLYPHONY: int = 64
-MAX_MECH_POLYPHONY: int = 16
+MAX_MECH_VOICES: int = 12
+MAX_MECH_POLYPHONY: int = MAX_MECH_VOICES
+_NULL_I16_PTR: Any = ctypes.POINTER(ctypes.c_int16)()
 
 
 def _enqueue_mech_voice(driver: Any, clip: Any, gain: float, stop_on_pedal_up: bool = False) -> None:
     if clip is None or gain <= 0.002:
         return
-    if len(driver.mech_voices) >= MAX_MECH_POLYPHONY:
-        # En eski mekaniği aniden kesmek (click) yerine yumuşakça söndür
-        for mv in driver.mech_voices:
-            if not mv.get("releasing"):
-                mv["releasing"] = True
-                break
-        if len(driver.mech_voices) >= MAX_MECH_POLYPHONY + 4:
-            driver.mech_voices.pop(0)
+    while len(driver.mech_voices) >= MAX_MECH_VOICES:
+        del driver.mech_voices[0]
     driver.mech_voices.append({
         "clip": clip,
         "pos": 0.0,
@@ -105,6 +101,12 @@ def process_sampler_commands(driver: Any) -> None:
                 "note": int(note),
                 "clip_a": clip_a,
                 "clip_b": clip_b,
+                "l_a_ptr": clip_a.left.ctypes.data_as(ctypes.POINTER(ctypes.c_int16)),
+                "r_a_ptr": clip_a.right.ctypes.data_as(ctypes.POINTER(ctypes.c_int16)),
+                "len_a": len(clip_a.left),
+                "l_b_ptr": clip_b.left.ctypes.data_as(ctypes.POINTER(ctypes.c_int16)) if clip_b is not None else _NULL_I16_PTR,
+                "r_b_ptr": clip_b.right.ctypes.data_as(ctypes.POINTER(ctypes.c_int16)) if clip_b is not None else _NULL_I16_PTR,
+                "len_b": len(clip_b.left) if clip_b is not None else 0,
                 "w_a": float(w_a),
                 "w_b": float(w_b),
                 "pos": 0.0,
@@ -126,15 +128,25 @@ def process_sampler_commands(driver: Any) -> None:
             rel_clip = cmd[2] if len(cmd) > 2 else None
             released_energy = 0.0
             was_down = False
+            sostenuto_held = False
             for v in driver.voices:
                 if v["note"] == note and v["key_down"]:
                     v["key_down"] = False
                     was_down = True
+                    if v.get("sostenuto_captured") and driver.sostenuto_on:
+                        sostenuto_held = True
                     e = v["rel_env"] * v["sustain_env"] * min(1.0, v["gain"])
                     if e > released_energy:
                         released_energy = e
             rel_lvl = max(0.0, float(p.get("mech_release", 100)) / 100.0)
-            if was_down and rel_clip is not None and rel_lvl > 0.01 and released_energy > 0.02:
+            if (
+                was_down
+                and not driver.sustain_on
+                and not sostenuto_held
+                and rel_clip is not None
+                and rel_lvl > 0.01
+                and released_energy > 0.02
+            ):
                 # Gerçek orijinal tuş bırakma kaydı (sıfır yapay uzatma/efekt)
                 _enqueue_mech_voice(driver, rel_clip, rel_lvl * 0.14 * min(1.0, 0.35 + 0.65 * released_energy))
 
@@ -156,8 +168,9 @@ def process_sampler_commands(driver: Any) -> None:
                                 mv["releasing"] = True
                     if ped_lvl > 0.01:
                         clip = ped_down if is_on else ped_up
+                        ped_gain = ped_lvl * (0.25 if is_on else 0.35)
                         # Gerçek orijinal pedal kaydı (sıfır yapay uzatma/efekt)
-                        _enqueue_mech_voice(driver, clip, ped_lvl, stop_on_pedal_up=is_on)
+                        _enqueue_mech_voice(driver, clip, ped_gain, stop_on_pedal_up=is_on)
             elif cc == 66:
                 driver.sostenuto_level = lvl
                 if is_on != driver.sostenuto_on:
@@ -181,32 +194,55 @@ def process_sampler_commands(driver: Any) -> None:
             driver.soft_level = 0.0
 
 
-def _apply_ms_stereo_field(mix_l: np.ndarray, mix_r: np.ndarray, width_pct: float, perspective: int) -> None:
+def _apply_ms_stereo_field(
+    mix_l: np.ndarray,
+    mix_r: np.ndarray,
+    width_pct: float,
+    perspective: int,
+) -> tuple[np.ndarray, np.ndarray]:
     """Gerçek stereo kaydı bozmadan M/S genişlik ve Piyanist/İzleyici perspektifi uygular."""
     if int(perspective) == 1:
-        tmp = mix_l.copy()
-        mix_l[:] = mix_r
-        mix_r[:] = tmp
+        mix_l, mix_r = mix_r, mix_l
     width = float(np.clip(width_pct / 100.0, 0.0, 1.5))
     if abs(width - 1.0) > 0.005:
         mid = 0.5 * (mix_l + mix_r)
         side = 0.5 * (mix_l - mix_r) * width
         mix_l[:] = mid + side
         mix_r[:] = mid - side
+    return mix_l, mix_r
 
 
 def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_info: Any, status: Any) -> None:
     """Gerçek zamanlı stereo multi-sample ses callback'i (sıfır I/O, sıfır GUI, sıfır kilit)."""
     # perf-hotpath: gerçek zamanlı ses bloğu işleme
-    _ = (time_info, status)
+    _ = time_info
+    if status and (getattr(status, "output_underflow", False) or bool(status)):
+        driver.xrun_count = int(getattr(driver, "xrun_count", 0)) + 1
     outdata.fill(0)
     process_sampler_commands(driver)
 
     p = driver.sampler_params
     # Çoklu akor ve sustain yükünde clipping/overdrive önlemek için güvenli konser headroom'u
     master_gain = max(0.0, float(p.get("master_gain", 90)) / 100.0) * 0.56
-    mix_l = np.zeros(frames, dtype=np.float32)
-    mix_r = np.zeros(frames, dtype=np.float32)
+    mix_l = getattr(driver, "_mix_l", None)
+    mix_r = getattr(driver, "_mix_r", None)
+    if (
+        mix_l is None
+        or mix_r is None
+        or len(mix_l) != frames
+        or len(mix_r) != frames
+        or getattr(driver, "_mix_l_ptr", None) is None
+        or getattr(driver, "_mix_r_ptr", None) is None
+    ):
+        mix_l = np.zeros(frames, dtype=np.float32)
+        mix_r = np.zeros(frames, dtype=np.float32)
+        driver._mix_l = mix_l
+        driver._mix_r = mix_r
+        driver._mix_l_ptr = mix_l.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+        driver._mix_r_ptr = mix_r.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+    else:
+        mix_l.fill(0.0)
+        mix_r.fill(0.0)
 
     if driver.voices:
         base_rel_s = max(10.0, float(p.get("release_ms", 220))) / 1000.0
@@ -229,23 +265,15 @@ def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_i
         if driver.cpp_lib is not None:
             n_v = min(MAX_POLYPHONY, len(driver.voices))
             c_arr = driver._cpp_voice_array
-            null_i16 = ctypes.POINTER(ctypes.c_int16)()
             for idx in range(n_v):
                 v = driver.voices[idx]
                 st = c_arr[idx]
-                clip_a = v["clip_a"]
-                clip_b = v["clip_b"]
-                st.l_a = clip_a.left.ctypes.data_as(ctypes.POINTER(ctypes.c_int16))
-                st.r_a = clip_a.right.ctypes.data_as(ctypes.POINTER(ctypes.c_int16))
-                st.len_a = len(clip_a.left)
-                if clip_b is not None:
-                    st.l_b = clip_b.left.ctypes.data_as(ctypes.POINTER(ctypes.c_int16))
-                    st.r_b = clip_b.right.ctypes.data_as(ctypes.POINTER(ctypes.c_int16))
-                    st.len_b = len(clip_b.left)
-                else:
-                    st.l_b = null_i16
-                    st.r_b = null_i16
-                    st.len_b = 0
+                st.l_a = v["l_a_ptr"]
+                st.r_a = v["r_a_ptr"]
+                st.len_a = v["len_a"]
+                st.l_b = v["l_b_ptr"]
+                st.r_b = v["r_b_ptr"]
+                st.len_b = v["len_b"]
                 st.pos = float(v["pos"])
                 st.pitch_step = float(v["pitch_step"])
                 st.w_a = float(v["w_a"])
@@ -265,8 +293,8 @@ def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_i
 
             driver.cpp_lib.render_sampler_voices_cpp(
                 c_arr, n_v,
-                mix_l.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
-                mix_r.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                driver._mix_l_ptr,
+                driver._mix_r_ptr,
                 frames, poly_start, poly_end,
                 float(driver.sustain_level), float(driver.sostenuto_level),
                 rel_mul, retrig_mul, half_mul, 1 if use_half else 0,
@@ -292,7 +320,7 @@ def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_i
                 rel_mul, retrig_mul, half_mul, use_half,
             )
 
-        _apply_ms_stereo_field(
+        mix_l, mix_r = _apply_ms_stereo_field(
             mix_l, mix_r,
             float(p.get("stereo_width", 100)),
             int(p.get("stereo_perspective", 0)),
@@ -300,8 +328,21 @@ def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_i
 
     if getattr(driver, "mech_voices", None):
         alive_mech = []
-        t_idx = np.arange(frames, dtype=np.float64)
-        mech_rel_vec = (float(np.exp(-4.6 / (0.075 * driver.sr))) ** t_idx.astype(np.float32)).astype(np.float32)
+        t_idx = getattr(driver, "_t_idx", None)
+        if t_idx is None or len(t_idx) != frames:
+            t_idx = np.arange(frames, dtype=np.float64)
+            driver._t_idx = t_idx
+            driver._mech_rel_sr = 0
+        mech_rel_vec = getattr(driver, "_mech_rel_vec", None)
+        if (
+            mech_rel_vec is None
+            or len(mech_rel_vec) != frames
+            or getattr(driver, "_mech_rel_sr", 0) != driver.sr
+        ):
+            decay_base = float(np.exp(-4.6 / (0.075 * max(1, driver.sr))))
+            mech_rel_vec = (decay_base ** t_idx.astype(np.float32)).astype(np.float32)
+            driver._mech_rel_vec = mech_rel_vec
+            driver._mech_rel_sr = int(driver.sr)
         inv_i16 = np.float32(1.0 / 32768.0) * master_gain
         for mv in driver.mech_voices:
             clip = mv["clip"]

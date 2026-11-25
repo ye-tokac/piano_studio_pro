@@ -248,6 +248,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="İndirmeden önce seçilen dosyaları ve boyutu göster")
     parser.add_argument("--build", action="store_true", help="İndirme bitince doğrudan .pspk paketini derle")
     parser.add_argument("--out", default=DEFAULT_OUT_PATH, help=f"Derlenecek .pspk yolu (varsayılan: {DEFAULT_OUT_PATH})")
+    parser.add_argument("--codec", choices=["vorbis", "flac"], default="vorbis", help="Ses kodeği (varsayılan: vorbis)")
+    parser.add_argument("--vorbis-quality", type=float, default=0.9, help="Vorbis kalite seviyesi 0.0..1.0 (varsayılan: 0.9)")
     args = parser.parse_args(argv)
 
     if args.search:
@@ -292,6 +294,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             source_dir=args.dest,
             out_path=args.out,
             num_layers=max(1, args.layers),
+            codec=args.codec,
+            vorbis_quality=args.vorbis_quality,
         )
     elif args.build:
         print(
