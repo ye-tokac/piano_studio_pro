@@ -47,7 +47,7 @@ def process_sampler_commands(driver: Any) -> None:
     """Kilit-serbest MIDI komut kuyruğunu gerçek zamanlı olarak işler."""
     # perf-hotpath: gerçek zamanlı ses iş parçacığı komut döngüsü
     p = driver.sampler_params
-    bright_pct = float(p.get("brightness", 85))
+    bright_pct = float(p.get("brightness", 100))
     sus_pct = float(np.clip(p.get("sustain_decay", 100), 20, 200))
 
     while driver.cmd_queue:
@@ -59,9 +59,8 @@ def process_sampler_commands(driver: Any) -> None:
         kind = cmd[0]
         if kind == "note_on":
             _, note, vel, clip_a, w_a, clip_b, w_b, pitch_step = cmd
-            vel_norm = float(np.clip(vel / 127.0, 0.01, 1.0))
-            # Gerçek multi-sample katmanları kendi dinamik tınılarını taşır; yumuşak genlik eğrisi
-            amp = (0.18 + 0.82 * (vel_norm ** 1.15)) * float(clip_a.gain)
+            # Gerçek multi-sample kayıtlar kendi doğal dinamiklerini taşır; çift zayıflatma yapılmaz
+            amp = float(clip_a.gain)
             if driver.soft_level > 0.01:
                 amp *= 1.0 - 0.34 * driver.soft_level
 
@@ -120,8 +119,8 @@ def process_sampler_commands(driver: Any) -> None:
                         released_energy = e
             rel_lvl = max(0.0, float(p.get("mech_release", 100)) / 100.0)
             if was_down and rel_clip is not None and rel_lvl > 0.01 and released_energy > 0.02:
-                # -24 dB hedef akustik oran (normalize -24 dBFS klip üzerinden)
-                _enqueue_mech_voice(driver, rel_clip, rel_lvl * 0.055 * min(1.1, 0.45 + 0.55 * released_energy))
+                # -25 dB hedef akustik oran (normalize -24 dBFS klip üzerinden)
+                _enqueue_mech_voice(driver, rel_clip, rel_lvl * 0.095 * min(1.1, 0.45 + 0.55 * released_energy))
 
         elif kind == "cc":
             _, cc, val = cmd[0:3]
@@ -136,8 +135,8 @@ def process_sampler_commands(driver: Any) -> None:
                 ped_lvl = max(0.0, float(p.get("mech_pedal", 100)) / 100.0)
                 if is_on != was_on and ped_lvl > 0.01:
                     clip = ped_down if is_on else ped_up
-                    # -16 dB hedef akustik oran (normalize -24 dBFS klip üzerinden)
-                    _enqueue_mech_voice(driver, clip, ped_lvl * 0.13)
+                    # -18 dB hedef akustik oran (normalize -24 dBFS klip üzerinden)
+                    _enqueue_mech_voice(driver, clip, ped_lvl * 0.24)
             elif cc == 66:
                 driver.sostenuto_level = lvl
                 if is_on != driver.sostenuto_on:
@@ -183,7 +182,7 @@ def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_i
     process_sampler_commands(driver)
 
     p = driver.sampler_params
-    master_gain = max(0.0, float(p.get("master_gain", 90)) / 100.0) * 0.72
+    master_gain = max(0.0, float(p.get("master_gain", 90)) / 100.0) * 1.15
     mix_l = np.zeros(frames, dtype=np.float32)
     mix_r = np.zeros(frames, dtype=np.float32)
 

@@ -268,25 +268,13 @@ class MultiSampleBank:
         pitch_ratio = (2.0 ** ((clamped_note - root_note) / 12.0)) * (float(clips[0].sr) / float(max(1, target_sr)))
 
         if len(clips) == 1:
-            return clips[0], 1.0, None, 0.0, float(pitch_ratio)
+            dyn_w = float(0.18 + 0.82 * (v ** 1.15))
+            return clips[0], dyn_w, None, 0.0, float(pitch_ratio)
 
-        if v <= clips[0].vel_center:
-            return clips[0], 1.0, None, 0.0, float(pitch_ratio)
-        if v >= clips[-1].vel_center:
-            return clips[-1], 1.0, None, 0.0, float(pitch_ratio)
-
-        for idx in range(len(clips) - 1):
-            c_low = clips[idx]
-            c_high = clips[idx + 1]
-            if c_low.vel_center <= v <= c_high.vel_center:
-                span = max(1e-5, c_high.vel_center - c_low.vel_center)
-                alpha = float(np.clip((v - c_low.vel_center) / span, 0.0, 1.0))
-                # Eşit-güçlü sin/cos crossfade: geçişlerde hacim düşüşünü önler
-                w_low = float(np.cos(alpha * (np.pi * 0.5)))
-                w_high = float(np.sin(alpha * (np.pi * 0.5)))
-                return c_low, w_low, c_high, w_high, float(pitch_ratio)
-
-        return clips[-1], 1.0, None, 0.0, float(pitch_ratio)
+        # Tek gerçek katman seçimi (sıfır faz iptali / comb-filtering yok) + katman içi mikro-dinamik kazanç
+        best = min(clips, key=lambda c: abs(c.vel_center - v))
+        micro_gain = float(np.clip((v / max(0.08, best.vel_center)) ** 0.50, 0.65, 1.35))
+        return best, micro_gain, None, 0.0, float(pitch_ratio)
 
     def get_status_dict(self) -> dict[str, Any]:
         """Arayüz ve günlükler için paket durum özetini döner."""

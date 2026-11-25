@@ -68,8 +68,8 @@ class TestMultiSampleEngine(unittest.TestCase):
             clip_a, w_a, clip_b, w_b, pitch_step = resolved
             self.assertEqual(clip_a.root_note, 60)
             self.assertGreater(w_a, 0.0)
-            self.assertIsNotNone(clip_b)
-            self.assertGreater(w_b, 0.0)
+            self.assertIsNone(clip_b)
+            self.assertEqual(w_b, 0.0)
             expected_pitch = (2.0 ** (2.0 / 12.0)) * (44100.0 / 48000.0)
             self.assertAlmostEqual(pitch_step, expected_pitch, places=4)
 

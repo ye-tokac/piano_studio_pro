@@ -62,7 +62,7 @@ DEFAULT_BASE_KEYMAP: dict[str, int] = {
 
 DEFAULT_SAMPLER_PARAMS: dict[str, int] = {
     "master_gain": 90,
-    "brightness": 85,
+    "brightness": 100,
     "sustain_decay": 100,
     "release_ms": 220,
     "stereo_width": 100,

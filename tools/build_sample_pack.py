@@ -277,17 +277,17 @@ def resample_stereo_fft(audio: np.ndarray, src_sr: int, dst_sr: int) -> np.ndarr
 
 
 def target_tail_seconds(midi_note: int, tail_scale: float = 1.0) -> float:
-    """Nota bölgesine göre doğal piyano kuyruk süresi (saniye) döner."""
+    """Nota bölgesine göre Steinway D uzun doğal piyano kuyruk süresi (saniye) döner."""
     if midi_note <= 40:
-        base = 8.0
+        base = 14.0
     elif midi_note <= 55:
-        base = 6.5
+        base = 11.5
     elif midi_note <= 72:
-        base = 5.0
+        base = 9.5
     elif midi_note <= 88:
-        base = 3.8
+        base = 6.5
     else:
-        base = 2.6
+        base = 3.8
     return max(1.0, base * float(tail_scale))
 
 
@@ -307,14 +307,14 @@ def process_clip_to_ogg_bytes(
     # DC offset temizleme
     stereo -= np.mean(stereo, axis=0, keepdims=True)
 
-    # Başlangıç sessizliğini -58 dBFS eşiğinden 2 ms önce kırp
+    # Başlangıç sessizliğini -62 dBFS eşiğinden 3 ms önce kırp (çekiç atağını tam koru)
     mono_abs = np.max(np.abs(stereo), axis=1)
     peak = float(np.max(mono_abs)) if len(mono_abs) else 0.0
     if peak > 1e-6:
-        thr = max(peak * 0.0012, 10.0 ** (-58.0 / 20.0))
+        thr = max(peak * 0.0008, 10.0 ** (-62.0 / 20.0))
         above = np.flatnonzero(mono_abs >= thr)
         if above.size > 0:
-            start_idx = max(0, int(above[0]) - int(sr * 0.002))
+            start_idx = max(0, int(above[0]) - int(sr * 0.003))
             stereo = stereo[start_idx:]
 
     if sr != target_sr:
@@ -324,12 +324,25 @@ def process_clip_to_ogg_bytes(
     if len(stereo) > max_samples:
         stereo = stereo[:max_samples].copy()
 
-    # Yumuşak fade-in (1 ms) ve doğal kuyruk fade-out (350 ms)
-    fade_in = min(len(stereo), max(8, int(target_sr * 0.001)))
+    # Sondaki gereksiz tam sessizliği (-74 dBFS altı) kırp
+    tail_thr = float(10.0 ** (-74.0 / 20.0))
+    win = max(256, int(target_sr * 0.05))
+    min_keep = min(len(stereo), int(target_sr * 0.6))
+    end_idx = len(stereo)
+    for pos in range(len(stereo), min_keep, -win):
+        seg = stereo[max(0, pos - win):pos]
+        if float(np.sqrt(np.mean(seg * seg))) >= tail_thr:
+            end_idx = min(len(stereo), pos + win)
+            break
+    if end_idx < len(stereo):
+        stereo = stereo[:end_idx].copy()
+
+    # Yumuşak fade-in (0.8 ms) ve doğal kuyruk fade-out (450 ms)
+    fade_in = min(len(stereo), max(8, int(target_sr * 0.0008)))
     if fade_in > 1:
         stereo[:fade_in] *= np.linspace(0.0, 1.0, fade_in, dtype=np.float32)[:, None]
 
-    fade_out = min(len(stereo) // 2, int(target_sr * 0.35))
+    fade_out = min(len(stereo) // 2, int(target_sr * 0.45))
     if fade_out > 1:
         ramp = 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, fade_out, dtype=np.float32)))
         stereo[-fade_out:] *= ramp[:, None]
@@ -429,7 +442,23 @@ def build_sample_pack(
 
     folder_name = os.path.basename(os.path.abspath(source_dir))
     is_bitklavier = source_kind == "bitklavier_wav" or "bitklavier" in folder_name.lower()
-    pack_name = name or ("The bitKlavier Grand (Steinway D)" if is_bitklavier else folder_name)
+    if name:
+        pack_name = name
+    elif is_bitklavier:
+        low_fn = folder_name.lower()
+        if "stagelidortf" in low_fn:
+            persp = "StageLid ORTF"
+        elif "stagelidomni" in low_fn:
+            persp = "StageLid Omni"
+        elif "pianobar" in low_fn:
+            persp = "Piano Bar"
+        elif "houseortf" in low_fn:
+            persp = "House ORTF"
+        else:
+            persp = ""
+        pack_name = f"The bitKlavier Grand — {persp} (Steinway D)" if persp else "The bitKlavier Grand (Steinway D)"
+    else:
+        pack_name = folder_name
     pack_license = license_name or ("CC BY 4.0" if is_bitklavier else "")
     pack_attrib = attribution or (
         "The bitKlavier Grand — Dan Trueman & Princeton University (CC BY 4.0)" if is_bitklavier else ""
@@ -506,7 +535,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--name", default="", help="Paket görünen adı")
     parser.add_argument("--license", default="", help="Lisans bilgisi (ör. CC BY 4.0)")
     parser.add_argument("--attribution", default="", help="Atıf metni")
-    parser.add_argument("--layers", type=int, default=4, help="Nota başına velocity katmanı (varsayılan: 4)")
+    parser.add_argument("--layers", type=int, default=8, help="Nota başına velocity katmanı (varsayılan: 8)")
     parser.add_argument("--semitone-step", type=int, default=3, help="SFZ için kök nota aralığı (varsayılan: 3)")
     parser.add_argument("--sr", type=int, default=44100, help="Hedef örneklem hızı Hz (varsayılan: 44100)")
     parser.add_argument("--tail-scale", type=float, default=1.0, help="Kuyruk süresi çarpanı (varsayılan: 1.0)")
