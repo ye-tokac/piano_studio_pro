@@ -240,6 +240,28 @@ class TestUiWiringHeadless(unittest.TestCase):
         self.assertTrue(reset_ok)
         self.assertEqual(sld.value(), int(default_val))
 
+    def test_start_hardware_startup_path_calls_midi_audio_and_keyboard_bridge(self) -> None:
+        """start_hardware=True açılış yolunun MidiIOManager/driver/kb_bridge çağrılarını doğrular."""
+        with tempfile.TemporaryDirectory() as hw_tmp:
+            cfg_dir = os.path.join(hw_tmp, "config")
+            with (
+                patch("src.ui.main_window.SettingsStore", side_effect=lambda _d: SettingsStore(cfg_dir)),
+                patch("src.ui.main_window.build_default_profile_repositories", side_effect=lambda _d="": build_default_profile_repositories(cfg_dir)),
+                patch("src.midi.midi_io.MidiIOManager.init_outputs") as mock_init_out,
+                patch("src.audio.synth.driver.CustomSynthAudioDriver.start") as mock_drv_start,
+                patch("src.ui.main_window.CrossPlatformKeyboardBridge") as mock_kb_cls,
+            ):
+                hw_win = PianoStudioPro(splash_ref=None, start_hardware=True)
+                self.app.processEvents()
+                try:
+                    mock_init_out.assert_called_once()
+                    mock_drv_start.assert_called_once()
+                    mock_kb_cls.assert_called_once()
+                finally:
+                    hw_win.close()
+                    self.app.removeEventFilter(hw_win)
+                    self.app.processEvents()
+
 
 if __name__ == "__main__":
     unittest.main()

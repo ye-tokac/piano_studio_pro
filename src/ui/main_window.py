@@ -127,7 +127,10 @@ class PianoStudioPro(QMainWindow):
 
         self.midi_io = MidiIOManager()
         if self.start_hardware:
-            self.midi_io.init_output(self.global_settings.get("midi_port_name", ""))
+            self.midi_io.init_outputs()
+            saved_port = self.global_settings.get("midi_port_name", "")
+            if saved_port:
+                self.midi_io.select_output_port(saved_port)
         self.metronome = MetronomeEngine()
         self.sequencer = SequencerPlayer()
 
