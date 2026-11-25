@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""bitKlavier Grand (.wav klasörü) veya SFZ kütüphanelerinden kompakt `.pspk` paketi derler."""
+
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
+from datetime import datetime
+import io
+import json
+import os
+import re
+import sys
+import time
+from typing import Any, Optional
+import zipfile
+
+import numpy as np
+import soundfile as sf
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_OUT_PATH = os.path.join(BASE_DIR, "data", "piano_multisample_pack.pspk")
+
+NOTE_BASE_SEMITONE: dict[str, int] = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}
+NOTE_NAMES: list[str] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+AUDIO_EXTS: tuple[str, ...] = (".wav", ".flac", ".ogg", ".aif", ".aiff")
+
+# bitKlavier Grand & genel adlandırma: A0v1.wav, C#4v12.wav, Db3_v08.wav, 60v5.wav
+NOTE_VEL_RE = re.compile(
+    r"(?:^|[_\-\s])([A-Ga-g][#bs]?)(-?\d)[_\-\s]*v(\d{1,3})(?:\D|$)"
+)
+MIDI_VEL_RE = re.compile(r"(?:^|[_\-\s])(\d{2,3})[_\-\s]*v(\d{1,3})(?:\D|$)")
+SKIP_MECH_TOKENS: tuple[str, ...] = (
+    "harm", "rel", "release", "ped", "pedal", "hammer", "key", "noise", "thump", "damp",
+)
+
+SFZ_HEADER_RE = re.compile(r"<(control|global|master|group|region|curve|effect|midi)>", re.IGNORECASE)
+SFZ_OPCODE_RE = re.compile(r"(?<!\S)([a-zA-Z][a-zA-Z0-9_]*)\s*=")
+
+
+def midi_name(note: int) -> str:
+    return f"{NOTE_NAMES[note % 12]}{(note // 12) - 1}"
+
+
+def parse_note_token(token: Optional[str]) -> Optional[int]:
+    if not token:
+        return None
+    s = token.strip().lower()
+    if s.lstrip("-").isdigit():
+        num = int(s)
+        return num if 0 <= num <= 127 else None
+    m = re.match(r"^([a-g])([#bs]?)(-?\d)$", s)
+    if not m:
+        return None
+    letter, acc, oct_s = m.groups()
+    semi = NOTE_BASE_SEMITONE[letter] + (1 if acc in ("#", "s") else (-1 if acc == "b" else 0))
+    midi = (int(oct_s) + 1) * 12 + semi
+    return midi if 0 <= midi <= 127 else None
+
+
+def parse_bitklavier_directory(root_dir: str) -> list[dict[str, Any]]:
+    """bitKlavier Grand (veya benzeri nota+velocity WAV klasörü) örneklerini indeksler."""
+    entries: list[dict[str, Any]] = []
+    root_abs = os.path.abspath(root_dir)
+    for dirpath, dirnames, filenames in os.walk(root_abs):
+        dirnames.sort()
+        for fn in sorted(filenames):
+            low = fn.lower()
+            if not low.endswith(AUDIO_EXTS):
+                continue
+            stem = os.path.splitext(low)[0]
+            if any(tok in stem for tok in SKIP_MECH_TOKENS):
+                continue
+            m = NOTE_VEL_RE.search(os.path.splitext(fn)[0])
+            note: Optional[int] = None
+            vel_idx: Optional[int] = None
+            if m:
+                note = parse_note_token(f"{m.group(1)}{m.group(2)}")
+                vel_idx = int(m.group(3))
+            else:
+                m2 = MIDI_VEL_RE.search(os.path.splitext(fn)[0])
+                if m2:
+                    note = int(m2.group(1))
+                    vel_idx = int(m2.group(2))
+            if note is None or vel_idx is None or not (21 <= note <= 108):
+                continue
+            entries.append({
+                "note": note,
+                "vel_rank": float(vel_idx),
+                "path": os.path.join(dirpath, fn),
+            })
+
+    if not entries:
+        return []
+    max_rank = max(e["vel_rank"] for e in entries)
+    min_rank = min(e["vel_rank"] for e in entries)
+    span = max(1.0, max_rank - min_rank)
+    for e in entries:
+        # 1..16 -> 0.08..0.98 arası normalize velocity merkezi
+        norm = (e["vel_rank"] - min_rank) / span
+        e["vel_center"] = round(0.08 + 0.90 * norm, 4)
+    return entries
+
+
+def _build_file_map(root_dir: str) -> tuple[list[str], dict[str, str], dict[str, list[str]]]:
+    sfz_files: list[str] = []
+    rel_map: dict[str, str] = {}
+    base_map: dict[str, list[str]] = defaultdict(list)
+    root_abs = os.path.abspath(root_dir)
+    for dirpath, dirnames, filenames in os.walk(root_abs):
+        dirnames.sort()
+        for fn in sorted(filenames):
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, root_abs).replace("\\", "/")
+            rel_map[rel.lower()] = full
+            base_map[fn.lower()].append(full)
+            if fn.lower().endswith(".sfz"):
+                sfz_files.append(full)
+    return sfz_files, rel_map, base_map
+
+
+def _resolve_sfz_sample(
+    root_abs: str, sfz_dir: str, rel_map: dict[str, str], base_map: dict[str, list[str]], raw: str
+) -> Optional[str]:
+    cleaned = raw.strip().strip('"').strip("'").replace("\\", "/")
+    if not cleaned:
+        return None
+    cand = os.path.normpath(os.path.join(sfz_dir, cleaned))
+    if os.path.isfile(cand):
+        return cand
+    hit = rel_map.get(cleaned.lstrip("./").lower())
+    if hit:
+        return hit
+    cands = base_map.get(os.path.basename(cleaned).lower(), [])
+    return cands[0] if cands else None
+
+
+def parse_sfz_directory(root_dir: str) -> list[dict[str, Any]]:
+    """Genel SFZ klasöründen nota/velocity bölgelerini ayrıştırır."""
+    root_abs = os.path.abspath(root_dir)
+    sfz_files, rel_map, base_map = _build_file_map(root_abs)
+    if not sfz_files:
+        return []
+    entries: list[dict[str, Any]] = []
+    seen: set[tuple[int, str]] = set()
+    for sfz_path in sfz_files:
+        sfz_dir = os.path.dirname(sfz_path)
+        with open(sfz_path, "r", encoding="utf-8", errors="ignore") as handle:
+            text = handle.read()
+        text = re.sub(r"//[^\n]*", "", text)
+        global_ops: dict[str, str] = {}
+        group_ops: dict[str, str] = {}
+        default_path = ""
+        matches = list(SFZ_HEADER_RE.finditer(text))
+        for idx, m in enumerate(matches):
+            header = m.group(1).lower()
+            start = m.end()
+            end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+            body = text[start:end]
+            ops: dict[str, str] = {}
+            op_matches = list(SFZ_OPCODE_RE.finditer(body))
+            for oi, om in enumerate(op_matches):
+                k = om.group(1).lower()
+                v_start = om.end()
+                v_end = op_matches[oi + 1].start() if oi + 1 < len(op_matches) else len(body)
+                ops[k] = body[v_start:v_end].strip()
+            if header == "control" and "default_path" in ops:
+                default_path = ops["default_path"]
+            elif header == "global":
+                global_ops.update(ops)
+            elif header == "group":
+                group_ops = dict(ops)
+            elif header == "region":
+                merged = {**global_ops, **group_ops, **ops}
+                if merged.get("trigger", "attack").lower() not in ("attack", ""):
+                    continue
+                if "locc64" in merged and int(float(merged["locc64"])) >= 64:
+                    continue
+                sample_raw = merged.get("sample", "")
+                if not sample_raw:
+                    continue
+                if default_path and not os.path.isabs(sample_raw):
+                    sample_raw = os.path.join(default_path, sample_raw)
+                resolved = _resolve_sfz_sample(root_abs, sfz_dir, rel_map, base_map, sample_raw)
+                if not resolved:
+                    continue
+                note = (
+                    parse_note_token(merged.get("pitch_keycenter"))
+                    or parse_note_token(merged.get("key"))
+                    or parse_note_token(merged.get("lokey"))
+                )
+                if note is None or not (21 <= note <= 108):
+                    continue
+                if (note, resolved) in seen:
+                    continue
+                seen.add((note, resolved))
+                lovel = int(float(merged.get("lovel", "0")))
+                hivel = int(float(merged.get("hivel", "127")))
+                vel_center = max(0.05, min(1.0, ((lovel + hivel) * 0.5) / 127.0))
+                entries.append({
+                    "note": note,
+                    "vel_rank": vel_center,
+                    "vel_center": round(vel_center, 4),
+                    "path": resolved,
+                })
+    return entries
+
+
+def select_target_notes_and_layers(
+    entries: list[dict[str, Any]],
+    num_layers: int = 4,
+    semitone_step: int = 3,
+) -> list[dict[str, Any]]:
+    """Kök notaları (minor-3rd veya mevcut nota aralığı) ve dengeli velocity katmanlarını seçer."""
+    by_note: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for e in entries:
+        by_note[int(e["note"])].append(e)
+
+    avail_notes = sorted(by_note.keys())
+    if not avail_notes:
+        return []
+
+    # Eğer kaynak zaten seyrekse (ör. bitKlavier Grand 30 kök nota), hepsini koru
+    if len(avail_notes) <= 36 or semitone_step <= 1:
+        chosen_notes = avail_notes
+    else:
+        chosen_notes = []
+        last_n = -999
+        for n in avail_notes:
+            if n - last_n >= semitone_step or n == avail_notes[-1]:
+                chosen_notes.append(n)
+                last_n = n
+
+    selected: list[dict[str, Any]] = []
+    for n in chosen_notes:
+        cands = sorted(by_note[n], key=lambda x: float(x["vel_center"]))
+        if len(cands) <= num_layers:
+            picked = cands
+        else:
+            # En yumuşak ve en sert katmanları dengeli temsil edecek eşit aralıklı seçim
+            idxs = np.linspace(0, len(cands) - 1, num_layers)
+            picked_indices = sorted({int(round(i)) for i in idxs})
+            picked = [cands[i] for i in picked_indices]
+        for layer_idx, item in enumerate(picked):
+            norm_v = (
+                0.5
+                if len(picked) == 1
+                else (0.14 + 0.80 * (layer_idx / float(len(picked) - 1)))
+            )
+            selected.append({
+                "note": n,
+                "layer_idx": layer_idx,
+                "vel_center": round(norm_v, 4),
+                "path": item["path"],
+            })
+    return selected
+
+
+def resample_stereo_fft(audio: np.ndarray, src_sr: int, dst_sr: int) -> np.ndarray:
+    """Stereo float32 dizisini FFT tabanlı bant-sınırlı yeniden örnekler."""
+    if src_sr == dst_sr or len(audio) == 0:
+        return audio.astype(np.float32, copy=False)
+    n_src = audio.shape[0]
+    n_dst = max(1, int(round(n_src * (float(dst_sr) / float(src_sr)))))
+    out = np.empty((n_dst, 2), dtype=np.float32)
+    scale = float(n_dst) / float(n_src)
+    for ch in range(2):
+        spec = np.fft.rfft(audio[:, ch].astype(np.float64))
+        out_spec = np.zeros(n_dst // 2 + 1, dtype=np.complex128)
+        m = min(len(spec), len(out_spec))
+        out_spec[:m] = spec[:m]
+        out[:, ch] = (np.fft.irfft(out_spec, n=n_dst) * scale).astype(np.float32)
+    return out
+
+
+def target_tail_seconds(midi_note: int, tail_scale: float = 1.0) -> float:
+    """Nota bölgesine göre doğal piyano kuyruk süresi (saniye) döner."""
+    if midi_note <= 40:
+        base = 8.0
+    elif midi_note <= 55:
+        base = 6.5
+    elif midi_note <= 72:
+        base = 5.0
+    elif midi_note <= 88:
+        base = 3.8
+    else:
+        base = 2.6
+    return max(1.0, base * float(tail_scale))
+
+
+def process_clip_to_ogg_bytes(
+    src_path: str,
+    midi_note: int,
+    target_sr: int = 44100,
+    tail_scale: float = 1.0,
+) -> bytes:
+    """Tek bir WAV/FLAC/OGG örneğini temizler, kırpar ve Stereo OGG Vorbis baytlarına dönüştürür."""
+    data, sr = sf.read(src_path, dtype="float32", always_2d=True)
+    if data.shape[1] == 1:
+        stereo = np.column_stack((data[:, 0], data[:, 0])).astype(np.float32)
+    else:
+        stereo = np.ascontiguousarray(data[:, :2], dtype=np.float32)
+
+    # DC offset temizleme
+    stereo -= np.mean(stereo, axis=0, keepdims=True)
+
+    # Başlangıç sessizliğini -58 dBFS eşiğinden 2 ms önce kırp
+    mono_abs = np.max(np.abs(stereo), axis=1)
+    peak = float(np.max(mono_abs)) if len(mono_abs) else 0.0
+    if peak > 1e-6:
+        thr = max(peak * 0.0012, 10.0 ** (-58.0 / 20.0))
+        above = np.flatnonzero(mono_abs >= thr)
+        if above.size > 0:
+            start_idx = max(0, int(above[0]) - int(sr * 0.002))
+            stereo = stereo[start_idx:]
+
+    if sr != target_sr:
+        stereo = resample_stereo_fft(stereo, sr, target_sr)
+
+    max_samples = int(target_tail_seconds(midi_note, tail_scale) * target_sr)
+    if len(stereo) > max_samples:
+        stereo = stereo[:max_samples].copy()
+
+    # Yumuşak fade-in (1 ms) ve doğal kuyruk fade-out (350 ms)
+    fade_in = min(len(stereo), max(8, int(target_sr * 0.001)))
+    if fade_in > 1:
+        stereo[:fade_in] *= np.linspace(0.0, 1.0, fade_in, dtype=np.float32)[:, None]
+
+    fade_out = min(len(stereo) // 2, int(target_sr * 0.35))
+    if fade_out > 1:
+        ramp = 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, fade_out, dtype=np.float32)))
+        stereo[-fade_out:] *= ramp[:, None]
+
+    # Güvenli tavan (klip önleme)
+    max_val = float(np.max(np.abs(stereo))) if stereo.size else 0.0
+    if max_val > 0.98:
+        stereo *= 0.98 / max_val
+
+    buf = io.BytesIO()
+    sf.write(buf, stereo, target_sr, format="OGG", subtype="VORBIS")
+    return buf.getvalue()
+
+
+def build_sample_pack(
+    source_dir: str,
+    out_path: str = DEFAULT_OUT_PATH,
+    name: str = "",
+    license_name: str = "",
+    attribution: str = "",
+    num_layers: int = 4,
+    semitone_step: int = 3,
+    target_sr: int = 44100,
+    tail_scale: float = 1.0,
+) -> dict[str, Any]:
+    """SFZ veya bitKlavier Grand klasöründen `.pspk` çoklu-örnek paketi üretir."""
+    if not os.path.isdir(source_dir):
+        raise FileNotFoundError(f"Kaynak klasör bulunamadı: {source_dir}")
+
+    t0 = time.time()
+    source_kind = "sfz"
+    entries = parse_sfz_directory(source_dir)
+    if not entries:
+        source_kind = "bitklavier_wav"
+        entries = parse_bitklavier_directory(source_dir)
+    if not entries:
+        raise RuntimeError(f"Klasörde desteklenen SFZ veya nota+velocity WAV örneği bulunamadı: {source_dir}")
+
+    selected = select_target_notes_and_layers(entries, num_layers=num_layers, semitone_step=semitone_step)
+    if not selected:
+        raise RuntimeError("Seçilecek geçerli örnek bulunamadı.")
+
+    folder_name = os.path.basename(os.path.abspath(source_dir))
+    is_bitklavier = source_kind == "bitklavier_wav" or "bitklavier" in folder_name.lower()
+    pack_name = name or ("The bitKlavier Grand (Steinway D)" if is_bitklavier else folder_name)
+    pack_license = license_name or ("CC BY 4.0" if is_bitklavier else "")
+    pack_attrib = attribution or (
+        "The bitKlavier Grand — Dan Trueman & Princeton University (CC BY 4.0)" if is_bitklavier else ""
+    )
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    manifest_samples: list[dict[str, Any]] = []
+
+    print(f"[PSPK] Kaynak: {source_dir} ({source_kind}) -> {len(selected)} klip kodlanıyor...")
+    with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_STORED) as zf:
+        for idx, item in enumerate(selected, start=1):
+            note = int(item["note"])
+            layer_idx = int(item["layer_idx"])
+            arc_name = f"samples/n{note:03d}_v{layer_idx}.ogg"
+            ogg_bytes = process_clip_to_ogg_bytes(
+                item["path"], midi_note=note, target_sr=target_sr, tail_scale=tail_scale
+            )
+            zf.writestr(arc_name, ogg_bytes)
+            manifest_samples.append({
+                "note": note,
+                "name": midi_name(note),
+                "vel_center": float(item["vel_center"]),
+                "file": arc_name,
+                "gain": 1.0,
+            })
+            if idx % 15 == 0 or idx == len(selected):
+                print(f"  [{idx}/{len(selected)}] {midi_name(note)} v{layer_idx} tamamlandı")
+
+        manifest = {
+            "format": "pspk",
+            "version": 1,
+            "name": pack_name,
+            "source_kind": source_kind,
+            "license": pack_license,
+            "attribution": pack_attrib,
+            "sample_rate": int(target_sr),
+            "created_at": datetime.now().isoformat(timespec="seconds"),
+            "samples": manifest_samples,
+        }
+        zf.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False).encode("utf-8"))
+
+    size_mb = os.path.getsize(out_path) / (1024.0 * 1024.0)
+    elapsed = time.time() - t0
+    print(f"[PSPK] Tamamlandı: {out_path} ({size_mb:.2f} MB, {elapsed:.1f} sn)")
+    return {
+        "out_path": out_path,
+        "size_mb": round(size_mb, 2),
+        "clips": len(manifest_samples),
+        "root_notes": len({s["note"] for s in manifest_samples}),
+        "source_kind": source_kind,
+    }
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="bitKlavier Grand / SFZ -> Piano Studio Pro (.pspk) derleyici")
+    parser.add_argument("--source", required=True, help="Kaynak bitKlavier WAV veya SFZ klasörü")
+    parser.add_argument("--out", default=DEFAULT_OUT_PATH, help=f"Çıktı .pspk yolu (varsayılan: {DEFAULT_OUT_PATH})")
+    parser.add_argument("--name", default="", help="Paket görünen adı")
+    parser.add_argument("--license", default="", help="Lisans bilgisi (ör. CC BY 4.0)")
+    parser.add_argument("--attribution", default="", help="Atıf metni")
+    parser.add_argument("--layers", type=int, default=4, help="Nota başına velocity katmanı (varsayılan: 4)")
+    parser.add_argument("--semitone-step", type=int, default=3, help="SFZ için kök nota aralığı (varsayılan: 3)")
+    parser.add_argument("--sr", type=int, default=44100, help="Hedef örneklem hızı Hz (varsayılan: 44100)")
+    parser.add_argument("--tail-scale", type=float, default=1.0, help="Kuyruk süresi çarpanı (varsayılan: 1.0)")
+    args = parser.parse_args(argv)
+    build_sample_pack(
+        source_dir=args.source,
+        out_path=args.out,
+        name=args.name,
+        license_name=args.license,
+        attribution=args.attribution,
+        num_layers=max(1, args.layers),
+        semitone_step=max(1, args.semitone_step),
+        target_sr=args.sr,
+        tail_scale=args.tail_scale,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -21,30 +21,27 @@ class TestStorageLayer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             store = SettingsStore(tmp)
             data = store.load()
-            self.assertEqual(data["driver_mode"], "custom_synth")
+            self.assertEqual(data["driver_mode"], "multisample")
 
             data["ui_scale_pct"] = 120
             data["pedals"]["sustain"]["cc"] = 64
-            data["synth_acoustic_params"]["brightness"] = 88
+            data["sampler_params"]["brightness"] = 72
             self.assertTrue(store.save(data))
 
             reloaded = store.load()
             self.assertEqual(reloaded["ui_scale_pct"], 120)
-            self.assertEqual(reloaded["synth_acoustic_params"]["brightness"], 88)
+            self.assertEqual(reloaded["sampler_params"]["brightness"], 72)
             self.assertIn("sostenuto", reloaded["pedals"])
+
+            # Eski custom_synth ayarı otomatik multisample olarak normalize edilmeli
+            reloaded["driver_mode"] = "custom_synth"
+            store.save(reloaded)
+            self.assertEqual(store.load()["driver_mode"], "multisample")
 
     def test_profile_repositories_crud_and_protection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repos = build_default_profile_repositories(tmp)
-            sound_repo = repos["sound"]
-            self.assertEqual(sound_repo.scan(), ["Varsayılan"])
-            self.assertTrue(sound_repo.is_protected("Varsayılan"))
-            self.assertFalse(sound_repo.save("Varsayılan", {"brightness": 90}))
-            self.assertTrue(sound_repo.save("Koyu Jazz", {"brightness": 42}))
-            self.assertIn("Koyu Jazz", sound_repo.scan())
-            self.assertEqual(sound_repo.load("Koyu Jazz")["brightness"], 42)
-            self.assertTrue(sound_repo.delete("Koyu Jazz"))
-            self.assertNotIn("Koyu Jazz", sound_repo.scan())
+            self.assertNotIn("sound", repos)
 
             fx_repo = repos["fx"]
             self.assertTrue(fx_repo.is_protected("Konser Salonu (Concert Hall)"))
@@ -53,6 +50,11 @@ class TestStorageLayer(unittest.TestCase):
                 fx_repo.load("Konser Salonu (Concert Hall)")["reverb_room_size"],
                 BUILTIN_FX_PRESETS["Konser Salonu (Concert Hall)"]["reverb_room_size"],
             )
+            self.assertTrue(fx_repo.save("Koyu Oda", {"reverb_room_size": 33}))
+            self.assertIn("Koyu Oda", fx_repo.scan())
+            self.assertEqual(fx_repo.load("Koyu Oda")["reverb_room_size"], 33)
+            self.assertTrue(fx_repo.delete("Koyu Oda"))
+            self.assertNotIn("Koyu Oda", fx_repo.scan())
 
             scene_repo = repos["scene"]
             self.assertTrue(scene_repo.save("Konser", {"keyboard_profile": {"base_octave": 4}}))
@@ -74,13 +76,12 @@ class TestStorageLayer(unittest.TestCase):
             store.save(settings)
 
             repos = build_default_profile_repositories(src_dir)
-            repos["sound"].save("TestSes", {"brightness": 61})
+            repos["fx"].save("TestFX", {"reverb_room_size": 61})
 
             zip_path = os.path.join(src_dir, "backup.zip")
             count = export_user_data_archive(src_dir, zip_path)
             self.assertGreaterEqual(count, 2)
 
-            # Kötü niyetli path-traversal girdisi ekle
             with zipfile.ZipFile(zip_path, "a") as zf:
                 zf.writestr("../evil.txt", "blocked")
                 zf.writestr("disallowed_root/x.txt", "ignored")

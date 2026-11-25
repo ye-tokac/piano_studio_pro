@@ -53,25 +53,21 @@ def _wire_performance_and_engine(win: Any) -> None:
     rp.driver_selected.connect(win.audio_ctrl.switch_driver_easy)
     rp.audio_target_changed.connect(win.audio_ctrl.apply_global_audio_output)
     rp.refresh_audio_targets_requested.connect(win.audio_ctrl.refresh_audio_targets_ui)
+    rp.browse_sample_pack_requested.connect(win.audio_ctrl.browse_sample_pack_file)
+    rp.reload_sample_pack_requested.connect(win.audio_ctrl.reload_sample_pack)
     rp.browse_sfz_requested.connect(win.audio_ctrl.browse_sfz_file)
     rp.midi_out_port_changed.connect(win.select_midi_port)
-    rp.sound_profile_changed.connect(win.sound_fx_ctrl.on_sound_profile_changed)
-    rp.save_sound_profile_requested.connect(win.sound_fx_ctrl.save_new_sound_profile)
-    rp.delete_sound_profile_requested.connect(win.sound_fx_ctrl.delete_selected_sound_profile)
     rp.export_88_wav_requested.connect(win.export_ctrl.export_all_synth_notes_to_wav)
-    rp.hybrid_v2_toggled.connect(win.sound_fx_ctrl.on_hybrid_v2_toggled)
-    rp.hybrid_v2_preset_requested.connect(win.sound_fx_ctrl.apply_hybrid_v2_preset)
     rp.fx_profile_changed.connect(win.sound_fx_ctrl.on_fx_profile_changed)
     rp.save_fx_profile_requested.connect(win.sound_fx_ctrl.save_new_fx_profile)
     rp.delete_fx_profile_requested.connect(win.sound_fx_ctrl.delete_selected_fx_profile)
     rp.reset_fx_requested.connect(win.sound_fx_ctrl.reset_fx_params)
-    rp.extreme_mode_toggled.connect(win.engine_view.acoustic_panel.set_all_extreme)
-    rp.reset_synth_requested.connect(win.sound_fx_ctrl.reset_synth_params)
 
-    ap = win.engine_view.acoustic_panel
-    ap.param_changed.connect(win.audio_ctrl.on_acoustic_param_changed)
-    ap.perspective_changed.connect(win.audio_ctrl.on_stereo_perspective_changed)
-    ap.test_stereo_stage_requested.connect(win.audio_ctrl.test_stereo_stage_sweep)
+    sp = win.engine_view.sampler_panel
+    sp.param_changed.connect(win.audio_ctrl.on_sampler_param_changed)
+    sp.perspective_changed.connect(win.audio_ctrl.on_stereo_perspective_changed)
+    sp.test_stereo_stage_requested.connect(win.audio_ctrl.test_stereo_stage_sweep)
+    sp.reset_sampler_requested.connect(win.sound_fx_ctrl.reset_sampler_params)
 
     fp = win.engine_view.fx_panel
     fp.fx_param_changed.connect(win.audio_ctrl.on_fx_param_changed)

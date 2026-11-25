@@ -37,17 +37,16 @@ def _resolve_config_dir(base_dir: str) -> str:
 CONFIG_DIR: str = _resolve_config_dir(BASE_DIR)
 PROFILES_DIR: str = os.path.join(CONFIG_DIR, "profiles")
 CALIB_PROFILES_DIR: str = os.path.join(CONFIG_DIR, "calibration_profiles")
-SOUND_PROFILES_DIR: str = os.path.join(CONFIG_DIR, "sound_profiles")
 FX_PROFILES_DIR: str = os.path.join(CONFIG_DIR, "fx_profiles")
 RECORDINGS_DIR: str = os.path.join(CONFIG_DIR, "recordings")
 PIECES_DIR: str = os.path.join(CONFIG_DIR, "pieces")
 LOG_FILE_PATH: str = os.path.join(CONFIG_DIR, "last_session.log")
 SFIZZ_LOG_PATH: str = os.path.join(CONFIG_DIR, "sfizz_engine.log")
+DEFAULT_SAMPLE_PACK_PATH: str = os.path.join(BASE_DIR, "data", "piano_multisample_pack.pspk")
 
 for _directory in (
     PROFILES_DIR,
     CALIB_PROFILES_DIR,
-    SOUND_PROFILES_DIR,
     FX_PROFILES_DIR,
     RECORDINGS_DIR,
     PIECES_DIR,
@@ -61,32 +60,13 @@ DEFAULT_BASE_KEYMAP: dict[str, int] = {
     "z": 62, "x": 64, "c": 65, "v": 67, "b": 69, "n": 71, "m": 72,
 }
 
-DEFAULT_ACOUSTIC_PARAMS: dict[str, int] = {
-    "sub_bass_boost": 88,
-    "low_mid_warmth": 65,
-    "brightness": 72,
-    "high_treble_boost": 65,
-    "timbre_tilt": 50,
-    "strike_position": 50,
-    "even_harmonics": 55,
-    "treble_bell_body": 70,
-    "hammer_click": 70,
-    "detune_width": 50,
-    "attack_ms": 3,
-    "sustain_decay": 82,
-    "release_ms": 230,
-    "master_gain": 85,
-    "stereo_width": 75,
+DEFAULT_SAMPLER_PARAMS: dict[str, int] = {
+    "master_gain": 90,
+    "brightness": 85,
+    "sustain_decay": 100,
+    "release_ms": 220,
+    "stereo_width": 100,
     "stereo_perspective": 0,
-    "bass_mono_focus": 30,
-    "pan_curve_tilt": 0,
-    "mech_stereo_link": 85,
-    "mech_key_down": 35,
-    "mech_key_up": 25,
-    "mech_damper": 30,
-    "mech_pedal": 35,
-    "mech_unacorda": 30,
-    "mech_sostenuto": 25,
 }
 
 DEFAULT_PEDALBOARD_FX_PARAMS: dict[str, int] = {
@@ -142,13 +122,13 @@ DEFAULT_PEDALBOARD_FX_PARAMS: dict[str, int] = {
 }
 
 DEFAULT_GLOBAL_SETTINGS: dict = {
-    "driver_mode": "custom_synth",
+    "driver_mode": "multisample",
     "global_audio_output": "default",
     "midi_port_name": "Virtual (Carla)",
     "midi_in_port_name": "Yok",
     "sfz_path": "",
+    "sample_pack_path": "",
     "active_calibration_profile": "Varsayılan",
-    "active_sound_profile": "Varsayılan",
     "active_fx_profile": "Varsayılan",
     "ui_scale_pct": 100,
     "notation_zoom_pct": 92,
@@ -190,7 +170,7 @@ DEFAULT_GLOBAL_SETTINGS: dict = {
     "splitter_main_h": [185, 1100],
     "splitter_edu_h": [320, 760],
     "pc_keyboard_active": True,
-    "synth_acoustic_params": DEFAULT_ACOUSTIC_PARAMS.copy(),
+    "sampler_params": DEFAULT_SAMPLER_PARAMS.copy(),
     "pedalboard_fx_params": DEFAULT_PEDALBOARD_FX_PARAMS.copy(),
     "pedals": {
         "sustain":   {"key": "space",  "mode": "hold",   "cc": 64, "val_on": 127, "val_off": 0, "active": True},

@@ -1,45 +1,16 @@
-"""Akustik tasarım sürgüleri ve Pedalboard FX rafı için bildirimsel (declarative) arayüz tanımları."""
+"""Multi-Sample piyano ayarları ve Pedalboard FX rafı için bildirimsel (declarative) arayüz tanımları."""
 
 from typing import Tuple
 
-# (key, title, norm_min, norm_max, ext_min, ext_max, unit, realtime_only)
-AcousticSliderSpec = Tuple[str, str, int, int, int, int, str, bool]
+# (key, title, min_v, max_v, unit)
+SamplerSliderSpec = Tuple[str, str, int, int, str]
 
-ACOUSTIC_TONE_SLIDERS: Tuple[AcousticSliderSpec, ...] = (
-    ("sub_bass_boost", "Derin Bas Gücü:", -200, 300, -1500, 2500, "%", False),
-    ("low_mid_warmth", "Orta Frekans Sıcaklığı:", -200, 300, -1500, 2500, "%", False),
-    ("brightness", "Tel Parlaklığı:", -200, 300, -1500, 2500, "%", False),
-    ("high_treble_boost", "Tiz Çınlaması & Gücü:", -200, 300, -1500, 2500, "%", False),
-    ("timbre_tilt", "Harmonik Tını Eğimi (Koyu <-> Cam):", -200, 200, -1000, 1000, "%", False),
-    ("strike_position", "Çekiç Vuruş Noktası (Metalik <-> Oyuk):", -150, 200, -500, 800, "%", False),
-    ("even_harmonics", "Çift/Tek Harmonik (Oyuk <-> Sıcak):", -200, 200, -1000, 1000, "%", False),
-    ("treble_bell_body", "Tiz Çan / Kristal Gövde Kalınlığı:", -200, 300, -1500, 3000, "%", False),
-    ("hammer_click", "88-Tuş Çekiç & Köprü Tokmağı:", -200, 350, -2500, 4000, "%", False),
-    ("detune_width", "Uyumsuzluk & Koro Genişliği:", -150, 250, -1000, 2500, "%", False),
-)
-
-ACOUSTIC_ENV_SLIDERS: Tuple[AcousticSliderSpec, ...] = (
-    ("attack_ms", "Atak Hızı (-Punch / +Yumuşak):", -100, 200, -500, 3000, "ms", False),
-    ("sustain_decay", "Uzama Süresi (T60):", -90, 300, -200, 3000, "%", True),
-    ("release_ms", "Bırakma Sönümü:", 10, 4000, 5, 30000, "ms", True),
-    ("master_gain", "Genel Ses Seviyesi:", 0, 300, 0, 2500, "%", True),
-)
-
-ACOUSTIC_MECH_SLIDERS: Tuple[AcousticSliderSpec, ...] = (
-    ("stereo_width", "↔️ Sahne Genişliği (Bas ↔ Tiz Açılımı):", 0, 100, 0, 150, "%", True),
-    ("bass_mono_focus", "🔊 Alt Bas Merkez Odaklama (Sub-Focus):", 0, 100, 0, 100, "%", True),
-    ("pan_curve_tilt", "🪑 Sahne Ekseni (Sol ↔ Sağ Koltuk):", -50, 50, -100, 100, "%", True),
-    ("mech_stereo_link", "🔨 Mekanik & Pedal Stereo Takibi:", 0, 100, 0, 150, "%", True),
-    ("mech_key_down", "Tuş Basma (Keybed & İtici):", 0, 300, -1000, 4000, "%", True),
-    ("mech_key_up", "Tuş Bırakma (Backrail):", 0, 300, -1000, 4000, "%", True),
-    ("mech_damper", "Damper Keçe Kapanışı:", 0, 300, -1000, 4000, "%", True),
-    ("mech_pedal", "Sustain Pedal Mekanizması:", 0, 300, -1000, 4000, "%", True),
-    ("mech_unacorda", "Una Corda Kaydırma Sesi:", 0, 300, -1000, 4000, "%", True),
-    ("mech_sostenuto", "Sostenuto Mandal Sesi:", 0, 300, -1000, 4000, "%", True),
-)
-
-STEREO_REALTIME_KEYS: frozenset = frozenset(
-    {"stereo_width", "stereo_perspective", "bass_mono_focus", "pan_curve_tilt", "mech_stereo_link"}
+SAMPLER_SLIDERS: Tuple[SamplerSliderSpec, ...] = (
+    ("master_gain", "Genel Ses Seviyesi:", 0, 200, "%"),
+    ("brightness", "Ton Parlaklığı (Yumuşak ↔ Açık):", 10, 100, "%"),
+    ("sustain_decay", "Doğal Uzama Süresi (T60):", 20, 100, "%"),
+    ("release_ms", "Damper Bırakma Sönümü:", 20, 2000, "ms"),
+    ("stereo_width", "Stereo Sahne Genişliği (M/S):", 0, 150, "%"),
 )
 
 # (key, title, min_v, max_v, unit, scale)
@@ -51,7 +22,7 @@ FxGroupSpec = Tuple[str, Tuple[FxSubBlockSpec, ...]]
 
 FX_RACK_GROUPS: Tuple[FxGroupSpec, ...] = (
     (
-        "⚡ Spotify Pedalboard Master Efekt Zinciri (Fiziksel Piyano + SFZ Ortak)",
+        "⚡ Spotify Pedalboard Master Efekt Zinciri (Multi-Sample + SFZ Ortak)",
         (
             ((("fx_master_enable", "✅ Pedalboard Stüdyo Efekt Zincirini Aktif Et (Master Bypass)"),), ()),
         ),

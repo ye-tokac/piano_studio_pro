@@ -30,7 +30,7 @@ from src.ui.views.profile_velocity_view import ProfileVelocityView
 from src.ui.views.waterfall_view import WaterfallView
 from src.ui.widgets.overlays import AsyncLoadingOverlay, DockableSlidePanel
 from src.ui.window_chrome import WindowChromeManager
-from src.utils.constants import DEFAULT_PEDALBOARD_FX_PARAMS
+from src.utils.constants import DEFAULT_PEDALBOARD_FX_PARAMS, DEFAULT_SAMPLER_PARAMS
 
 
 def build_studio_controllers(win: Any) -> None:
@@ -219,15 +219,13 @@ def build_workspace_views(win: Any) -> None:
         calib_profile_data=win.calib_ctrl.calib_profile_data,
     )
     win.engine_view = EngineStudioView(
+        sample_pack_path=gs.get("sample_pack_path", ""),
+        pack_status=win.custom_driver.get_pack_status(),
         sfz_path=gs.get("sfz_path", ""),
         midi_ports=win.midi_io.get_output_ports() if win.start_hardware else [],
-        sound_profiles=win.profile_repos["sound"].scan(),
-        active_sound_profile=gs.get("active_sound_profile", "Varsayılan"),
         fx_profiles=win.profile_repos["fx"].scan(),
         active_fx_profile=gs.get("active_fx_profile", "Varsayılan"),
-        has_v2=win.custom_driver.hybrid_v2_engine is not None,
-        v2_enabled=bool(win.custom_driver.hybrid_v2_enabled),
-        acoustic_params=gs["synth_acoustic_params"],
+        sampler_params=gs.setdefault("sampler_params", DEFAULT_SAMPLER_PARAMS.copy()),
         fx_params=gs.setdefault("pedalboard_fx_params", DEFAULT_PEDALBOARD_FX_PARAMS.copy()),
     )
     win.base_kb_view = BaseKeyboardView(

@@ -1,11 +1,15 @@
-"""PedalboardMasterRack, C++ DSP köprüsü ve SfizzPedalboardBridge birim testleri."""
+"""PedalboardMasterRack, C++ Multi-Sample DSP köprüsü ve SfizzPedalboardBridge birim testleri."""
 
 import unittest
 
 import numpy as np
 
-from src.audio.cpp_dsp import _CppVoiceState, _get_or_compile_cpp_dsp, get_native_samplerate
 from src.audio.pedalboard_rack import PedalboardMasterRack
+from src.audio.sampler.cpp_sampler_kernel import (
+    _SamplerVoiceState,
+    get_native_samplerate,
+    get_or_compile_sampler_cpp,
+)
 from src.audio.sfizz_bridge import SfizzPedalboardBridge
 
 
@@ -16,16 +20,16 @@ class TestAudioDspAndPedalboardRack(unittest.TestCase):
         sr = get_native_samplerate("default")
         self.assertIn(sr, (44100, 48000, 88200, 96000))
 
-    def test_cpp_voice_state_struct_fields(self) -> None:
-        state = _CppVoiceState()
+    def test_cpp_sampler_voice_state_struct_and_lib(self) -> None:
+        state = _SamplerVoiceState()
         state.note = 60
         state.alive = 1
         self.assertEqual(state.note, 60)
         self.assertEqual(state.alive, 1)
-        lib = _get_or_compile_cpp_dsp()
+        lib = get_or_compile_sampler_cpp()
         if lib is not None:
-            self.assertTrue(hasattr(lib, "render_voices_cpp"))
-            self.assertTrue(hasattr(lib, "process_master_fdn_and_limiter_cpp"))
+            self.assertTrue(hasattr(lib, "render_sampler_voices_cpp"))
+            self.assertTrue(hasattr(lib, "process_master_limiter_cpp"))
 
     def test_pedalboard_rack_bypass_and_process(self) -> None:
         rack = PedalboardMasterRack(sr=48000)

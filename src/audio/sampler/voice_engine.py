@@ -1,0 +1,282 @@
+"""Multi-Sample piyano motoru gerçek zamanlı komut işleyicisi ve ses callback çekirdeği."""
+
+from __future__ import annotations
+
+import ctypes
+from typing import Any
+
+import numpy as np
+
+from src.audio.pedalboard_rack import HAS_PEDALBOARD
+from src.audio.sampler.cpp_sampler_kernel import render_sampler_voices_numpy
+
+MAX_POLYPHONY: int = 64
+
+
+def _compute_voice_lp_coeff(sr: int, brightness_pct: float, soft_level: float) -> float:
+    """Parlaklık ayarı ve Una Corda (soft pedal) için tek-kutuplu LPF katsayısı üretir."""
+    bright_norm = float(np.clip(brightness_pct / 100.0, 0.05, 1.5))
+    # brightness=100 ve soft=0 -> neredeyse şeffaf (bypass); soft pedal basılınca yumuşak LPF
+    if bright_norm >= 0.98 and soft_level <= 0.01:
+        return 1.0
+    fc_bright = 1800.0 * (12.0 ** min(1.0, bright_norm))
+    if soft_level > 0.01:
+        fc_soft = 1600.0 + (1.0 - soft_level) * 8500.0
+        fc = min(fc_bright, fc_soft)
+    else:
+        fc = fc_bright
+    fc = float(np.clip(fc, 600.0, sr * 0.45))
+    return float(1.0 - np.exp(-2.0 * np.pi * fc / float(max(1, sr))))
+
+
+def process_sampler_commands(driver: Any) -> None:
+    """Kilit-serbest MIDI komut kuyruğunu gerçek zamanlı olarak işler."""
+    # perf-hotpath: gerçek zamanlı ses iş parçacığı komut döngüsü
+    p = driver.sampler_params
+    bright_pct = float(p.get("brightness", 85))
+    sus_pct = float(np.clip(p.get("sustain_decay", 100), 20, 200))
+
+    while driver.cmd_queue:
+        try:
+            cmd = driver.cmd_queue.popleft()
+        except IndexError:
+            break
+
+        kind = cmd[0]
+        if kind == "note_on":
+            _, note, vel, clip_a, w_a, clip_b, w_b, pitch_step = cmd
+            vel_norm = float(np.clip(vel / 127.0, 0.01, 1.0))
+            # Gerçek multi-sample katmanları kendi dinamik tınılarını taşır; yumuşak genlik eğrisi
+            amp = (0.18 + 0.82 * (vel_norm ** 1.15)) * float(clip_a.gain)
+            if driver.soft_level > 0.01:
+                amp *= 1.0 - 0.34 * driver.soft_level
+
+            # Aynı tuş tekrar basıldıysa eski sesi 7 ms içinde yumuşakça söndür
+            for v in driver.voices:
+                if v["note"] == note:
+                    v["key_down"] = False
+                    v["retriggered"] = True
+
+            if len(driver.voices) >= MAX_POLYPHONY:
+                driver.voices.sort(
+                    key=lambda x: (not x["retriggered"], x["key_down"], x["rel_env"] * x["sustain_env"]),
+                    reverse=True,
+                )
+                driver.voices = driver.voices[: MAX_POLYPHONY - 6]
+
+            # sustain_decay < 100 ise örnek kuyruğuna ek doğal sönümleme uygulanır
+            if sus_pct >= 99.5:
+                blk_decay_mul = 1.0
+            else:
+                extra_t60 = max(0.35, 14.0 * ((sus_pct / 100.0) ** 1.6))
+                blk_decay_mul = float(np.exp(-6.907755 * driver.blocksize / (extra_t60 * driver.sr)))
+
+            lp_coeff = _compute_voice_lp_coeff(driver.sr, bright_pct, driver.soft_level)
+            driver.voices.append({
+                "note": int(note),
+                "clip_a": clip_a,
+                "clip_b": clip_b,
+                "w_a": float(w_a),
+                "w_b": float(w_b),
+                "pos": 0.0,
+                "pitch_step": float(pitch_step),
+                "gain": float(amp),
+                "rel_env": 1.0,
+                "sustain_env": 1.0,
+                "blk_decay_mul": blk_decay_mul,
+                "lp_l": 0.0,
+                "lp_r": 0.0,
+                "lp_coeff": lp_coeff,
+                "key_down": True,
+                "retriggered": False,
+                "sostenuto_captured": False,
+            })
+
+        elif kind == "note_off":
+            _, note = cmd
+            for v in driver.voices:
+                if v["note"] == note and v["key_down"]:
+                    v["key_down"] = False
+
+        elif kind == "cc":
+            _, cc, val = cmd
+            lvl = float(np.clip(val / 127.0, 0.0, 1.0))
+            is_on = lvl >= 0.05
+            if cc == 64:
+                driver.sustain_level = lvl
+                driver.sustain_on = is_on
+            elif cc == 66:
+                driver.sostenuto_level = lvl
+                if is_on != driver.sostenuto_on:
+                    driver.sostenuto_on = is_on
+                    for v in driver.voices:
+                        v["sostenuto_captured"] = bool(is_on and v["key_down"])
+            elif cc == 67:
+                driver.soft_level = lvl
+                driver.soft_on = is_on
+
+        elif kind == "panic":
+            for v in driver.voices:
+                v["key_down"] = False
+                v["retriggered"] = True
+            driver.sustain_on = False
+            driver.sostenuto_on = False
+            driver.soft_on = False
+            driver.sustain_level = 0.0
+            driver.sostenuto_level = 0.0
+            driver.soft_level = 0.0
+
+
+def _apply_ms_stereo_field(mix_l: np.ndarray, mix_r: np.ndarray, width_pct: float, perspective: int) -> None:
+    """Gerçek stereo kaydı bozmadan M/S genişlik ve Piyanist/İzleyici perspektifi uygular."""
+    if int(perspective) == 1:
+        tmp = mix_l.copy()
+        mix_l[:] = mix_r
+        mix_r[:] = tmp
+    width = float(np.clip(width_pct / 100.0, 0.0, 1.5))
+    if abs(width - 1.0) > 0.005:
+        mid = 0.5 * (mix_l + mix_r)
+        side = 0.5 * (mix_l - mix_r) * width
+        mix_l[:] = mid + side
+        mix_r[:] = mid - side
+
+
+def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_info: Any, status: Any) -> None:
+    """Gerçek zamanlı stereo multi-sample ses callback'i (sıfır I/O, sıfır GUI, sıfır kilit)."""
+    # perf-hotpath: gerçek zamanlı ses bloğu işleme
+    _ = (time_info, status)
+    outdata.fill(0)
+    process_sampler_commands(driver)
+
+    p = driver.sampler_params
+    master_gain = max(0.0, float(p.get("master_gain", 90)) / 100.0) * 0.72
+    mix_l = np.zeros(frames, dtype=np.float32)
+    mix_r = np.zeros(frames, dtype=np.float32)
+
+    if driver.voices:
+        base_rel_s = max(10.0, float(p.get("release_ms", 220))) / 1000.0
+        rel_mul = float(np.exp(-4.6 / (base_rel_s * driver.sr)))
+        retrig_mul = float(np.exp(-4.6 / (0.007 * driver.sr)))
+        use_half = 0.03 < driver.sustain_level < 0.92
+        half_mul = (
+            float(np.exp(-4.6 / (base_rel_s * (16.0 ** (driver.sustain_level ** 0.85)) * driver.sr)))
+            if use_half
+            else rel_mul
+        )
+
+        effective_poly = sum(v["rel_env"] * v["sustain_env"] for v in driver.voices if not v["retriggered"])
+        target_poly_scale = master_gain / np.sqrt(1.0 + max(0.0, effective_poly - 1.0) * 0.09)
+        if driver._smooth_poly_scale is None:
+            driver._smooth_poly_scale = float(target_poly_scale)
+        poly_start = float(driver._smooth_poly_scale)
+        poly_end = float(target_poly_scale)
+        driver._smooth_poly_scale = poly_end
+
+        if driver.cpp_lib is not None:
+            n_v = min(MAX_POLYPHONY, len(driver.voices))
+            c_arr = driver._cpp_voice_array
+            null_i16 = ctypes.POINTER(ctypes.c_int16)()
+            for idx in range(n_v):
+                v = driver.voices[idx]
+                st = c_arr[idx]
+                clip_a = v["clip_a"]
+                clip_b = v["clip_b"]
+                st.l_a = clip_a.left.ctypes.data_as(ctypes.POINTER(ctypes.c_int16))
+                st.r_a = clip_a.right.ctypes.data_as(ctypes.POINTER(ctypes.c_int16))
+                st.len_a = len(clip_a.left)
+                if clip_b is not None:
+                    st.l_b = clip_b.left.ctypes.data_as(ctypes.POINTER(ctypes.c_int16))
+                    st.r_b = clip_b.right.ctypes.data_as(ctypes.POINTER(ctypes.c_int16))
+                    st.len_b = len(clip_b.left)
+                else:
+                    st.l_b = null_i16
+                    st.r_b = null_i16
+                    st.len_b = 0
+                st.pos = float(v["pos"])
+                st.pitch_step = float(v["pitch_step"])
+                st.w_a = float(v["w_a"])
+                st.w_b = float(v["w_b"])
+                st.gain = float(v["gain"])
+                st.rel_env = float(v["rel_env"])
+                st.sustain_env = float(v["sustain_env"])
+                st.blk_decay_mul = float(v["blk_decay_mul"])
+                st.lp_l = float(v["lp_l"])
+                st.lp_r = float(v["lp_r"])
+                st.lp_coeff = float(v["lp_coeff"])
+                st.note = int(v["note"])
+                st.key_down = 1 if v["key_down"] else 0
+                st.retriggered = 1 if v["retriggered"] else 0
+                st.sostenuto_captured = 1 if v["sostenuto_captured"] else 0
+                st.alive = 1
+
+            driver.cpp_lib.render_sampler_voices_cpp(
+                c_arr, n_v,
+                mix_l.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                mix_r.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                frames, poly_start, poly_end,
+                float(driver.sustain_level), float(driver.sostenuto_level),
+                rel_mul, retrig_mul, half_mul, 1 if use_half else 0,
+            )
+
+            alive_voices = []
+            for idx in range(n_v):
+                st = c_arr[idx]
+                if st.alive:
+                    v = driver.voices[idx]
+                    v["pos"] = float(st.pos)
+                    v["rel_env"] = float(st.rel_env)
+                    v["sustain_env"] = float(st.sustain_env)
+                    v["lp_l"] = float(st.lp_l)
+                    v["lp_r"] = float(st.lp_r)
+                    alive_voices.append(v)
+            driver.voices = alive_voices
+        else:
+            driver.voices = render_sampler_voices_numpy(
+                driver.voices, mix_l, mix_r, frames,
+                poly_start, poly_end,
+                float(driver.sustain_level), float(driver.sostenuto_level),
+                rel_mul, retrig_mul, half_mul, use_half,
+            )
+
+        _apply_ms_stereo_field(
+            mix_l, mix_r,
+            float(p.get("stereo_width", 100)),
+            int(p.get("stereo_perspective", 0)),
+        )
+
+    if driver.bypass_fx:
+        np.clip(mix_l, -1.0, 1.0, out=outdata[:, 0])
+        np.clip(mix_r, -1.0, 1.0, out=outdata[:, 1])
+        if driver.recording_audio:
+            driver.recorded_chunks.append(outdata.copy())
+        return
+
+    pb_active = (
+        HAS_PEDALBOARD
+        and hasattr(driver, "fx_rack")
+        and driver.fx_rack is not None
+        and int(driver.fx_rack.params.get("fx_master_enable", 1)) == 1
+    )
+    if pb_active:
+        driver.fx_rack.process_stereo_inplace(mix_l, mix_r, reset=False)
+
+    if driver.cpp_lib is not None:
+        driver.cpp_lib.process_master_limiter_cpp(
+            mix_l.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            mix_r.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            frames,
+            ctypes.byref(driver._lim_env_c),
+            ctypes.byref(driver._lim_gain_smooth_c),
+            driver._look_l.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            driver._look_r.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            ctypes.byref(driver._look_ptr_c),
+            int(driver._look_len),
+        )
+        outdata[:, 0] = mix_l
+        outdata[:, 1] = mix_r
+    else:
+        np.clip(mix_l, -0.95, 0.95, out=outdata[:, 0])
+        np.clip(mix_r, -0.95, 0.95, out=outdata[:, 1])
+
+    if driver.recording_audio:
+        driver.recorded_chunks.append(outdata.copy())

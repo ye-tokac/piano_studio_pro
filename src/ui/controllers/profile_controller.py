@@ -10,9 +10,9 @@ from PyQt6.QtWidgets import QMessageBox, QTableWidgetItem, QWidget
 
 from src.utils.constants import (
     CONFIG_DIR,
-    DEFAULT_ACOUSTIC_PARAMS,
     DEFAULT_PEDALBOARD_FX_PARAMS,
     DEFAULT_PROFILE,
+    DEFAULT_SAMPLER_PARAMS,
     PIECES_DIR,
     PROFILES_DIR,
     RECORDINGS_DIR,
@@ -68,8 +68,8 @@ class ProfileController:
         if isinstance(scene_extras, dict):
             if "calib_profile_data" in scene_extras:
                 self.calib_ctrl.calib_profile_data.update(scene_extras["calib_profile_data"])
-            if "synth_acoustic_params" in scene_extras:
-                self.global_settings["synth_acoustic_params"].update(scene_extras["synth_acoustic_params"])
+            if "sampler_params" in scene_extras:
+                self.global_settings["sampler_params"].update(scene_extras["sampler_params"])
             if "pedalboard_fx_params" in scene_extras:
                 self.global_settings["pedalboard_fx_params"].update(scene_extras["pedalboard_fx_params"])
         return prof
@@ -78,11 +78,11 @@ class ProfileController:
         if not name or name == "Varsayılan":
             return
         payload = {
-            "driver_mode": self.global_settings.get("driver_mode", "custom_synth"),
+            "driver_mode": self.global_settings.get("driver_mode", "multisample"),
             "keyboard_profile": copy.deepcopy(self.profile_data),
             "calib_profile_data": copy.deepcopy(self.calib_ctrl.calib_profile_data),
-            "synth_acoustic_params": copy.deepcopy(
-                self.global_settings.get("synth_acoustic_params", DEFAULT_ACOUSTIC_PARAMS)
+            "sampler_params": copy.deepcopy(
+                self.global_settings.get("sampler_params", DEFAULT_SAMPLER_PARAMS)
             ),
             "pedalboard_fx_params": copy.deepcopy(
                 self.global_settings.get("pedalboard_fx_params", DEFAULT_PEDALBOARD_FX_PARAMS)
@@ -169,11 +169,11 @@ class ProfileController:
             self.profile_data = copy.deepcopy(DEFAULT_PROFILE)
         else:
             self.profile_data = self.load_profile(name)
-            self.audio_ctrl.engine_view.acoustic_panel.apply_params_dict(self.global_settings["synth_acoustic_params"])
+            self.audio_ctrl.engine_view.sampler_panel.apply_params_dict(self.global_settings["sampler_params"])
             self.audio_ctrl.engine_view.fx_panel.apply_params_dict(self.global_settings["pedalboard_fx_params"])
             self.calib_ctrl.refresh_calib_ui()
             self.calib_ctrl.build_velocity_map()
-            self.audio_ctrl.commit_synth_params_to_engine()
+            self.audio_ctrl.commit_sampler_params_to_engine()
             self.audio_ctrl.commit_fx_params_to_engine()
         self.refresh_profile_ui()
         self._clear_focus_cb()

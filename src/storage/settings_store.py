@@ -39,8 +39,10 @@ class SettingsStore:
                 for pedal_key, pedal_val in value.items():
                     if pedal_key in target["pedals"] and isinstance(pedal_val, dict):
                         target["pedals"][pedal_key].update(pedal_val)
-            elif key in ("synth_acoustic_params", "pedalboard_fx_params") and isinstance(value, dict):
+            elif key in ("sampler_params", "pedalboard_fx_params") and isinstance(value, dict):
                 target[key].update(value)
+            elif key == "driver_mode" and value == "custom_synth":
+                target["driver_mode"] = "multisample"
             else:
                 target[key] = value
 

@@ -115,41 +115,31 @@ class TestUiWiringHeadless(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(self.win.global_settings["ui_scale_pct"], 100)
 
-    def test_engine_studio_acoustic_fx_and_extreme_wiring(self) -> None:
-        ap = self.win.engine_view.acoustic_panel
+    def test_engine_studio_sampler_and_fx_wiring(self) -> None:
+        sp = self.win.engine_view.sampler_panel
         fp = self.win.engine_view.fx_panel
-        rp = self.win.engine_view.routing_panel
 
-        # Realtime parametre anında motora işlenir
-        ap.param_changed.emit("stereo_width", 88, True)
+        sp.param_changed.emit("stereo_width", 112)
         self.app.processEvents()
-        self.assertEqual(self.win.global_settings["synth_acoustic_params"]["stereo_width"], 88)
-        self.assertEqual(self.win.custom_driver.acoustic_params["stereo_width"], 88)
+        self.assertEqual(self.win.global_settings["sampler_params"]["stereo_width"], 112)
+        self.assertEqual(self.win.custom_driver.sampler_params["stereo_width"], 112)
 
-        # Debounced parametre önce ayara yazılır, zamanlayıcı tetiklenir, commit ile motora uygulanır
-        ap.param_changed.emit("brightness", 77, False)
+        sp.param_changed.emit("brightness", 70)
         self.app.processEvents()
-        self.assertEqual(self.win.global_settings["synth_acoustic_params"]["brightness"], 77)
-        self.assertTrue(self.win.audio_ctrl.synth_debounce_timer.isActive())
-        self.win.audio_ctrl.commit_synth_params_to_engine()
-        self.assertEqual(self.win.custom_driver.acoustic_params["brightness"], 77)
+        self.assertEqual(self.win.global_settings["sampler_params"]["brightness"], 70)
+        self.assertEqual(self.win.custom_driver.sampler_params["brightness"], 70)
 
-        ap.perspective_changed.emit(1)
+        sp.perspective_changed.emit(1)
         self.app.processEvents()
-        self.assertEqual(self.win.custom_driver.acoustic_params["stereo_perspective"], 1)
+        self.assertEqual(self.win.custom_driver.sampler_params["stereo_perspective"], 1)
 
         fp.fx_param_changed.emit("reverb_wet_level", 42)
         self.app.processEvents()
         self.assertEqual(self.win.global_settings["pedalboard_fx_params"]["reverb_wet_level"], 42)
 
-        sld_brightness = ap.synth_sliders["brightness"][0]
-        orig_max = sld_brightness.maximum()
-        rp.extreme_mode_toggled.emit(True)
+        sp.reset_sampler_requested.emit()
         self.app.processEvents()
-        self.assertGreater(sld_brightness.maximum(), orig_max)
-        rp.extreme_mode_toggled.emit(False)
-        self.app.processEvents()
-        self.assertEqual(sld_brightness.maximum(), orig_max)
+        self.assertEqual(self.win.custom_driver.sampler_params["stereo_perspective"], 0)
 
     def test_education_waterfall_tempo_ab_loop_and_actions_wiring(self) -> None:
         wf = self.win.waterfall_view
@@ -246,10 +236,10 @@ class TestUiWiringHeadless(unittest.TestCase):
         self.assertAlmostEqual(self.win.waterfall_view.canvas.tolerance_sec, 0.32, places=3)
 
     def test_chrome_double_click_default_reset(self) -> None:
-        sld = self.win.engine_view.acoustic_panel.synth_sliders["brightness"][0]
+        sld = self.win.engine_view.sampler_panel.sampler_sliders["brightness"][0]
         default_val = sld.property("default_val")
         self.assertIsNotNone(default_val)
-        changed_val = int(default_val) + 15 if int(default_val) + 15 <= sld.maximum() else int(default_val) - 15
+        changed_val = int(default_val) + 10 if int(default_val) + 10 <= sld.maximum() else int(default_val) - 10
         sld.setValue(changed_val)
         self.assertEqual(sld.value(), changed_val)
 
@@ -265,7 +255,7 @@ class TestUiWiringHeadless(unittest.TestCase):
                 patch("src.ui.main_window.SettingsStore", side_effect=lambda _d: SettingsStore(cfg_dir)),
                 patch("src.ui.main_window.build_default_profile_repositories", side_effect=lambda _d="": build_default_profile_repositories(cfg_dir)),
                 patch("src.midi.midi_io.MidiIOManager.init_outputs") as mock_init_out,
-                patch("src.audio.synth.driver.CustomSynthAudioDriver.start") as mock_drv_start,
+                patch("src.audio.sampler.driver.MultiSamplePianoDriver.start") as mock_drv_start,
                 patch("src.ui.main_window.CrossPlatformKeyboardBridge") as mock_kb_cls,
             ):
                 hw_win = PianoStudioPro(splash_ref=None, start_hardware=True)

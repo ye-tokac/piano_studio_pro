@@ -1,4 +1,6 @@
-"""Ses motoru yönlendirme, SFZ köprüsü ve gerçek zamanlı parametre aktarım denetleyicisi."""
+"""Ses motoru yönlendirme, Multi-Sample ses paketi, SFZ köprüsü ve gerçek zamanlı FX denetleyicisi."""
+
+from __future__ import annotations
 
 import os
 import shutil
@@ -13,13 +15,12 @@ from src.audio.engine_router import (
     apply_pulse_default_sink,
     scan_unified_audio_outputs,
 )
-from src.utils.ui_specs import STEREO_REALTIME_KEYS
 
 IS_LINUX = sys.platform.startswith("linux")
 
 
 class AudioController:
-    """Ses sürücüsü geçişi, çıkış aygıtları, akustik tasarım ve Pedalboard FX yönetimi."""
+    """Ses sürücüsü geçişi, çıkış aygıtları, Multi-Sample paketi ve Pedalboard FX yönetimi."""
 
     def __init__(
         self,
@@ -53,10 +54,6 @@ class AudioController:
         self.unified_audio_outputs: Dict[str, Dict[str, Any]] = {}
         self.engine_view: Any = None
         self.top_bar: Any = None
-
-        self.synth_debounce_timer = QTimer(parent)
-        self.synth_debounce_timer.setSingleShot(True)
-        self.synth_debounce_timer.timeout.connect(self.commit_synth_params_to_engine)
 
         self._settings_save_timer = QTimer(parent)
         self._settings_save_timer.setSingleShot(True)
@@ -101,11 +98,13 @@ class AudioController:
         self.sfizz_manager.stop_cleanly()
 
     def switch_driver_easy(self, mode: str) -> None:
+        if mode == "custom_synth":
+            mode = "multisample"
         rp = self.engine_view.routing_panel
         self.global_settings["driver_mode"] = mode
         self._save_settings_cb()
         for rb, flag in (
-            (rp.rb_drv_synth, mode == "custom_synth"),
+            (rp.rb_drv_sampler, mode == "multisample"),
             (rp.rb_drv_sfizz, mode == "sfizz_builtin"),
             (rp.rb_drv_carla, mode == "carla_external"),
         ):
@@ -117,11 +116,19 @@ class AudioController:
         self.stop_sfizz_cleanly()
         badge = self.top_bar.lbl_driver_badge
 
-        if mode == "custom_synth":
+        if mode == "multisample":
             self.custom_driver.start()
             self._sync_pedals_cb()
-            badge.setText("⚡ Aktif: Fiziksel Piyano Motoru")
-            badge.setStyleSheet("background-color: #7209b7; color: #fff; padding: 4px 10px; border-radius: 4px; font-weight: bold;")
+            if self.custom_driver.has_pack:
+                badge.setText("🎹 Aktif: Multi-Sample Piyano (C++)")
+                badge.setStyleSheet(
+                    "background-color: #2a9d8f; color: #fff; padding: 4px 10px; border-radius: 4px; font-weight: bold;"
+                )
+            else:
+                badge.setText("⏳ Multi-Sample (Paket Bekleniyor)")
+                badge.setStyleSheet(
+                    "background-color: #b45309; color: #fff; padding: 4px 10px; border-radius: 4px; font-weight: bold;"
+                )
         elif mode == "sfizz_builtin":
             sfz = rp.inp_sfz_path.text().strip()
             if not sfz or not os.path.exists(sfz):
@@ -132,11 +139,11 @@ class AudioController:
                     self._save_settings_cb()
                     sfz = path
                 else:
-                    self.switch_driver_easy("custom_synth")
+                    self.switch_driver_easy("multisample")
                     return
             if not shutil.which("sfizz_jack"):
-                QMessageBox.warning(self.parent, "Kurulu Değil", "'sfizz_jack' bulunamadı. Fiziksele dönülüyor.")
-                self.switch_driver_easy("custom_synth")
+                QMessageBox.warning(self.parent, "Kurulu Değil", "'sfizz_jack' bulunamadı. Multi-Sample motoruna dönülüyor.")
+                self.switch_driver_easy("multisample")
                 return
             target_label = rp.cmb_audio_target.currentText()
             info = self.unified_audio_outputs.get(
@@ -145,15 +152,44 @@ class AudioController:
             try:
                 self.sfizz_manager.start(sfz, info)
                 badge.setText("🎼 SFZ Bağlanıyor...")
-                badge.setStyleSheet("background-color: #d97706; color: #fff; padding: 4px 10px; border-radius: 4px; font-weight: bold;")
+                badge.setStyleSheet(
+                    "background-color: #d97706; color: #fff; padding: 4px 10px; border-radius: 4px; font-weight: bold;"
+                )
                 QTimer.singleShot(800, self._verify_and_autoconnect_sfizz)
             except Exception as exc:
                 QMessageBox.critical(self.parent, "Hata", f"sfizz başlatılamadı:\n{exc}")
-                self.switch_driver_easy("custom_synth")
+                self.switch_driver_easy("multisample")
         elif mode == "carla_external":
             self._sync_pedals_cb()
             badge.setText("🎛️ Aktif: Carla / Harici MIDI")
-            badge.setStyleSheet("background-color: #0077b6; color: #fff; padding: 4px 10px; border-radius: 4px; font-weight: bold;")
+            badge.setStyleSheet(
+                "background-color: #0077b6; color: #fff; padding: 4px 10px; border-radius: 4px; font-weight: bold;"
+            )
+        self._clear_focus_cb()
+
+    def browse_sample_pack_file(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self.parent, "Multi-Sample Ses Paketi Seç", "", "Piano Studio Paketi (*.pspk);;Tüm Dosyalar (*)"
+        )
+        if path:
+            self.engine_view.routing_panel.inp_pack_path.setText(path)
+            self.global_settings["sample_pack_path"] = path
+            self._save_settings_cb()
+            self.reload_sample_pack()
+        self._clear_focus_cb()
+
+    def reload_sample_pack(self) -> None:
+        rp = self.engine_view.routing_panel
+        preferred = rp.inp_pack_path.text().strip() or self.global_settings.get("sample_pack_path", "")
+        ok = self.custom_driver.reload_default_pack(preferred_path=preferred, async_load=True)
+        status = self.custom_driver.get_pack_status()
+        rp.update_pack_status(status)
+        if ok and self.global_settings.get("driver_mode", "multisample") == "multisample":
+            self.top_bar.lbl_driver_badge.setText("🎹 Aktif: Multi-Sample Piyano (C++)")
+            self.top_bar.lbl_driver_badge.setStyleSheet(
+                "background-color: #2a9d8f; color: #fff; padding: 4px 10px; border-radius: 4px; font-weight: bold;"
+            )
+            QTimer.singleShot(700, lambda: rp.update_pack_status(self.custom_driver.get_pack_status()))
         self._clear_focus_cb()
 
     def browse_sfz_file(self) -> None:
@@ -181,11 +217,13 @@ class AudioController:
             self.stop_sfizz_cleanly()
             err_detail = self.sfizz_manager.read_error_tail()
             QMessageBox.critical(self.parent, "Hata", f"sfizz kapandı.\n\nDetay:\n{err_detail}")
-            self.switch_driver_easy("custom_synth")
+            self.switch_driver_easy("multisample")
             return
         badge = self.top_bar.lbl_driver_badge
         badge.setText("🎼 Aktif: SFZ + 🎛️ Pedalboard FX")
-        badge.setStyleSheet("background-color: #06d6a0; color: #000; padding: 4px 10px; border-radius: 4px; font-weight: bold;")
+        badge.setStyleSheet(
+            "background-color: #06d6a0; color: #000; padding: 4px 10px; border-radius: 4px; font-weight: bold;"
+        )
         self.refresh_audio_targets_ui()
         self.apply_global_audio_output()
         cmb_midi = self.engine_view.routing_panel.cmb_midi_port
@@ -202,24 +240,16 @@ class AudioController:
         self._sync_pedals_cb()
         self._route_sfizz_through_pedalboard_bridge()
 
-    # --- Akustik Tasarım & Piano162 V2 ---
-    def on_acoustic_param_changed(self, key: str, value: int, realtime_only: bool) -> None:
-        self.global_settings["synth_acoustic_params"][key] = int(value)
-        if realtime_only:
-            self.custom_driver.acoustic_params[key] = int(value)
-            if key in STEREO_REALTIME_KEYS:
-                self.custom_driver.refresh_active_voices_stereo_pan()
-            if key == "reverb_room":
-                self.custom_driver.update_params({"reverb_room": int(value)})
-            self._settings_save_timer.start()
-        else:
-            self.synth_debounce_timer.start(120)
+    # --- Multi-Sample Gerçek Zamanlı Parametreler & Pedalboard FX ---
+    def on_sampler_param_changed(self, key: str, value: int) -> None:
+        self.global_settings["sampler_params"][key] = int(value)
+        self.custom_driver.sampler_params[key] = int(value)
+        self._settings_save_timer.start()
 
     def on_stereo_perspective_changed(self, idx: int) -> None:
         val = 1 if int(idx) == 1 else 0
-        self.global_settings["synth_acoustic_params"]["stereo_perspective"] = val
-        self.custom_driver.acoustic_params["stereo_perspective"] = val
-        self.custom_driver.refresh_active_voices_stereo_pan()
+        self.global_settings["sampler_params"]["stereo_perspective"] = val
+        self.custom_driver.sampler_params["stereo_perspective"] = val
         self._save_settings_cb()
         self._clear_focus_cb()
 
@@ -229,8 +259,8 @@ class AudioController:
             QTimer.singleShot(i * 360 + 300, lambda n=note: self._trigger_note_cb(n, False, 0, from_sequencer=True))
         self._clear_focus_cb()
 
-    def commit_synth_params_to_engine(self) -> None:
-        self.custom_driver.update_params(self.global_settings["synth_acoustic_params"])
+    def commit_sampler_params_to_engine(self) -> None:
+        self.custom_driver.update_params(self.global_settings["sampler_params"])
         self._save_settings_cb()
 
     def on_fx_param_changed(self, key: str, val: int) -> None:

@@ -225,7 +225,6 @@ class KeyboardBackupController:
             self._repopulate_combo(self.calib_ctrl.view.cmb_calib_profile, self.calib_ctrl.calib_profiles)
 
             rp = self.audio_ctrl.engine_view.routing_panel
-            self._repopulate_combo(rp.cmb_sound_profile, self.profile_repos["sound"].scan())
             self._repopulate_combo(rp.cmb_fx_profile, self.profile_repos["fx"].scan())
 
             self._on_zip_imported_cb()

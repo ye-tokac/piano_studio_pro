@@ -96,12 +96,6 @@
 
 ## 3. Ses ve DSP Motorları (`src/audio/`)
 
-### `src/audio/cpp_dsp.py`
-> Faust/C++ Native DSP Köprüsü, 64-Sample Lookahead Limiter ve Örneklem Hızı Yardımcıları.
-
-**Public Functions:**
-- `get_native_samplerate(device: Any = None) -> int`
-
 ### `src/audio/engine_router.py`
 > Ses çıkış tarama, PipeWire/PulseAudio yönlendirme ve sfizz süreç yöneticisi (PyQt6 bağımsız).
 
@@ -142,22 +136,6 @@
   - `update_params(new_params: dict[str, Any]) -> None`
   - `process_stereo_inplace(mix_l: np.ndarray, mix_r: np.ndarray, reset: bool = False) -> None`
 
-### `src/audio/piano162/hybrid_engine.py`
-> Piano in 162 (Steinway Model B) çalışma zamanı V2 Hibrit Sentez Motoru.
-
-#### `class Piano162HybridV2Engine`
-*`piano162_v2_model.npz` dosyasından 48-harmonikli + 120ms atak artıklı dalga tablosu üretir.*
-- **Methods:**
-  - `__init__(npz_path: str) -> None`
-  - `load(npz_path: str) -> Optional['Piano162HybridV2Engine']`
-  - `get_note_gain_mul(note: int) -> float`
-  - `get_t60_sec(note: int, default_t60: float, sustain_setting_norm: float) -> float`
-  - `compute_velocity_and_filter(note: int, vel_norm: float, sr: int, bright_param: float) -> tuple[float, float, float, float, float]`
-  - `synthesize_string_pair(note: int, sr: int, string_len: int, env_step: int, t_uint32: np.ndarray, t_env: np.ndarray, sin_table: np.ndarray, acoustic_params: dict[str, Any]) -> Optional[tuple[np.ndarray, np.ndarray, int, int]]`
-
-**Public Functions:**
-- `resample_fft(sig: np.ndarray, src_sr: int, dst_sr: int) -> np.ndarray`
-
 ### `src/audio/sample_exporter.py`
 > Fiziksel sentezleyici için kuru (FX'siz) ve -72 dBFS eşikli WAV dışa aktarım modülü.
 
@@ -171,6 +149,70 @@
 - `build_export_plan(modes: Sequence[str], layers: Sequence[Tuple[str, int]], base_params: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]`
 - `export_synth_dataset(render_fn: RenderFn, out_dir: str, modes: Sequence[str], layers: Optional[Sequence[Tuple[str, int]]] = None, base_params: Optional[Dict[str, Any]] = None, threshold_db: float = DEFAULT_SILENCE_THRESHOLD_DB, progress_cb: Optional[ProgressCb] = None) -> Dict[str, int]`
 
+### `src/audio/sampler/cpp_sampler_kernel.py`
+> C++ multi-sample DSP köprüsü, ctypes yapıları, örneklem hızı sorgusu ve NumPy yedeği.
+
+**Public Functions:**
+- `get_native_samplerate(device: Any = None) -> int`
+- `get_or_compile_sampler_cpp() -> Optional[ctypes.CDLL]`
+- `render_sampler_voices_numpy(voices: list[dict[str, Any]], mix_l: np.ndarray, mix_r: np.ndarray, frames: int, poly_start: float, poly_end: float, sustain_level: float, sostenuto_level: float, rel_mul: float, retrig_mul: float, half_mul: float, use_half: bool) -> list[dict[str, Any]]`
+
+### `src/audio/sampler/driver.py`
+> MultiSamplePianoDriver: C++ 4-nokta Hermite stereo multi-sample piyano ses sürücüsü.
+
+#### `class MultiSamplePianoDriver`
+*C++ stereo multi-sample ve Pedalboard FX destekli piyano ses sürücüsü.*
+- **Methods:**
+  - `__init__(pack_path: str = '', auto_load: bool = True, async_load: bool = True) -> None`
+  - `has_pack() -> bool`
+  - `load_sample_pack(pack_path: str, async_load: bool = True) -> bool`
+  - `reload_default_pack(preferred_path: str = '', async_load: bool = True) -> bool`
+  - `get_pack_status() -> dict[str, Any]`
+  - `update_params(params: dict[str, Any]) -> None`
+  - `update_fx_params(fx_p: dict[str, Any]) -> None`
+  - `prewarm_notes(notes_iterable: Iterable[int]) -> None`
+  - `start(device: Any = None) -> bool`
+  - `stop() -> None`
+  - `panic_all_notes_off() -> None`
+  - `note_on(note: int, vel: int) -> None`
+  - `note_off(note: int) -> None`
+  - `set_cc(cc: int, val: int) -> None`
+  - `render_events_offline_to_wav(events: list[dict[str, Any]], out_wav: str, bypass_fx: bool = False, stop_threshold_db: Optional[float] = None, max_duration_sec: Optional[float] = None, min_duration_sec: float = 0.25, trim_leading: bool = False, **kwargs: Any) -> bool`
+
+### `src/audio/sampler/offline_renderer.py`
+> Multi-Sample piyano motoru için çevrimdışı (offline) WAV işleyici.
+
+**Public Functions:**
+- `create_offline_sampler_driver(source_driver: Any, bypass_fx: bool = False) -> Any`
+- `dispatch_offline_sampler_event(driver: Any, ev: dict[str, Any]) -> None`
+- `render_events_offline_to_wav(source_driver: Any, events: list[dict[str, Any]], out_wav: str, bypass_fx: bool = False, stop_threshold_db: Optional[float] = None, max_duration_sec: Optional[float] = None, min_duration_sec: float = 0.25, trim_leading: bool = False, **_unused: Any) -> bool`
+
+### `src/audio/sampler/sample_pack.py`
+> Multi-Sample piyano paketi (.pspk) okuyucu, RAM bankası ve nota/velocity eşleyici.
+
+#### `class SampleClip`
+*RAM'de int16 stereo olarak tutulan tek bir nota/velocity örneği.*
+- **Fields:** `root_note: int`, `vel_center: float`, `sr: int`, `left: np.ndarray`, `right: np.ndarray`, `gain: float`
+
+#### `class MultiSampleBank`
+*`.pspk` arşivinden stereo örnekleri RAM'e yükler ve 88 tuşa eşler.*
+- **Methods:**
+  - `__init__(pack_path: str, async_load: bool = True) -> None`
+  - `load_all_sync() -> None`
+  - `close() -> None`
+  - `resolve_note_layers(midi_note: int, vel_norm: float, target_sr: int) -> Optional[tuple[SampleClip, float, Optional[SampleClip], float, float]]`
+  - `get_status_dict() -> dict[str, Any]`
+
+**Public Functions:**
+- `find_default_sample_pack() -> str`
+
+### `src/audio/sampler/voice_engine.py`
+> Multi-Sample piyano motoru gerçek zamanlı komut işleyicisi ve ses callback çekirdeği.
+
+**Public Functions:**
+- `process_sampler_commands(driver: Any) -> None`
+- `sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_info: Any, status: Any) -> None`
+
 ### `src/audio/sfizz_bridge.py`
 > SFZ Motoru (sfizz_jack) sesini yakalayıp Pedalboard efekt zincirinden geçiren köprü.
 
@@ -181,81 +223,6 @@
   - `start(device: Any = None, pa_sink: Optional[str] = None) -> bool`
   - `stop() -> None`
   - `shutdown() -> None`
-
-### `src/audio/synth/command_processor.py`
-> Gerçek zamanlı ses motoru komut kuyruğu işleyicisi (note_on, note_off, cc, panic).
-
-**Public Functions:**
-- `process_commands(driver: Any) -> None`
-
-### `src/audio/synth/driver.py`
-> CustomSynthAudioDriver cephesi: fiziksel + hibrit V2 piyano sentezleyici sürücüsü.
-
-#### `class CustomSynthAudioDriver`
-*C++/Faust DSP, Pedalboard Master Rack ve Piano162 V2 destekli piyano ses sürücüsü.*
-- **Methods:**
-  - `__init__(prewarm: bool = True) -> None`
-  - `set_hybrid_v2_enabled(enabled: bool, rebuild: bool = True) -> None`
-  - `update_fx_params(fx_p: dict[str, Any]) -> None`
-  - `refresh_active_voices_stereo_pan() -> None`
-  - `update_params(acoustic_p: dict[str, Any]) -> None`
-  - `prewarm_notes(notes_iterable: Iterable[int]) -> None`
-  - `get_or_synthesize_string(note: int, target_ver: Optional[int] = None) -> tuple[np.ndarray, np.ndarray]`
-  - `start(device: Any = None) -> bool`
-  - `stop() -> None`
-  - `panic_all_notes_off() -> None`
-  - `note_on(note: int, vel: int) -> None`
-  - `note_off(note: int) -> None`
-  - `set_cc(cc: int, val: int) -> None`
-  - `render_events_offline_to_wav(events: list[dict[str, Any]], out_wav: str, bypass_fx: bool = False, mute_strings: bool = False, mech_overrides: Optional[dict[str, Any]] = None, stop_threshold_db: Optional[float] = None, max_duration_sec: Optional[float] = None, min_duration_sec: float = 0.25, trim_leading: bool = False) -> bool`
-
-### `src/audio/synth/dsp_tables.py`
-> Ses tahtası IR, modal ahşap rezonatör, mekanik ses bankaları ve gecikme tamponları.
-
-**Public Functions:**
-- `convolve_with_soundboard(sig: np.ndarray, sb_ir_short: np.ndarray, wet: float = 0.55) -> np.ndarray`
-- `modal_wood_resonator(exc: np.ndarray, sr: int, modes: list[tuple[float, float, float]]) -> np.ndarray`
-- `build_dsp_tables(sr: int, blocksize: int, look_len: int, sin_table: Optional[np.ndarray] = None) -> dict[str, Any]`
-
-### `src/audio/synth/fdn_reverb.py`
-> C++ DSP kütüphanesi yokken devreye giren NumPy FDN Reverb yedek bloğu.
-
-**Public Functions:**
-- `apply_fdn_reverb(mix_l: np.ndarray, mix_r: np.ndarray, frames: int, rev_amount: float, sustain_level: float, rev_buffers: list[np.ndarray], rev_delays: list[int], rev_ptrs: list[int], rev_lp_hist: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]`
-
-### `src/audio/synth/hammer_model.py`
-> Stulov keçe çekiç darbesi ve köprü/dubleks ahşap rezonans modeli.
-
-**Public Functions:**
-- `synthesize_hammer_thump(driver: Any, note: int, f0: float, key_pos: float, high_t_ness: float, nyquist_limit: float, hammer_raw: float, treble_bell: float, warmth_raw: float, body_wave: np.ndarray, bright_wave: np.ndarray) -> None`
-
-### `src/audio/synth/offline_renderer.py`
-> Çevrimdışı (offline) WAV işleme sürücüsü.
-
-**Public Functions:**
-- `create_offline_driver(source_driver: Any, events: list[dict[str, Any]], bypass_fx: bool = False, mute_strings: bool = False, mech_overrides: Optional[dict[str, Any]] = None) -> Any`
-- `dispatch_offline_event(driver: Any, ev: dict[str, Any]) -> None`
-- `render_events_offline_to_wav(source_driver: Any, events: list[dict[str, Any]], out_wav: str, bypass_fx: bool = False, mute_strings: bool = False, mech_overrides: Optional[dict[str, Any]] = None, stop_threshold_db: Optional[float] = None, max_duration_sec: Optional[float] = None, min_duration_sec: float = 0.25, trim_leading: bool = False) -> bool`
-
-### `src/audio/synth/stereo_field.py`
-> Sabit-güçlü stereo sahne genişliği, dinleyici perspektifi ve pedal pan hesapları.
-
-**Public Functions:**
-- `get_signed_stereo_width(acoustic_params: dict[str, Any]) -> float`
-- `compute_note_stereo_pan(acoustic_params: dict[str, Any], note: int, is_mech: bool = False) -> tuple[float, float]`
-- `compute_pedal_stereo_pan(acoustic_params: dict[str, Any], cc: int) -> tuple[float, float]`
-
-### `src/audio/synth/string_synthesizer.py`
-> Fiziksel tel modeli dalga tablosu sentezleyicisi (soft/hard çift uyarma + ses tahtası + çekiç).
-
-**Public Functions:**
-- `synthesize_physical_string_pair(driver: Any, note: int) -> tuple[np.ndarray, np.ndarray, int, int]`
-
-### `src/audio/synth/voice_engine.py`
-> Gerçek zamanlı ses geri-çağırım (audio callback) çekirdeği.
-
-**Public Functions:**
-- `audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_info: Any, status: Any) -> None`
 
 ## 4. MIDI, Klavye Köprüsü ve Parça Ayrıştırıcı (`src/midi/`)
 
@@ -675,17 +642,6 @@
 - **Methods:**
   - `__init__(current_step_provider: Callable[[], int], parent: QWidget = None) -> None`
 
-### `src/ui/views/acoustic_design_panel.py`
-> Fiziksel piyano akustiği, stereo perspektif ve mekanik tasarım sürgüleri paneli.
-
-#### `class AcousticDesignPanel(QWidget)`
-*Tel, zarf, stereo sahne ve mekanik tasarım parametre sürgüleri.*
-- **Signals:** `param_changed(str, int, bool)`, `perspective_changed(int)`, `test_stereo_stage_requested()`
-- **Methods:**
-  - `__init__(acoustic_params: Dict[str, int], parent: QWidget = None) -> None`
-  - `set_all_extreme(checked: bool) -> None`
-  - `apply_params_dict(params: Dict[str, int]) -> None`
-
 ### `src/ui/views/base_keyboard_view.py`
 > Temel bilgisayar klavyesi haritası, üç pedal ayarı, nota toleransı ve ZIP yedekleme görünümü.
 
@@ -706,21 +662,22 @@
   - `set_form_row_visible(field_widget: QWidget, visible: bool) -> None`
 
 ### `src/ui/views/engine_routing_panel.py`
-> Ses motoru seçimi, çıkış hedefi, Piano162 V2 ve ses/FX profil yönetim sol paneli.
+> Ses motoru seçimi, çıkış hedefi, Multi-Sample ses paketi ve FX profil yönetim sol paneli.
 
 #### `class EngineRoutingPanel(QWidget)`
-*Ses motoru sürücü seçimi, çıkış aygıtı, SFZ, V2 Hibrit ve profil barları.*
-- **Signals:** `driver_selected(str)`, `audio_target_changed()`, `refresh_audio_targets_requested()`, `browse_sfz_requested()`, `midi_out_port_changed(str)`, `sound_profile_changed(str)`, `save_sound_profile_requested()`, `delete_sound_profile_requested()`, `export_88_wav_requested()`, `hybrid_v2_toggled(bool)`, `hybrid_v2_preset_requested(str)`, `fx_profile_changed(str)`, `save_fx_profile_requested()`, `delete_fx_profile_requested()`, `reset_fx_requested()`, `extreme_mode_toggled(bool)`, `reset_synth_requested()`
+*Ses motoru sürücü seçimi, çıkış aygıtı, .pspk paketi, SFZ ve FX profil barları.*
+- **Signals:** `driver_selected(str)`, `audio_target_changed()`, `refresh_audio_targets_requested()`, `browse_sample_pack_requested()`, `reload_sample_pack_requested()`, `browse_sfz_requested()`, `midi_out_port_changed(str)`, `export_88_wav_requested()`, `fx_profile_changed(str)`, `save_fx_profile_requested()`, `delete_fx_profile_requested()`, `reset_fx_requested()`
 - **Methods:**
-  - `__init__(sfz_path: str, midi_ports: List[str], sound_profiles: List[str], active_sound_profile: str, fx_profiles: List[str], active_fx_profile: str, has_v2: bool, v2_enabled: bool, parent: QWidget = None) -> None`
+  - `__init__(sample_pack_path: str, pack_status: Dict[str, Any], sfz_path: str, midi_ports: List[str], fx_profiles: List[str], active_fx_profile: str, parent: QWidget = None) -> None`
+  - `update_pack_status(status: Dict[str, Any]) -> None`
 
 ### `src/ui/views/engine_studio_view.py`
-> Ses Motoru & Efekt Stüdyosu sekmesi (sol yönlendirme + sağ akustik/FX alt sekmeleri).
+> Ses Motoru & Efekt Stüdyosu sekmesi (sol yönlendirme + sağ Multi-Sample/FX alt sekmeleri).
 
 #### `class EngineStudioView(QWidget)`
-*Ses motoru yönlendirme, fiziksel akustik tasarım ve Pedalboard FX rafını birleştirir.*
+*Ses motoru yönlendirme, Multi-Sample ayarları ve Pedalboard FX rafını birleştirir.*
 - **Methods:**
-  - `__init__(sfz_path: str, midi_ports: List[str], sound_profiles: List[str], active_sound_profile: str, fx_profiles: List[str], active_fx_profile: str, has_v2: bool, v2_enabled: bool, acoustic_params: Dict[str, int], fx_params: Dict[str, int], parent: QWidget = None) -> None`
+  - `__init__(sample_pack_path: str, pack_status: Dict[str, Any], sfz_path: str, midi_ports: List[str], fx_profiles: List[str], active_fx_profile: str, sampler_params: Dict[str, int], fx_params: Dict[str, int], parent: QWidget = None) -> None`
 
 ### `src/ui/views/fx_rack_panel.py`
 > Spotify Pedalboard efekt grafikleri ve bildirimsel sürgü/anahtar rafı paneli.
@@ -759,6 +716,16 @@
 - **Signals:** `pc_vel_item_edited(QTableWidgetItem)`, `add_pc_vel_requested()`, `del_pc_vel_requested()`, `midi_offset_item_edited(QTableWidgetItem)`, `add_midi_offset_requested()`, `del_midi_offset_requested()`, `custom_map_item_edited(QTableWidgetItem)`, `pick_custom_key_requested()`, `add_custom_map_requested()`, `del_custom_map_requested()`
 - **Methods:**
   - `__init__(parent: QWidget = None) -> None`
+
+### `src/ui/views/sampler_settings_panel.py`
+> Multi-Sample piyano motoru gerçek zamanlı ton, zarf ve stereo perspektif ayar paneli.
+
+#### `class SamplerSettingsPanel(QWidget)`
+*Multi-Sample piyano motoru için hafif, gerçek zamanlı ton/zarf/stereo kontrolleri.*
+- **Signals:** `param_changed(str, int)`, `perspective_changed(int)`, `test_stereo_stage_requested()`, `reset_sampler_requested()`
+- **Methods:**
+  - `__init__(sampler_params: Dict[str, int], parent: QWidget = None) -> None`
+  - `apply_params_dict(params: Dict[str, int]) -> None`
 
 ### `src/ui/views/sidebar.py`
 > Sol çalışma modu gezinti menüsü (Sidebar).
@@ -831,10 +798,10 @@
   - `delete_ab_profile_for_current_piece(from_waterfall: bool = False) -> None`
 
 ### `src/ui/controllers/audio_controller.py`
-> Ses motoru yönlendirme, SFZ köprüsü ve gerçek zamanlı parametre aktarım denetleyicisi.
+> Ses motoru yönlendirme, Multi-Sample ses paketi, SFZ köprüsü ve gerçek zamanlı FX denetleyicisi.
 
 #### `class AudioController`
-*Ses sürücüsü geçişi, çıkış aygıtları, akustik tasarım ve Pedalboard FX yönetimi.*
+*Ses sürücüsü geçişi, çıkış aygıtları, Multi-Sample paketi ve Pedalboard FX yönetimi.*
 - **Methods:**
   - `__init__(parent: QWidget, global_settings: Dict[str, Any], profile_repos: Dict[str, Any], custom_driver: Any, metronome: Any, sfizz_manager: SfizzProcessManager, save_settings_cb: Callable[[], None], clear_focus_cb: Callable[[], None], sync_pedals_cb: Callable[[], None], trigger_note_cb: Callable[..., None], get_midi_ports_cb: Callable[[], List[str]], select_midi_port_cb: Callable[[str], None]) -> None`
   - `attach_views(engine_view: Any, top_bar: Any) -> None`
@@ -842,11 +809,13 @@
   - `apply_global_audio_output() -> None`
   - `stop_sfizz_cleanly() -> None`
   - `switch_driver_easy(mode: str) -> None`
+  - `browse_sample_pack_file() -> None`
+  - `reload_sample_pack() -> None`
   - `browse_sfz_file() -> None`
-  - `on_acoustic_param_changed(key: str, value: int, realtime_only: bool) -> None`
+  - `on_sampler_param_changed(key: str, value: int) -> None`
   - `on_stereo_perspective_changed(idx: int) -> None`
   - `test_stereo_stage_sweep() -> None`
-  - `commit_synth_params_to_engine() -> None`
+  - `commit_sampler_params_to_engine() -> None`
   - `on_fx_param_changed(key: str, val: int) -> None`
   - `commit_fx_params_to_engine() -> None`
 
@@ -1096,19 +1065,14 @@
   - `del_custom_key_map() -> None`
 
 ### `src/ui/controllers/sound_fx_profile_controller.py`
-> Fiziksel ses tasarımı ve Pedalboard FX profil/önayar yönetimi denetleyicisi.
+> Multi-Sample ayar sıfırlama ve Pedalboard FX profil/önayar yönetimi denetleyicisi.
 
 #### `class SoundFxProfileController`
-*Ses ve FX profillerini (CRUD, sıfırlama, Piano162 V2 önayarları) yönetir.*
+*Multi-Sample ayar sıfırlama ve Pedalboard FX profillerini (CRUD) yönetir.*
 - **Methods:**
   - `__init__(parent: QWidget, global_settings: Dict[str, Any], profile_repos: Dict[str, Any], custom_driver: Any, audio_ctrl: Any, save_settings_cb: Callable[[], None], clear_focus_cb: Callable[[], None]) -> None`
   - `attach_view(engine_view: Any) -> None`
-  - `reset_synth_params() -> None`
-  - `on_hybrid_v2_toggled(checked: bool) -> None`
-  - `apply_hybrid_v2_preset(preset_key: str) -> None`
-  - `on_sound_profile_changed(name: str) -> None`
-  - `save_new_sound_profile() -> None`
-  - `delete_selected_sound_profile() -> None`
+  - `reset_sampler_params() -> None`
   - `on_fx_profile_changed(name: str) -> None`
   - `save_new_fx_profile() -> None`
   - `delete_selected_fx_profile() -> None`

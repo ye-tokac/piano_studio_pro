@@ -25,9 +25,6 @@ from PyQt6.QtWidgets import (
 from src.audio.engine_router import get_pulse_default_monitor
 from src.audio.sample_exporter import (
     DEFAULT_SILENCE_THRESHOLD_DB,
-    EXPORT_MODES,
-    EXPORT_MODE_COMBINED,
-    EXPORT_MODE_MECHANICAL,
     EXPORT_MODE_PIANO,
     VELOCITY_LAYERS_SINGLE,
     VELOCITY_LAYERS_TRIPLE,
@@ -79,7 +76,7 @@ class ExportController:
 
         sfz_path = self.engine_view.routing_panel.inp_sfz_path.text().strip()
         if (
-            self.global_settings.get("driver_mode", "custom_synth") == "sfizz_builtin"
+            self.global_settings.get("driver_mode", "multisample") == "sfizz_builtin"
             and os.path.exists(sfz_path)
             and shutil.which("sfizz_render")
         ):
@@ -117,22 +114,11 @@ class ExportController:
 
     def _prompt_synth_export_options(self) -> Optional[Tuple[List[str], List[Tuple[str, int]]]]:
         dlg = QDialog(self.parent)
-        dlg.setWindowTitle("Fiziksel Sentezleyici WAV Dışa Aktarım")
+        dlg.setWindowTitle("Multi-Sample Piyano WAV Dışa Aktarım")
         layout = QFormLayout(dlg)
         info = QLabel("Tüm efektler (Pedalboard/Reverb) kapalıdır; kayıt -72 dBFS eşiğinde kesilir.")
         info.setWordWrap(True)
         layout.addRow(info)
-
-        cmb_mode = QComboBox(dlg)
-        mode_map: List[Tuple[str, List[str]]] = [
-            ("Tümü (Piyano / Mekanik / Mekanik+Piyano)", list(EXPORT_MODES)),
-            ("Sadece Piyano (Mekanik Kapalı)", [EXPORT_MODE_PIANO]),
-            ("Sadece Mekanik Sesler (İzole)", [EXPORT_MODE_MECHANICAL]),
-            ("Mekanik + Piyano (Birleşik)", [EXPORT_MODE_COMBINED]),
-        ]
-        for label, _modes in mode_map:
-            cmb_mode.addItem(label)
-        layout.addRow("Ses Ayrımı:", cmb_mode)
 
         cmb_vel = QComboBox(dlg)
         vel_map = [
@@ -149,9 +135,16 @@ class ExportController:
         layout.addRow(buttons)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return None
-        return mode_map[cmb_mode.currentIndex()][1], vel_map[cmb_vel.currentIndex()][1]
+        return [EXPORT_MODE_PIANO], vel_map[cmb_vel.currentIndex()][1]
 
     def export_all_synth_notes_to_wav(self) -> None:
+        if not self.custom_driver.has_pack:
+            QMessageBox.warning(
+                self.parent,
+                "Ses Paketi Yok",
+                "88 tuş WAV dışa aktarımı için önce bir Multi-Sample ses paketi (.pspk) yüklenmelidir.",
+            )
+            return
         selection = self._prompt_synth_export_options()
         if selection is None:
             return
@@ -160,12 +153,12 @@ class ExportController:
         if not out_dir:
             return
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        target_dir = os.path.join(out_dir, f"synth_export_{stamp}")
-        base_params = self.custom_driver.acoustic_params.copy()
+        target_dir = os.path.join(out_dir, f"piano_export_{stamp}")
+        base_params = self.custom_driver.sampler_params.copy()
         total_cnt = len(build_export_plan(modes, layers, base_params))
 
         prog = QProgressDialog("Kuru WAV örnekleri işleniyor...", "İptal", 0, total_cnt, self.parent)
-        prog.setWindowTitle("Fiziksel Sentezleyici Dışa Aktarım")
+        prog.setWindowTitle("Multi-Sample Piyano Dışa Aktarım")
         prog.setWindowModality(Qt.WindowModality.WindowModal)
         prog.setMinimumDuration(0)
 

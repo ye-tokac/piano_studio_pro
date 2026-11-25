@@ -20,8 +20,8 @@ from PyQt6.QtWidgets import (
 
 from src.audio.engine_router import SfizzProcessManager
 from src.audio.metronome import MetronomeEngine
+from src.audio.sampler.driver import MultiSamplePianoDriver
 from src.audio.sfizz_bridge import SfizzPedalboardBridge
-from src.audio.synth.driver import CustomSynthAudioDriver
 from src.midi.keyboard_bridge import CrossPlatformKeyboardBridge
 from src.midi.midi_io import MidiIOManager
 from src.midi.sequencer import SequencerPlayer
@@ -38,13 +38,12 @@ from src.ui.widgets.piano_keyboard import Piano88Widget
 from src.utils.constants import (
     CALIB_PROFILES_DIR,
     CONFIG_DIR,
-    DEFAULT_ACOUSTIC_PARAMS,
     DEFAULT_PEDALBOARD_FX_PARAMS,
+    DEFAULT_SAMPLER_PARAMS,
     FX_PROFILES_DIR,
     PIECES_DIR,
     PROFILES_DIR,
     RECORDINGS_DIR,
-    SOUND_PROFILES_DIR,
 )
 from src.utils.logger import logger
 
@@ -67,7 +66,6 @@ class PianoStudioPro(QMainWindow):
             CONFIG_DIR,
             PROFILES_DIR,
             CALIB_PROFILES_DIR,
-            SOUND_PROFILES_DIR,
             FX_PROFILES_DIR,
             RECORDINGS_DIR,
             PIECES_DIR,
@@ -87,9 +85,9 @@ class PianoStudioPro(QMainWindow):
 
         self._update_splash(85, "🔌 Ses Çıkışları ve MIDI Bağlantıları Yapılandırılıyor...")
         if self.start_hardware:
-            saved_mode = self.global_settings.get("driver_mode", "custom_synth")
-            if saved_mode not in ("custom_synth", "sfizz_builtin", "carla_external"):
-                saved_mode = "custom_synth"
+            saved_mode = self.global_settings.get("driver_mode", "multisample")
+            if saved_mode == "custom_synth" or saved_mode not in ("multisample", "sfizz_builtin", "carla_external"):
+                saved_mode = "multisample"
             self.audio_ctrl.switch_driver_easy(saved_mode)
         self._update_splash(98, "✨ Stüdyo Sahnesi Hazırlanıyor...")
 
@@ -115,12 +113,12 @@ class PianoStudioPro(QMainWindow):
                 logger.info(f"Açılış ekranı güncellemesi atlandı: {exc}")
 
     def _init_services(self) -> None:
-        self.custom_driver = CustomSynthAudioDriver()
-        if self.custom_driver.hybrid_v2_engine is not None:
-            self.custom_driver.set_hybrid_v2_enabled(
-                bool(self.global_settings.get("piano162_v2_enabled", True)), rebuild=False
-            )
-        self.custom_driver.update_params(self.global_settings.get("synth_acoustic_params", DEFAULT_ACOUSTIC_PARAMS))
+        self.custom_driver = MultiSamplePianoDriver(
+            pack_path=str(self.global_settings.get("sample_pack_path", "")),
+            auto_load=True,
+            async_load=True,
+        )
+        self.custom_driver.update_params(self.global_settings.get("sampler_params", DEFAULT_SAMPLER_PARAMS))
         self.custom_driver.update_fx_params(self.global_settings.get("pedalboard_fx_params", DEFAULT_PEDALBOARD_FX_PARAMS))
         self.sfizz_fx_bridge = SfizzPedalboardBridge(self.custom_driver.fx_rack)
         self.sfizz_manager = SfizzProcessManager(self.sfizz_fx_bridge)

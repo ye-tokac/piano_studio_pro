@@ -10,13 +10,11 @@ from typing import Any, Optional
 from src.utils.constants import (
     CALIB_PROFILES_DIR,
     CONFIG_DIR,
-    DEFAULT_ACOUSTIC_PARAMS,
     DEFAULT_CALIB_PROFILE,
     DEFAULT_PEDALBOARD_FX_PARAMS,
     DEFAULT_PROFILE,
     FX_PROFILES_DIR,
     PROFILES_DIR,
-    SOUND_PROFILES_DIR,
 )
 from src.utils.logger import logger
 
@@ -211,11 +209,9 @@ def build_default_profile_repositories(
     """Standart dizinlere bağlı tüm profil depolarını oluşturur."""
     profiles_dir = PROFILES_DIR if config_dir == CONFIG_DIR else os.path.join(config_dir, "profiles")
     calib_dir = CALIB_PROFILES_DIR if config_dir == CONFIG_DIR else os.path.join(config_dir, "calibration_profiles")
-    sound_dir = SOUND_PROFILES_DIR if config_dir == CONFIG_DIR else os.path.join(config_dir, "sound_profiles")
     fx_dir = FX_PROFILES_DIR if config_dir == CONFIG_DIR else os.path.join(config_dir, "fx_profiles")
     return {
         "scene": SceneProfileRepository(config_dir=config_dir, legacy_profiles_dir=profiles_dir),
         "calib": JsonProfileRepository(calib_dir, DEFAULT_CALIB_PROFILE, "Kalibrasyon profili"),
-        "sound": JsonProfileRepository(sound_dir, DEFAULT_ACOUSTIC_PARAMS, "Ses profili"),
         "fx": JsonProfileRepository(fx_dir, DEFAULT_PEDALBOARD_FX_PARAMS, "FX profili", BUILTIN_FX_PRESETS),
     }

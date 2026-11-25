@@ -8,7 +8,6 @@ import zipfile
 BACKUP_SUBDIRS: tuple[str, ...] = (
     "profiles",
     "calibration_profiles",
-    "sound_profiles",
     "fx_profiles",
     "recordings",
     "pieces",
