@@ -161,10 +161,11 @@ void process_master_limiter_cpp(
     float env = *lim_env_ptr;
     float g_smooth = *lim_gain_smooth_ptr;
     int32_t l_ptr = *look_ptr;
-    const float ceiling = 0.90f;
-    const float rel_mul = 0.9993f;
-    const float g_atk_c = 1.0f / (float)(look_len > 4 ? look_len : 32);
-    const float g_rel_c = 0.0015f;
+    const float ceiling = 0.88f;
+    const float rel_mul = 0.99965f;
+    // 64-sample lookahead içinde hedefe %99+ ulaşan sıfır-overshoot atak + yumuşak bırakma
+    const float g_atk_c = (look_len > 4) ? (5.0f / (float)look_len) : 0.15f;
+    const float g_rel_c = 0.00035f;
 
     for (int32_t i = 0; i < frames; ++i) {
         float in_l = std::isfinite(mix_l[i]) ? mix_l[i] : 0.0f;
@@ -185,10 +186,11 @@ void process_master_limiter_cpp(
 
         float ol = delayed_l * g_smooth;
         float or_val = delayed_r * g_smooth;
-        if (ol > 0.93f) ol = 0.93f + 0.05f * std::tanh((ol - 0.93f) / 0.05f);
-        else if (ol < -0.93f) ol = -0.93f - 0.05f * std::tanh((-ol - 0.93f) / 0.05f);
-        if (or_val > 0.93f) or_val = 0.93f + 0.05f * std::tanh((or_val - 0.93f) / 0.05f);
-        else if (or_val < -0.93f) or_val = -0.93f - 0.05f * std::tanh((-or_val - 0.93f) / 0.05f);
+        // Sadece olağanüstü zirveler için çok yumuşak koruyucu tavan
+        if (ol > 0.95f) ol = 0.95f + 0.04f * std::tanh((ol - 0.95f) / 0.04f);
+        else if (ol < -0.95f) ol = -0.95f - 0.04f * std::tanh((-ol - 0.95f) / 0.04f);
+        if (or_val > 0.95f) or_val = 0.95f + 0.04f * std::tanh((or_val - 0.95f) / 0.04f);
+        else if (or_val < -0.95f) or_val = -0.95f - 0.04f * std::tanh((-or_val - 0.95f) / 0.04f);
 
         mix_l[i] = ol;
         mix_r[i] = or_val;

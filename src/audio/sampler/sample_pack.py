@@ -51,7 +51,7 @@ def _extend_pedal_resonance_tail(
     sr: int,
     target_sec: float = 4.2,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Kısa kesilmiş `pedal_down` klibinin gerçek açık-tel uğultusunu doğal üssel sönümle uzatır."""
+    """Kısa kesilmiş `pedal_down` klibini periyodik dalgalanma olmadan doğal spektral kuyrukla uzatır."""
     n = len(left_i16)
     target_n = int(sr * target_sec)
     if n >= int(sr * 2.5) or n < int(sr * 0.7):
@@ -60,52 +60,63 @@ def _extend_pedal_resonance_tail(
     l_f = left_i16.astype(np.float32) / INT16_SCALE
     r_f = right_i16.astype(np.float32) / INT16_SCALE
 
-    # Klibin 0.40s .. (son - 0.12s) arasındaki gerçek açık-tel rezonans gövdesini al
-    seg_start = int(sr * 0.40)
-    seg_end = max(seg_start + int(sr * 0.35), n - int(sr * 0.12))
-    seg_l = l_f[seg_start:seg_end]
-    seg_r = r_f[seg_start:seg_end]
-    seg_len = len(seg_l)
-    xfade = min(seg_len // 3, int(sr * 0.22))
-    hop = max(64, seg_len - xfade)
+    # Klibin 0.35s .. (son - 0.15s) arasındaki gerçek Steinway D açık-tel spektrumunu ölç
+    ana_s = int(sr * 0.35)
+    ana_e = max(ana_s + 2048, n - int(sr * 0.15))
+    ana_l = l_f[ana_s:ana_e]
+    ana_r = r_f[ana_s:ana_e]
+    win = np.hanning(len(ana_l)).astype(np.float64)
+    mag_l = np.abs(np.fft.rfft(ana_l.astype(np.float64) * win))
+    mag_r = np.abs(np.fft.rfft(ana_r.astype(np.float64) * win))
+    src_rms = float(np.sqrt(0.5 * (np.mean(ana_l ** 2) + np.mean(ana_r ** 2)))) + 1e-9
 
-    out_l = np.zeros(target_n, dtype=np.float32)
-    out_r = np.zeros(target_n, dtype=np.float32)
-    # Orijinal atağı (0 .. seg_end) yerleştir
-    out_l[:seg_end] = l_f[:seg_end]
-    out_r[:seg_end] = r_f[:seg_end]
+    # Hedef uzunlukta bağımsız rastgele fazlarla (sıfır periyodiklik, sıfır dalgalanma) stereo rezonans üret
+    tail_len = target_n
+    n_bins_out = tail_len // 2 + 1
+    src_freqs = np.linspace(0.0, 1.0, len(mag_l))
+    dst_freqs = np.linspace(0.0, 1.0, n_bins_out)
+    interp_l = np.interp(dst_freqs, src_freqs, mag_l)
+    interp_r = np.interp(dst_freqs, src_freqs, mag_r)
+    # 20 Hz altı DC/sub-rumble temizle, 3.5 kHz üstünü hafifçe yumuşat (doğal açık tel sıcaklığı)
+    freqs_hz = np.fft.rfftfreq(tail_len, d=1.0 / float(sr))
+    hp_mask = np.clip((freqs_hz - 24.0) / 18.0, 0.0, 1.0)
+    lp_mask = 1.0 / (1.0 + (freqs_hz / 2200.0) ** 2)
+    shape = hp_mask * lp_mask
 
-    # Çapraz geçiş penceresi
-    win_in = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, xfade, dtype=np.float32)))
-    win_out = 1.0 - win_in
+    rng = np.random.default_rng(16244100 + n)
+    ph_l = rng.uniform(0.0, 2.0 * np.pi, n_bins_out)
+    ph_r = rng.uniform(0.0, 2.0 * np.pi, n_bins_out)
+    syn_l = np.fft.irfft(interp_l * shape * np.exp(1j * ph_l), n=tail_len).astype(np.float32)
+    syn_r = np.fft.irfft(interp_r * shape * np.exp(1j * ph_r), n=tail_len).astype(np.float32)
 
-    # İlk geçişi seg_end - xfade noktasından başlatarak doğal üssel sönümle ekle
-    cursor = seg_end - xfade
-    t_decay_rate = 1.65 / float(sr)  # ~2.8 sn doğal T60
-    t_origin = float(cursor)
-    flip = False
-    while cursor < target_n:
-        rem = min(seg_len, target_n - cursor)
-        # Periyodikliği kırmak için alternatif blokta L/R fazını hafifçe çevir
-        src_l = seg_r[:rem] if flip else seg_l[:rem]
-        src_r = seg_l[:rem] if flip else seg_r[:rem]
-        flip = not flip
+    syn_rms = float(np.sqrt(0.5 * (np.mean(syn_l ** 2) + np.mean(syn_r ** 2)))) + 1e-9
+    norm = src_rms / syn_rms
+    syn_l *= norm
+    syn_r *= norm
 
-        t_rel = np.arange(rem, dtype=np.float32) + float(cursor - t_origin)
-        decay = np.exp(-t_rel * t_decay_rate).astype(np.float32)
-        chunk_l = src_l * decay
-        chunk_r = src_r * decay
+    # Orijinal atağın sonundan itibaren (0.45s .. 0.90s) 450 ms pürüzsüz çapraz geçişle birleştir
+    xf_s = int(sr * 0.45)
+    xf_e = min(n - int(sr * 0.12), int(sr * 0.90))
+    xf_len = max(64, xf_e - xf_s)
+    t_arr = np.arange(tail_len, dtype=np.float32) / float(sr)
+    # xf_s anından itibaren doğal pürüzsüz üssel sönümleme (~3.0 sn T60)
+    decay = np.exp(-np.maximum(0.0, t_arr - (xf_s / float(sr))) * 1.45).astype(np.float32)
+    syn_l *= decay
+    syn_r *= decay
 
-        ov = min(xfade, rem)
-        out_l[cursor:cursor + ov] = out_l[cursor:cursor + ov] * win_out[:ov] + chunk_l[:ov] * win_in[:ov]
-        out_r[cursor:cursor + ov] = out_r[cursor:cursor + ov] * win_out[:ov] + chunk_r[:ov] * win_in[:ov]
-        if rem > ov:
-            out_l[cursor + ov:cursor + rem] = chunk_l[ov:rem]
-            out_r[cursor + ov:cursor + rem] = chunk_r[ov:rem]
-        cursor += hop
+    out_l = np.zeros(tail_len, dtype=np.float32)
+    out_r = np.zeros(tail_len, dtype=np.float32)
+    out_l[:xf_s] = l_f[:xf_s]
+    out_r[:xf_s] = r_f[:xf_s]
+    w_in = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, xf_len, dtype=np.float32)))
+    w_out = 1.0 - w_in
+    out_l[xf_s:xf_e] = l_f[xf_s:xf_e] * w_out + syn_l[xf_s:xf_e] * w_in
+    out_r[xf_s:xf_e] = r_f[xf_s:xf_e] * w_out + syn_r[xf_s:xf_e] * w_in
+    out_l[xf_e:] = syn_l[xf_e:]
+    out_r[xf_e:] = syn_r[xf_e:]
 
-    # Son 350 ms'de tamamen sıfıra inen yumuşak fade-out
-    f_end = min(target_n // 4, int(sr * 0.35))
+    # Son 400 ms'de tamamen sıfıra inen yumuşak fade-out
+    f_end = min(tail_len // 4, int(sr * 0.40))
     if f_end > 1:
         ramp = 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, f_end, dtype=np.float32)))
         out_l[-f_end:] *= ramp

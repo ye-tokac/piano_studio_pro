@@ -18,7 +18,13 @@ def _enqueue_mech_voice(driver: Any, clip: Any, gain: float, stop_on_pedal_up: b
     if clip is None or gain <= 0.002:
         return
     if len(driver.mech_voices) >= MAX_MECH_POLYPHONY:
-        driver.mech_voices.pop(0)
+        # En eski mekaniği aniden kesmek (click) yerine yumuşakça söndür
+        for mv in driver.mech_voices:
+            if not mv.get("releasing"):
+                mv["releasing"] = True
+                break
+        if len(driver.mech_voices) >= MAX_MECH_POLYPHONY + 4:
+            driver.mech_voices.pop(0)
     driver.mech_voices.append({
         "clip": clip,
         "pos": 0.0,
@@ -73,12 +79,19 @@ def process_sampler_commands(driver: Any) -> None:
                     v["key_down"] = False
                     v["retriggered"] = True
 
-            if len(driver.voices) >= MAX_POLYPHONY:
-                driver.voices.sort(
-                    key=lambda x: (not x["retriggered"], x["key_down"], x["rel_env"] * x["sustain_env"]),
-                    reverse=True,
-                )
-                driver.voices = driver.voices[: MAX_POLYPHONY - 6]
+            if len(driver.voices) >= MAX_POLYPHONY - 4:
+                # Aniden kesme (click) yerine en kısık/en eski aktif olmayan sesleri 7 ms fade-out'a al
+                candidates = [v for v in driver.voices if not v["retriggered"]]
+                candidates.sort(key=lambda x: (x["key_down"], x["rel_env"] * x["sustain_env"]))
+                for old_v in candidates[:6]:
+                    old_v["key_down"] = False
+                    old_v["retriggered"] = True
+                if len(driver.voices) >= MAX_POLYPHONY:
+                    driver.voices.sort(
+                        key=lambda x: (not x["retriggered"], x["key_down"], x["rel_env"] * x["sustain_env"]),
+                        reverse=True,
+                    )
+                    driver.voices = driver.voices[: MAX_POLYPHONY - 1]
 
             # sustain_decay < 100 ise örnek kuyruğuna ek doğal sönümleme uygulanır
             if sus_pct >= 99.5:
@@ -190,7 +203,8 @@ def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_i
     process_sampler_commands(driver)
 
     p = driver.sampler_params
-    master_gain = max(0.0, float(p.get("master_gain", 90)) / 100.0) * 1.15
+    # Çoklu akor ve sustain yükünde clipping/overdrive önlemek için güvenli konser headroom'u
+    master_gain = max(0.0, float(p.get("master_gain", 90)) / 100.0) * 0.56
     mix_l = np.zeros(frames, dtype=np.float32)
     mix_r = np.zeros(frames, dtype=np.float32)
 
@@ -205,12 +219,11 @@ def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_i
             else rel_mul
         )
 
-        effective_poly = sum(v["rel_env"] * v["sustain_env"] for v in driver.voices if not v["retriggered"])
-        target_poly_scale = master_gain / np.sqrt(1.0 + max(0.0, effective_poly - 1.0) * 0.09)
+        # Sabit, pompalamasız kazanç (gerçek piyano gibi akor basınca seviye dalgalanmaz)
         if driver._smooth_poly_scale is None:
-            driver._smooth_poly_scale = float(target_poly_scale)
+            driver._smooth_poly_scale = float(master_gain)
         poly_start = float(driver._smooth_poly_scale)
-        poly_end = float(target_poly_scale)
+        poly_end = float(master_gain)
         driver._smooth_poly_scale = poly_end
 
         if driver.cpp_lib is not None:
