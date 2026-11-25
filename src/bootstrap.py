@@ -29,25 +29,31 @@ elif IS_WINDOWS:
     REQUIRED_PACKAGES.append("pynput")
 
 
-def _configure_qtwebengine_paths(include_chromium_flags: bool = False) -> None:
-    """PyQt6-WebEngine kaynak/dil yollarını tek merkezden yapılandırır."""
+def _configure_qtwebengine_paths(
+    include_chromium_flags: bool = False,
+    allow_system_fallback: bool = True,
+) -> None:
+    """PyQt6-WebEngine kaynak/dil yollarını aktif Python'daki PyQt6'ya göre yapılandırır."""
     try:
         import PyQt6
     except ImportError:
         return
 
     qt6_dir = os.path.join(os.path.dirname(PyQt6.__file__), "Qt6")
-    res_dir = os.path.join(qt6_dir, "resources")
-    loc_dir = os.path.join(qt6_dir, "translations", "qtwebengine_locales")
-    if not os.path.isdir(res_dir) and os.path.isdir("/usr/share/qt6/resources"):
-        res_dir = "/usr/share/qt6/resources"
-    if not os.path.isdir(loc_dir) and os.path.isdir("/usr/share/qt6/translations/qtwebengine_locales"):
-        loc_dir = "/usr/share/qt6/translations/qtwebengine_locales"
+    bundled_res = os.path.join(qt6_dir, "resources")
+    bundled_loc = os.path.join(qt6_dir, "translations", "qtwebengine_locales")
 
-    if os.path.isdir(res_dir):
-        os.environ.setdefault("QTWEBENGINE_RESOURCES_PATH", res_dir)
-    if os.path.isdir(loc_dir):
-        os.environ.setdefault("QTWEBENGINE_LOCALES_PATH", loc_dir)
+    # Aktif PyQt6 tekerleği (ör. .venv) kendi icudtl.dat içeren resources klasörüne sahipse
+    # sistem Python'dan miras kalabilecek /usr/share/qt6/resources yolunu mutlaka ez.
+    if os.path.isdir(bundled_res):
+        os.environ["QTWEBENGINE_RESOURCES_PATH"] = bundled_res
+    elif allow_system_fallback and os.path.isdir("/usr/share/qt6/resources"):
+        os.environ.setdefault("QTWEBENGINE_RESOURCES_PATH", "/usr/share/qt6/resources")
+
+    if os.path.isdir(bundled_loc):
+        os.environ["QTWEBENGINE_LOCALES_PATH"] = bundled_loc
+    elif allow_system_fallback and os.path.isdir("/usr/share/qt6/translations/qtwebengine_locales"):
+        os.environ.setdefault("QTWEBENGINE_LOCALES_PATH", "/usr/share/qt6/translations/qtwebengine_locales")
 
     existing_flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
     cleaned_flags = " ".join(
@@ -118,7 +124,7 @@ def find_or_install_uv(base_dir: str) -> str:
 def _all_runtime_packages_available() -> bool:
     """Gerekli tüm çalışma zamanı kütüphanelerinin mevcut Python'da erişilebilirliğini sınar."""
     try:
-        _configure_qtwebengine_paths(include_chromium_flags=False)
+        _configure_qtwebengine_paths(include_chromium_flags=False, allow_system_fallback=False)
         from PyQt6 import QtWebEngineWidgets  # noqa: F401
         import mido  # noqa: F401
         import music21  # noqa: F401
@@ -165,6 +171,11 @@ def ensure_uv_virtualenv(base_dir: str) -> None:
 
     if os.environ.get("PIANO_VENV_ACTIVE") == "1":
         sys.exit(1)
+
+    # Sistem Python'dan .venv'e geçerken olası uyumsuz sistem QtWebEngine yollarını temizle
+    for env_key in ("QTWEBENGINE_RESOURCES_PATH", "QTWEBENGINE_LOCALES_PATH"):
+        if os.environ.get(env_key, "").startswith("/usr/share/qt6"):
+            os.environ.pop(env_key, None)
 
     os.environ["PIANO_VENV_ACTIVE"] = "1"
     if IS_WINDOWS:

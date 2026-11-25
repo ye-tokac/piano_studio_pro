@@ -73,6 +73,23 @@ class TestUiWiringHeadless(unittest.TestCase):
         self.assertIs(piano_studio_pro.PianoStudioPro, PianoStudioPro)
         self.assertTrue(len(piano_studio_pro.REQUIRED_PACKAGES) >= 10)
 
+    def test_bootstrap_webengine_overrides_system_resources_path_for_venv_pyqt6(self) -> None:
+        """Sistem Python'dan miras kalan /usr/share/qt6/resources yolunun .venv PyQt6 yolunca ezildiğini doğrular."""
+        from src.bootstrap import configure_webengine_env
+
+        orig_res = os.environ.get("QTWEBENGINE_RESOURCES_PATH")
+        try:
+            os.environ["QTWEBENGINE_RESOURCES_PATH"] = "/usr/share/qt6/resources"
+            configure_webengine_env()
+            active_res = os.environ.get("QTWEBENGINE_RESOURCES_PATH", "")
+            self.assertNotEqual(active_res, "/usr/share/qt6/resources")
+            self.assertTrue(os.path.isfile(os.path.join(active_res, "icudtl.dat")))
+        finally:
+            if orig_res is None:
+                os.environ.pop("QTWEBENGINE_RESOURCES_PATH", None)
+            else:
+                os.environ["QTWEBENGINE_RESOURCES_PATH"] = orig_res
+
     def test_sidebar_workspace_switch_and_piano_dock_visibility(self) -> None:
         # 3: Ses Motoru ve Akustik Tasarım -> piyano otomatik gizlenir
         self.win.sidebar_view.workspace_selected.emit(3)
