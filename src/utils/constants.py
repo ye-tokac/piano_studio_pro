@@ -67,8 +67,8 @@ DEFAULT_SAMPLER_PARAMS: dict[str, int] = {
     "release_ms": 220,
     "stereo_width": 100,
     "stereo_perspective": 0,
-    "mech_pedal": 85,
-    "mech_release": 75,
+    "mech_pedal": 100,
+    "mech_release": 100,
 }
 
 DEFAULT_PEDALBOARD_FX_PARAMS: dict[str, int] = {

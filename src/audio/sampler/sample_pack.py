@@ -45,6 +45,20 @@ def find_default_sample_pack() -> str:
     return ""
 
 
+def _compute_mech_rms_gain(left_i16: np.ndarray, right_i16: np.ndarray, sr: int, target_db: float = -24.0) -> float:
+    """Mekanik klibin ilk 200 ms RMS seviyesini ölçerek hedef dBFS'e normalize eden kazancı döner."""
+    n_head = min(len(left_i16), max(64, int(sr * 0.2)))
+    if n_head == 0:
+        return 1.0
+    l_f = left_i16[:n_head].astype(np.float32) / INT16_SCALE
+    r_f = right_i16[:n_head].astype(np.float32) / INT16_SCALE
+    rms = float(np.sqrt(0.5 * (np.mean(l_f * l_f) + np.mean(r_f * r_f))))
+    if rms < 1e-6:
+        return 1.0
+    target_lin = float(10.0 ** (target_db / 20.0))
+    return float(np.clip(target_lin / rms, 0.1, 20.0))
+
+
 def _decode_ogg_bytes_to_int16_stereo(raw_bytes: bytes) -> tuple[np.ndarray, np.ndarray, int]:
     """OGG/FLAC/WAV baytlarını bitişik (C-contiguous) int16 L/R dizilerine çözer."""
     data, sr = sf.read(io.BytesIO(raw_bytes), dtype="float32", always_2d=True)
@@ -173,14 +187,16 @@ class MultiSampleBank:
             if self._cancel_event.is_set():
                 return
             left_i16, right_i16, sr = _decode_ogg_bytes_to_int16_stereo(zf.read(str(arc)))
-            ped_down.append(SampleClip(root_note=0, vel_center=0.5, sr=sr, left=left_i16, right=right_i16))
+            g = _compute_mech_rms_gain(left_i16, right_i16, sr)
+            ped_down.append(SampleClip(root_note=0, vel_center=0.5, sr=sr, left=left_i16, right=right_i16, gain=g))
 
         ped_up: list[SampleClip] = []
         for arc in mech_cfg.get("pedal_up", []):
             if self._cancel_event.is_set():
                 return
             left_i16, right_i16, sr = _decode_ogg_bytes_to_int16_stereo(zf.read(str(arc)))
-            ped_up.append(SampleClip(root_note=0, vel_center=0.5, sr=sr, left=left_i16, right=right_i16))
+            g = _compute_mech_rms_gain(left_i16, right_i16, sr)
+            ped_up.append(SampleClip(root_note=0, vel_center=0.5, sr=sr, left=left_i16, right=right_i16, gain=g))
 
         rel_map: dict[int, SampleClip] = {}
         for note_str, arc in (mech_cfg.get("key_release") or {}).items():
@@ -188,7 +204,10 @@ class MultiSampleBank:
                 return
             note_num = int(note_str)
             left_i16, right_i16, sr = _decode_ogg_bytes_to_int16_stereo(zf.read(str(arc)))
-            rel_map[note_num] = SampleClip(root_note=note_num, vel_center=0.5, sr=sr, left=left_i16, right=right_i16)
+            g = _compute_mech_rms_gain(left_i16, right_i16, sr)
+            rel_map[note_num] = SampleClip(
+                root_note=note_num, vel_center=0.5, sr=sr, left=left_i16, right=right_i16, gain=g
+            )
 
         with self._lock:
             self.mech_pedal_down = ped_down

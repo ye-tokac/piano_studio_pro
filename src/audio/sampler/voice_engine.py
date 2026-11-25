@@ -23,7 +23,7 @@ def _enqueue_mech_voice(driver: Any, clip: Any, gain: float) -> None:
         "clip": clip,
         "pos": 0.0,
         "step": float(clip.sr) / float(max(1, driver.sr)),
-        "gain": float(gain),
+        "gain": float(gain) * float(getattr(clip, "gain", 1.0)),
     })
 
 
@@ -118,9 +118,10 @@ def process_sampler_commands(driver: Any) -> None:
                     e = v["rel_env"] * v["sustain_env"] * min(1.0, v["gain"])
                     if e > released_energy:
                         released_energy = e
-            rel_lvl = max(0.0, float(p.get("mech_release", 75)) / 100.0)
+            rel_lvl = max(0.0, float(p.get("mech_release", 100)) / 100.0)
             if was_down and rel_clip is not None and rel_lvl > 0.01 and released_energy > 0.02:
-                _enqueue_mech_voice(driver, rel_clip, rel_lvl * 0.38 * min(1.2, 0.35 + released_energy))
+                # -24 dB hedef akustik oran (normalize -24 dBFS klip üzerinden)
+                _enqueue_mech_voice(driver, rel_clip, rel_lvl * 0.055 * min(1.1, 0.45 + 0.55 * released_energy))
 
         elif kind == "cc":
             _, cc, val = cmd[0:3]
@@ -132,10 +133,11 @@ def process_sampler_commands(driver: Any) -> None:
                 was_on = driver.sustain_on
                 driver.sustain_level = lvl
                 driver.sustain_on = is_on
-                ped_lvl = max(0.0, float(p.get("mech_pedal", 85)) / 100.0)
+                ped_lvl = max(0.0, float(p.get("mech_pedal", 100)) / 100.0)
                 if is_on != was_on and ped_lvl > 0.01:
                     clip = ped_down if is_on else ped_up
-                    _enqueue_mech_voice(driver, clip, ped_lvl * 0.45)
+                    # -16 dB hedef akustik oran (normalize -24 dBFS klip üzerinden)
+                    _enqueue_mech_voice(driver, clip, ped_lvl * 0.13)
             elif cc == 66:
                 driver.sostenuto_level = lvl
                 if is_on != driver.sostenuto_on:
