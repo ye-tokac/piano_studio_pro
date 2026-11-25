@@ -29,7 +29,6 @@ class TestAudioDspAndPedalboardRack(unittest.TestCase):
         lib = get_or_compile_sampler_cpp()
         if lib is not None:
             self.assertTrue(hasattr(lib, "render_sampler_voices_cpp"))
-            self.assertTrue(hasattr(lib, "process_master_limiter_cpp"))
 
     def test_pedalboard_rack_bypass_and_process(self) -> None:
         rack = PedalboardMasterRack(sr=48000)

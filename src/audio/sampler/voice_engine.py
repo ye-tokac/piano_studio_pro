@@ -135,8 +135,8 @@ def process_sampler_commands(driver: Any) -> None:
                         released_energy = e
             rel_lvl = max(0.0, float(p.get("mech_release", 100)) / 100.0)
             if was_down and rel_clip is not None and rel_lvl > 0.01 and released_energy > 0.02:
-                # -25 dB hedef akustik oran (normalize -24 dBFS klip üzerinden)
-                _enqueue_mech_voice(driver, rel_clip, rel_lvl * 0.095 * min(1.1, 0.45 + 0.55 * released_energy))
+                # Gerçek orijinal tuş bırakma kaydı (sıfır yapay uzatma/efekt)
+                _enqueue_mech_voice(driver, rel_clip, rel_lvl * 0.14 * min(1.0, 0.35 + 0.65 * released_energy))
 
         elif kind == "cc":
             _, cc, val = cmd[0:3]
@@ -156,8 +156,8 @@ def process_sampler_commands(driver: Any) -> None:
                                 mv["releasing"] = True
                     if ped_lvl > 0.01:
                         clip = ped_down if is_on else ped_up
-                        # -18 dB hedef akustik oran (normalize -24 dBFS klip üzerinden)
-                        _enqueue_mech_voice(driver, clip, ped_lvl * 0.24, stop_on_pedal_up=is_on)
+                        # Gerçek orijinal pedal kaydı (sıfır yapay uzatma/efekt)
+                        _enqueue_mech_voice(driver, clip, ped_lvl, stop_on_pedal_up=is_on)
             elif cc == 66:
                 driver.sostenuto_level = lvl
                 if is_on != driver.sostenuto_on:
@@ -344,23 +344,9 @@ def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_i
     if pb_active:
         driver.fx_rack.process_stereo_inplace(mix_l, mix_r, reset=False)
 
-    if driver.cpp_lib is not None:
-        driver.cpp_lib.process_master_limiter_cpp(
-            mix_l.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
-            mix_r.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
-            frames,
-            ctypes.byref(driver._lim_env_c),
-            ctypes.byref(driver._lim_gain_smooth_c),
-            driver._look_l.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
-            driver._look_r.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
-            ctypes.byref(driver._look_ptr_c),
-            int(driver._look_len),
-        )
-        outdata[:, 0] = mix_l
-        outdata[:, 1] = mix_r
-    else:
-        np.clip(mix_l, -0.95, 0.95, out=outdata[:, 0])
-        np.clip(mix_r, -0.95, 0.95, out=outdata[:, 1])
+    # Motor içi gizli limiter/clipper yok: efektleri tamamen Pedalboard yönetir; çıkış yalnızca güvenli [-1, 1] aralığında
+    np.clip(mix_l, -1.0, 1.0, out=outdata[:, 0])
+    np.clip(mix_r, -1.0, 1.0, out=outdata[:, 1])
 
     if driver.recording_audio:
         driver.recorded_chunks.append(outdata.copy())

@@ -382,8 +382,8 @@ def find_bitklavier_mechanics(root_dir: str) -> dict[str, Any]:
     return {"pedal_down": pedal_down, "pedal_up": pedal_up, "key_release": key_release}
 
 
-def process_mech_to_ogg_bytes(src_path: str, target_sr: int = 44100, max_sec: float = 1.2) -> bytes:
-    """Kısa mekanik kaydı (pedal / hammer release) temizleyip Stereo OGG Vorbis baytlarına kodlar."""
+def process_mech_to_ogg_bytes(src_path: str, target_sr: int = 44100, max_sec: Optional[float] = None) -> bytes:
+    """Mekanik kaydı (pedal / hammer release) doğal uzunluğunu bozmadan Stereo OGG Vorbis'e kodlar."""
     data, sr = sf.read(src_path, dtype="float32", always_2d=True)
     stereo = (
         np.column_stack((data[:, 0], data[:, 0])).astype(np.float32)
@@ -394,16 +394,29 @@ def process_mech_to_ogg_bytes(src_path: str, target_sr: int = 44100, max_sec: fl
     mono_abs = np.max(np.abs(stereo), axis=1)
     peak = float(np.max(mono_abs)) if len(mono_abs) else 0.0
     if peak > 1e-6:
-        thr = max(peak * 0.002, 10.0 ** (-55.0 / 20.0))
+        thr = max(peak * 0.001, 10.0 ** (-62.0 / 20.0))
         above = np.flatnonzero(mono_abs >= thr)
         if above.size > 0:
-            stereo = stereo[max(0, int(above[0]) - int(sr * 0.002)):]
+            stereo = stereo[max(0, int(above[0]) - int(sr * 0.003)):]
     if sr != target_sr:
         stereo = resample_stereo_fft(stereo, sr, target_sr)
-    max_samples = int(max_sec * target_sr)
-    if len(stereo) > max_samples:
-        stereo = stereo[:max_samples].copy()
-    fade_out = min(len(stereo) // 2, int(target_sr * 0.06))
+    if max_sec is not None:
+        max_samples = int(max_sec * target_sr)
+        if len(stereo) > max_samples:
+            stereo = stereo[:max_samples].copy()
+    # Sadece sondaki tam sessizliği (-74 dBFS altı) temizle
+    tail_thr = float(10.0 ** (-74.0 / 20.0))
+    win = max(256, int(target_sr * 0.05))
+    min_keep = min(len(stereo), int(target_sr * 0.35))
+    end_idx = len(stereo)
+    for pos in range(len(stereo), min_keep, -win):
+        seg = stereo[max(0, pos - win):pos]
+        if float(np.sqrt(np.mean(seg * seg))) >= tail_thr:
+            end_idx = min(len(stereo), pos + win)
+            break
+    if end_idx < len(stereo):
+        stereo = stereo[:end_idx].copy()
+    fade_out = min(len(stereo) // 4, int(target_sr * 0.12))
     if fade_out > 1:
         ramp = 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, fade_out, dtype=np.float32)))
         stereo[-fade_out:] *= ramp[:, None]
@@ -491,11 +504,11 @@ def build_sample_pack(
         mech_manifest: dict[str, Any] = {"pedal_down": [], "pedal_up": [], "key_release": {}}
         for idx, p_path in enumerate(mech_found["pedal_down"]):
             arc = f"mech/pedal_down_{idx}.ogg"
-            zf.writestr(arc, process_mech_to_ogg_bytes(p_path, target_sr=target_sr, max_sec=4.5))
+            zf.writestr(arc, process_mech_to_ogg_bytes(p_path, target_sr=target_sr, max_sec=None))
             mech_manifest["pedal_down"].append(arc)
         for idx, p_path in enumerate(mech_found["pedal_up"]):
             arc = f"mech/pedal_up_{idx}.ogg"
-            zf.writestr(arc, process_mech_to_ogg_bytes(p_path, target_sr=target_sr, max_sec=2.0))
+            zf.writestr(arc, process_mech_to_ogg_bytes(p_path, target_sr=target_sr, max_sec=None))
             mech_manifest["pedal_up"].append(arc)
         for note_num, r_path in sorted(mech_found["key_release"].items()):
             arc = f"mech/rel_{note_num:03d}.ogg"

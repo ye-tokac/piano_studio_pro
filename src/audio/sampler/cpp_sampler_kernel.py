@@ -64,7 +64,6 @@ _GLOBAL_SAMPLER_COMPILE_TRIED: bool = False
 
 def _bind_sampler_signatures(lib: ctypes.CDLL) -> None:
     c_flt_p = ctypes.POINTER(ctypes.c_float)
-    c_int_p = ctypes.POINTER(ctypes.c_int32)
     lib.render_sampler_voices_cpp.argtypes = [
         ctypes.POINTER(_SamplerVoiceState), ctypes.c_int32,
         c_flt_p, c_flt_p, ctypes.c_int32,
@@ -73,13 +72,6 @@ def _bind_sampler_signatures(lib: ctypes.CDLL) -> None:
         ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_int32,
     ]
     lib.render_sampler_voices_cpp.restype = None
-
-    lib.process_master_limiter_cpp.argtypes = [
-        c_flt_p, c_flt_p, ctypes.c_int32,
-        c_flt_p, c_flt_p,
-        c_flt_p, c_flt_p, c_int_p, ctypes.c_int32,
-    ]
-    lib.process_master_limiter_cpp.restype = None
 
 
 def get_or_compile_sampler_cpp() -> Optional[ctypes.CDLL]:
@@ -117,7 +109,7 @@ def get_or_compile_sampler_cpp() -> Optional[ctypes.CDLL]:
         if os.path.exists(so_path):
             _GLOBAL_SAMPLER_LIB = ctypes.CDLL(so_path)
             _bind_sampler_signatures(_GLOBAL_SAMPLER_LIB)
-            logger.info("C++ Stereo Multi-Sample DSP v1 (4-nokta Hermite + 64-Sample Limiter) yüklendi.")
+            logger.info("Saf C++ Stereo Multi-Sample Oynatıcı (4-nokta Hermite) yüklendi.")
     except Exception as exc:
         logger.warn(f"C++ Multi-Sample DSP derlenemedi, NumPy yedeği kullanılacak: {exc}")
         _GLOBAL_SAMPLER_LIB = None

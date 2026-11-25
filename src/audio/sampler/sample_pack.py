@@ -45,102 +45,6 @@ def find_default_sample_pack() -> str:
     return ""
 
 
-def _extend_pedal_resonance_tail(
-    left_i16: np.ndarray,
-    right_i16: np.ndarray,
-    sr: int,
-    target_sec: float = 4.2,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Kısa kesilmiş `pedal_down` klibini periyodik dalgalanma olmadan doğal spektral kuyrukla uzatır."""
-    n = len(left_i16)
-    target_n = int(sr * target_sec)
-    if n >= int(sr * 2.5) or n < int(sr * 0.7):
-        return left_i16, right_i16
-
-    l_f = left_i16.astype(np.float32) / INT16_SCALE
-    r_f = right_i16.astype(np.float32) / INT16_SCALE
-
-    # Klibin 0.35s .. (son - 0.15s) arasındaki gerçek Steinway D açık-tel spektrumunu ölç
-    ana_s = int(sr * 0.35)
-    ana_e = max(ana_s + 2048, n - int(sr * 0.15))
-    ana_l = l_f[ana_s:ana_e]
-    ana_r = r_f[ana_s:ana_e]
-    win = np.hanning(len(ana_l)).astype(np.float64)
-    mag_l = np.abs(np.fft.rfft(ana_l.astype(np.float64) * win))
-    mag_r = np.abs(np.fft.rfft(ana_r.astype(np.float64) * win))
-    src_rms = float(np.sqrt(0.5 * (np.mean(ana_l ** 2) + np.mean(ana_r ** 2)))) + 1e-9
-
-    # Hedef uzunlukta bağımsız rastgele fazlarla (sıfır periyodiklik, sıfır dalgalanma) stereo rezonans üret
-    tail_len = target_n
-    n_bins_out = tail_len // 2 + 1
-    src_freqs = np.linspace(0.0, 1.0, len(mag_l))
-    dst_freqs = np.linspace(0.0, 1.0, n_bins_out)
-    interp_l = np.interp(dst_freqs, src_freqs, mag_l)
-    interp_r = np.interp(dst_freqs, src_freqs, mag_r)
-    # 20 Hz altı DC/sub-rumble temizle, 3.5 kHz üstünü hafifçe yumuşat (doğal açık tel sıcaklığı)
-    freqs_hz = np.fft.rfftfreq(tail_len, d=1.0 / float(sr))
-    hp_mask = np.clip((freqs_hz - 24.0) / 18.0, 0.0, 1.0)
-    lp_mask = 1.0 / (1.0 + (freqs_hz / 2200.0) ** 2)
-    shape = hp_mask * lp_mask
-
-    rng = np.random.default_rng(16244100 + n)
-    ph_l = rng.uniform(0.0, 2.0 * np.pi, n_bins_out)
-    ph_r = rng.uniform(0.0, 2.0 * np.pi, n_bins_out)
-    syn_l = np.fft.irfft(interp_l * shape * np.exp(1j * ph_l), n=tail_len).astype(np.float32)
-    syn_r = np.fft.irfft(interp_r * shape * np.exp(1j * ph_r), n=tail_len).astype(np.float32)
-
-    syn_rms = float(np.sqrt(0.5 * (np.mean(syn_l ** 2) + np.mean(syn_r ** 2)))) + 1e-9
-    norm = src_rms / syn_rms
-    syn_l *= norm
-    syn_r *= norm
-
-    # Orijinal atağın sonundan itibaren (0.45s .. 0.90s) 450 ms pürüzsüz çapraz geçişle birleştir
-    xf_s = int(sr * 0.45)
-    xf_e = min(n - int(sr * 0.12), int(sr * 0.90))
-    xf_len = max(64, xf_e - xf_s)
-    t_arr = np.arange(tail_len, dtype=np.float32) / float(sr)
-    # xf_s anından itibaren doğal pürüzsüz üssel sönümleme (~3.0 sn T60)
-    decay = np.exp(-np.maximum(0.0, t_arr - (xf_s / float(sr))) * 1.45).astype(np.float32)
-    syn_l *= decay
-    syn_r *= decay
-
-    out_l = np.zeros(tail_len, dtype=np.float32)
-    out_r = np.zeros(tail_len, dtype=np.float32)
-    out_l[:xf_s] = l_f[:xf_s]
-    out_r[:xf_s] = r_f[:xf_s]
-    w_in = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, xf_len, dtype=np.float32)))
-    w_out = 1.0 - w_in
-    out_l[xf_s:xf_e] = l_f[xf_s:xf_e] * w_out + syn_l[xf_s:xf_e] * w_in
-    out_r[xf_s:xf_e] = r_f[xf_s:xf_e] * w_out + syn_r[xf_s:xf_e] * w_in
-    out_l[xf_e:] = syn_l[xf_e:]
-    out_r[xf_e:] = syn_r[xf_e:]
-
-    # Son 400 ms'de tamamen sıfıra inen yumuşak fade-out
-    f_end = min(tail_len // 4, int(sr * 0.40))
-    if f_end > 1:
-        ramp = 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, f_end, dtype=np.float32)))
-        out_l[-f_end:] *= ramp
-        out_r[-f_end:] *= ramp
-
-    l_out = np.ascontiguousarray(np.clip(np.round(out_l * INT16_SCALE), -32768, 32767), dtype=np.int16)
-    r_out = np.ascontiguousarray(np.clip(np.round(out_r * INT16_SCALE), -32768, 32767), dtype=np.int16)
-    return l_out, r_out
-
-
-def _compute_mech_rms_gain(left_i16: np.ndarray, right_i16: np.ndarray, sr: int, target_db: float = -24.0) -> float:
-    """Mekanik klibin ilk 200 ms RMS seviyesini ölçerek hedef dBFS'e normalize eden kazancı döner."""
-    n_head = min(len(left_i16), max(64, int(sr * 0.2)))
-    if n_head == 0:
-        return 1.0
-    l_f = left_i16[:n_head].astype(np.float32) / INT16_SCALE
-    r_f = right_i16[:n_head].astype(np.float32) / INT16_SCALE
-    rms = float(np.sqrt(0.5 * (np.mean(l_f * l_f) + np.mean(r_f * r_f))))
-    if rms < 1e-6:
-        return 1.0
-    target_lin = float(10.0 ** (target_db / 20.0))
-    return float(np.clip(target_lin / rms, 0.1, 20.0))
-
-
 def _decode_ogg_bytes_to_int16_stereo(raw_bytes: bytes) -> tuple[np.ndarray, np.ndarray, int]:
     """OGG/FLAC/WAV baytlarını bitişik (C-contiguous) int16 L/R dizilerine çözer."""
     data, sr = sf.read(io.BytesIO(raw_bytes), dtype="float32", always_2d=True)
@@ -269,17 +173,14 @@ class MultiSampleBank:
             if self._cancel_event.is_set():
                 return
             left_i16, right_i16, sr = _decode_ogg_bytes_to_int16_stereo(zf.read(str(arc)))
-            left_i16, right_i16 = _extend_pedal_resonance_tail(left_i16, right_i16, sr)
-            g = _compute_mech_rms_gain(left_i16, right_i16, sr)
-            ped_down.append(SampleClip(root_note=0, vel_center=0.5, sr=sr, left=left_i16, right=right_i16, gain=g))
+            ped_down.append(SampleClip(root_note=0, vel_center=0.5, sr=sr, left=left_i16, right=right_i16, gain=1.0))
 
         ped_up: list[SampleClip] = []
         for arc in mech_cfg.get("pedal_up", []):
             if self._cancel_event.is_set():
                 return
             left_i16, right_i16, sr = _decode_ogg_bytes_to_int16_stereo(zf.read(str(arc)))
-            g = _compute_mech_rms_gain(left_i16, right_i16, sr)
-            ped_up.append(SampleClip(root_note=0, vel_center=0.5, sr=sr, left=left_i16, right=right_i16, gain=g))
+            ped_up.append(SampleClip(root_note=0, vel_center=0.5, sr=sr, left=left_i16, right=right_i16, gain=1.0))
 
         rel_map: dict[int, SampleClip] = {}
         for note_str, arc in (mech_cfg.get("key_release") or {}).items():
@@ -287,9 +188,8 @@ class MultiSampleBank:
                 return
             note_num = int(note_str)
             left_i16, right_i16, sr = _decode_ogg_bytes_to_int16_stereo(zf.read(str(arc)))
-            g = _compute_mech_rms_gain(left_i16, right_i16, sr)
             rel_map[note_num] = SampleClip(
-                root_note=note_num, vel_center=0.5, sr=sr, left=left_i16, right=right_i16, gain=g
+                root_note=note_num, vel_center=0.5, sr=sr, left=left_i16, right=right_i16, gain=1.0
             )
 
         with self._lock:

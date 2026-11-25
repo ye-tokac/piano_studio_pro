@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections import deque
-import ctypes
 import os
 from typing import Any, Iterable, Optional
 
@@ -57,12 +56,6 @@ class MultiSamplePianoDriver:
 
         self.cpp_lib: Any = get_or_compile_sampler_cpp()
         self._cpp_voice_array: Any = (_SamplerVoiceState * MAX_POLYPHONY)()
-        self._lim_env_c: ctypes.c_float = ctypes.c_float(0.0)
-        self._lim_gain_smooth_c: ctypes.c_float = ctypes.c_float(1.0)
-        self._look_len: int = 64
-        self._look_l: np.ndarray = np.zeros(self._look_len, dtype=np.float32)
-        self._look_r: np.ndarray = np.zeros(self._look_len, dtype=np.float32)
-        self._look_ptr_c: ctypes.c_int32 = ctypes.c_int32(0)
 
         self.bank: Optional[MultiSampleBank] = None
         self.pack_path: str = ""
@@ -140,7 +133,6 @@ class MultiSamplePianoDriver:
             self.sr = new_sr
             if self.fx_rack is not None:
                 self.fx_rack.set_samplerate(self.sr)
-        self._reset_limiter_state()
         try:
             self.stream = sd.OutputStream(
                 samplerate=self.sr,
@@ -162,13 +154,6 @@ class MultiSamplePianoDriver:
             self.stream = None
             self.active = False
             return False
-
-    def _reset_limiter_state(self) -> None:
-        self._lim_env_c = ctypes.c_float(0.0)
-        self._lim_gain_smooth_c = ctypes.c_float(1.0)
-        self._look_l.fill(0.0)
-        self._look_r.fill(0.0)
-        self._look_ptr_c = ctypes.c_int32(0)
 
     def stop(self) -> None:
         self.active = False
