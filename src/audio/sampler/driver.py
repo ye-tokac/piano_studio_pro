@@ -32,7 +32,7 @@ class MultiSamplePianoDriver:
         async_load: bool = True,
     ) -> None:
         self.sr: int = get_native_samplerate(None)
-        self.blocksize: int = 1024
+        self.blocksize: int = 256
         self.stream: Any = None
         self.active: bool = False
         self.output_device: Any = None

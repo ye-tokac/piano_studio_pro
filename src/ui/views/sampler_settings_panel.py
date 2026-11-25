@@ -101,8 +101,8 @@ class SamplerSettingsPanel(QWidget):
         self.cmb_stereo_perspective = QComboBox()
         self.cmb_stereo_perspective.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.cmb_stereo_perspective.addItems([
-            "🎹 Piyanist Perspektifi (Baslar Soldan ↔ Tizler Sağdan)",
-            "🎟️ İzleyici Perspektifi (Baslar Sağdan ↔ Tizler Soldan)",
+            "🎟️ İzleyici Perspektifi (Orijinal Sahne Mikrofonu)",
+            "🎹 Piyanist Perspektifi (Sol ↔ Sağ Çevrilmiş)",
         ])
         saved_persp = int(self._sampler_params.get("stereo_perspective", 0))
         self.cmb_stereo_perspective.setCurrentIndex(1 if saved_persp == 1 else 0)
