@@ -11,6 +11,20 @@ from src.audio.pedalboard_rack import HAS_PEDALBOARD
 from src.audio.sampler.cpp_sampler_kernel import render_sampler_voices_numpy
 
 MAX_POLYPHONY: int = 64
+MAX_MECH_POLYPHONY: int = 16
+
+
+def _enqueue_mech_voice(driver: Any, clip: Any, gain: float) -> None:
+    if clip is None or gain <= 0.002:
+        return
+    if len(driver.mech_voices) >= MAX_MECH_POLYPHONY:
+        driver.mech_voices.pop(0)
+    driver.mech_voices.append({
+        "clip": clip,
+        "pos": 0.0,
+        "step": float(clip.sr) / float(max(1, driver.sr)),
+        "gain": float(gain),
+    })
 
 
 def _compute_voice_lp_coeff(sr: int, brightness_pct: float, soft_level: float) -> float:
@@ -93,18 +107,35 @@ def process_sampler_commands(driver: Any) -> None:
             })
 
         elif kind == "note_off":
-            _, note = cmd
+            _, note = cmd[0:2]
+            rel_clip = cmd[2] if len(cmd) > 2 else None
+            released_energy = 0.0
+            was_down = False
             for v in driver.voices:
                 if v["note"] == note and v["key_down"]:
                     v["key_down"] = False
+                    was_down = True
+                    e = v["rel_env"] * v["sustain_env"] * min(1.0, v["gain"])
+                    if e > released_energy:
+                        released_energy = e
+            rel_lvl = max(0.0, float(p.get("mech_release", 75)) / 100.0)
+            if was_down and rel_clip is not None and rel_lvl > 0.01 and released_energy > 0.02:
+                _enqueue_mech_voice(driver, rel_clip, rel_lvl * 0.38 * min(1.2, 0.35 + released_energy))
 
         elif kind == "cc":
-            _, cc, val = cmd
+            _, cc, val = cmd[0:3]
+            ped_down = cmd[3] if len(cmd) > 3 else None
+            ped_up = cmd[4] if len(cmd) > 4 else None
             lvl = float(np.clip(val / 127.0, 0.0, 1.0))
             is_on = lvl >= 0.05
             if cc == 64:
+                was_on = driver.sustain_on
                 driver.sustain_level = lvl
                 driver.sustain_on = is_on
+                ped_lvl = max(0.0, float(p.get("mech_pedal", 85)) / 100.0)
+                if is_on != was_on and ped_lvl > 0.01:
+                    clip = ped_down if is_on else ped_up
+                    _enqueue_mech_voice(driver, clip, ped_lvl * 0.45)
             elif cc == 66:
                 driver.sostenuto_level = lvl
                 if is_on != driver.sostenuto_on:
@@ -119,6 +150,7 @@ def process_sampler_commands(driver: Any) -> None:
             for v in driver.voices:
                 v["key_down"] = False
                 v["retriggered"] = True
+            driver.mech_voices.clear()
             driver.sustain_on = False
             driver.sostenuto_on = False
             driver.soft_on = False
@@ -243,6 +275,28 @@ def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_i
             float(p.get("stereo_width", 100)),
             int(p.get("stereo_perspective", 0)),
         )
+
+    if getattr(driver, "mech_voices", None):
+        alive_mech = []
+        t_idx = np.arange(frames, dtype=np.float64)
+        inv_i16 = np.float32(1.0 / 32768.0) * master_gain
+        for mv in driver.mech_voices:
+            clip = mv["clip"]
+            n_len = len(clip.left)
+            if mv["pos"] >= n_len - 1:
+                continue
+            pos_arr = mv["pos"] + t_idx * mv["step"]
+            valid = pos_arr < (n_len - 1)
+            safe_pos = np.clip(pos_arr, 0.0, float(n_len - 2))
+            idx = safe_pos.astype(np.int32)
+            frac = (safe_pos - idx).astype(np.float32)
+            w = valid.astype(np.float32) * (mv["gain"] * inv_i16)
+            mix_l += (clip.left[idx].astype(np.float32) * (1.0 - frac) + clip.left[idx + 1].astype(np.float32) * frac) * w
+            mix_r += (clip.right[idx].astype(np.float32) * (1.0 - frac) + clip.right[idx + 1].astype(np.float32) * frac) * w
+            mv["pos"] = float(mv["pos"] + frames * mv["step"])
+            if mv["pos"] < n_len - 1:
+                alive_mech.append(mv)
+        driver.mech_voices = alive_mech
 
     if driver.bypass_fx:
         np.clip(mix_l, -1.0, 1.0, out=outdata[:, 0])

@@ -198,6 +198,8 @@
 *`.pspk` arşivinden stereo örnekleri RAM'e yükler ve 88 tuşa eşler.*
 - **Methods:**
   - `__init__(pack_path: str, async_load: bool = True) -> None`
+  - `get_key_release_clip(midi_note: int) -> Optional[SampleClip]`
+  - `get_pedal_clip(is_down: bool, round_robin: int = 0) -> Optional[SampleClip]`
   - `load_all_sync() -> None`
   - `close() -> None`
   - `resolve_note_layers(midi_note: int, vel_norm: float, target_sr: int) -> Optional[tuple[SampleClip, float, Optional[SampleClip], float, float]]`

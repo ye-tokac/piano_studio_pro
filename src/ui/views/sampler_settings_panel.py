@@ -46,12 +46,11 @@ class SamplerSettingsPanel(QWidget):
         self._add_perspective_row(fl_main)
         root_vl.addWidget(grp_main)
 
-        grp_info = QGroupBox("ℹ️ Mekanik Sesler & Akustik Not")
+        grp_info = QGroupBox("ℹ️ Gerçek Mekanik Sesler & Akustik Not")
         vl_info = QVBoxLayout(grp_info)
         lbl_info = QLabel(
-            "Eski sentetik fiziksel sentezleyici ve sentetik mekanik sesler kaldırıldı.\n"
-            "bitKlavier Grand ses paketi indirildikten sonra gerçek Steinway D pedal ve\n"
-            "tuş bırakma (hammer release) mekanik sesleri doğrudan bu motora eklenecektir."
+            "The bitKlavier Grand (Steinway D — CC BY 4.0) paketindeki gerçek pedal (pedalD/pedalU) "
+            "ve 88-tuş çekiç bırakma (hammer release) kayıtları otomatik olarak kullanılır."
         )
         lbl_info.setWordWrap(True)
         lbl_info.setStyleSheet("color: #8ecae6; font-size: 12px;")

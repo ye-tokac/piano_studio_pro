@@ -73,6 +73,9 @@ class MultiSampleBank:
         self.root_notes: list[int] = []
         self.clips_by_root: dict[int, list[SampleClip]] = {}
         self.note_to_root: dict[int, int] = {}
+        self.mech_pedal_down: list[SampleClip] = []
+        self.mech_pedal_up: list[SampleClip] = []
+        self.mech_key_release: dict[int, SampleClip] = {}
         self._lock: threading.Lock = threading.Lock()
         self._cancel_event: threading.Event = threading.Event()
         self._loader_thread: Optional[threading.Thread] = None
@@ -150,6 +153,7 @@ class MultiSampleBank:
                     loaded_for_note.sort(key=lambda c: c.vel_center)
                     with self._lock:
                         self.clips_by_root[root_note] = loaded_for_note
+                self._load_mechanics(zf)
             self.is_ready = True
             logger.info(
                 f"Multi-Sample paketi yüklendi: {self.name} "
@@ -158,6 +162,57 @@ class MultiSampleBank:
         except Exception as exc:
             self.load_error = str(exc)
             logger.error(f"Multi-Sample paketi yüklenirken hata ({self.pack_path}): {exc}")
+
+    def _load_mechanics(self, zf: zipfile.ZipFile) -> None:
+        """Paket içindeki gerçek pedal ve tuş bırakma (hammer release) örneklerini yükler."""
+        mech_cfg = self.manifest.get("mechanics")
+        if not isinstance(mech_cfg, dict):
+            return
+        ped_down: list[SampleClip] = []
+        for arc in mech_cfg.get("pedal_down", []):
+            if self._cancel_event.is_set():
+                return
+            left_i16, right_i16, sr = _decode_ogg_bytes_to_int16_stereo(zf.read(str(arc)))
+            ped_down.append(SampleClip(root_note=0, vel_center=0.5, sr=sr, left=left_i16, right=right_i16))
+
+        ped_up: list[SampleClip] = []
+        for arc in mech_cfg.get("pedal_up", []):
+            if self._cancel_event.is_set():
+                return
+            left_i16, right_i16, sr = _decode_ogg_bytes_to_int16_stereo(zf.read(str(arc)))
+            ped_up.append(SampleClip(root_note=0, vel_center=0.5, sr=sr, left=left_i16, right=right_i16))
+
+        rel_map: dict[int, SampleClip] = {}
+        for note_str, arc in (mech_cfg.get("key_release") or {}).items():
+            if self._cancel_event.is_set():
+                return
+            note_num = int(note_str)
+            left_i16, right_i16, sr = _decode_ogg_bytes_to_int16_stereo(zf.read(str(arc)))
+            rel_map[note_num] = SampleClip(root_note=note_num, vel_center=0.5, sr=sr, left=left_i16, right=right_i16)
+
+        with self._lock:
+            self.mech_pedal_down = ped_down
+            self.mech_pedal_up = ped_up
+            self.mech_key_release = rel_map
+
+    def get_key_release_clip(self, midi_note: int) -> Optional[SampleClip]:
+        """Verilen nota için gerçek tuş bırakma (veya en yakın nota) klibini döner."""
+        with self._lock:
+            if not self.mech_key_release:
+                return None
+            clip = self.mech_key_release.get(midi_note)
+            if clip is not None:
+                return clip
+            nearest = min(self.mech_key_release.keys(), key=lambda n: abs(n - midi_note))
+            return self.mech_key_release.get(nearest)
+
+    def get_pedal_clip(self, is_down: bool, round_robin: int = 0) -> Optional[SampleClip]:
+        """Pedal basma/bırakma için gerçek kayıt klibi döner."""
+        with self._lock:
+            bank = self.mech_pedal_down if is_down else self.mech_pedal_up
+            if not bank:
+                return None
+            return bank[round_robin % len(bank)]
 
     def load_all_sync(self) -> None:
         """Tüm örnekleri senkron olarak RAM'e yükler (test ve offline render için)."""
@@ -227,6 +282,7 @@ class MultiSampleBank:
             "velocity_layers": max_layers,
             "loaded_clips": self.loaded_clips,
             "total_clips": self.total_clips,
+            "has_mechanics": bool(self.mech_pedal_down or self.mech_pedal_up or self.mech_key_release),
             "license": self.source_license,
             "attribution": self.attribution,
             "error": self.load_error,

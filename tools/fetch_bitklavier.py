@@ -205,6 +205,7 @@ def download_files_fast(
             aria2,
             "--input-file", list_file,
             "--dir", dest_dir,
+            "--async-dns=false",
             "--continue=true",
             "--auto-file-renaming=false",
             "--max-connection-per-server=8",

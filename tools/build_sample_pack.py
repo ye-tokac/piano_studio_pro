@@ -33,6 +33,9 @@ MIDI_VEL_RE = re.compile(r"(?:^|[_\-\s])(\d{2,3})[_\-\s]*v(\d{1,3})(?:\D|$)")
 SKIP_MECH_TOKENS: tuple[str, ...] = (
     "harm", "rel", "release", "ped", "pedal", "hammer", "key", "noise", "thump", "damp",
 )
+REL_NOTE_RE = re.compile(r"^rel(\d{1,2})$", re.IGNORECASE)
+PEDAL_DOWN_RE = re.compile(r"^pedal?d(\d*)$", re.IGNORECASE)
+PEDAL_UP_RE = re.compile(r"^pedal?u(\d*)$", re.IGNORECASE)
 
 SFZ_HEADER_RE = re.compile(r"<(control|global|master|group|region|curve|effect|midi)>", re.IGNORECASE)
 SFZ_OPCODE_RE = re.compile(r"(?<!\S)([a-zA-Z][a-zA-Z0-9_]*)\s*=")
@@ -341,6 +344,61 @@ def process_clip_to_ogg_bytes(
     return buf.getvalue()
 
 
+def find_bitklavier_mechanics(root_dir: str) -> dict[str, Any]:
+    """bitKlavier Grand klasöründeki gerçek pedal (D/U) ve tuş bırakma (rel1..88) dosyalarını bulur."""
+    pedal_down: list[str] = []
+    pedal_up: list[str] = []
+    key_release: dict[int, str] = {}
+    root_abs = os.path.abspath(root_dir)
+    for dirpath, dirnames, filenames in os.walk(root_abs):
+        dirnames.sort()
+        for fn in sorted(filenames):
+            low = fn.lower()
+            if not low.endswith(AUDIO_EXTS):
+                continue
+            stem = os.path.splitext(fn)[0]
+            full = os.path.join(dirpath, fn)
+            if PEDAL_DOWN_RE.match(stem):
+                pedal_down.append(full)
+            elif PEDAL_UP_RE.match(stem):
+                pedal_up.append(full)
+            elif m := REL_NOTE_RE.match(stem):
+                idx = int(m.group(1))
+                if 1 <= idx <= 88:
+                    key_release[20 + idx] = full
+    return {"pedal_down": pedal_down, "pedal_up": pedal_up, "key_release": key_release}
+
+
+def process_mech_to_ogg_bytes(src_path: str, target_sr: int = 44100, max_sec: float = 1.2) -> bytes:
+    """Kısa mekanik kaydı (pedal / hammer release) temizleyip Stereo OGG Vorbis baytlarına kodlar."""
+    data, sr = sf.read(src_path, dtype="float32", always_2d=True)
+    stereo = (
+        np.column_stack((data[:, 0], data[:, 0])).astype(np.float32)
+        if data.shape[1] == 1
+        else np.ascontiguousarray(data[:, :2], dtype=np.float32)
+    )
+    stereo -= np.mean(stereo, axis=0, keepdims=True)
+    mono_abs = np.max(np.abs(stereo), axis=1)
+    peak = float(np.max(mono_abs)) if len(mono_abs) else 0.0
+    if peak > 1e-6:
+        thr = max(peak * 0.002, 10.0 ** (-55.0 / 20.0))
+        above = np.flatnonzero(mono_abs >= thr)
+        if above.size > 0:
+            stereo = stereo[max(0, int(above[0]) - int(sr * 0.002)):]
+    if sr != target_sr:
+        stereo = resample_stereo_fft(stereo, sr, target_sr)
+    max_samples = int(max_sec * target_sr)
+    if len(stereo) > max_samples:
+        stereo = stereo[:max_samples].copy()
+    fade_out = min(len(stereo) // 2, int(target_sr * 0.06))
+    if fade_out > 1:
+        ramp = 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, fade_out, dtype=np.float32)))
+        stereo[-fade_out:] *= ramp[:, None]
+    buf = io.BytesIO()
+    sf.write(buf, stereo, target_sr, format="OGG", subtype="VORBIS")
+    return buf.getvalue()
+
+
 def build_sample_pack(
     source_dir: str,
     out_path: str = DEFAULT_OUT_PATH,
@@ -400,6 +458,21 @@ def build_sample_pack(
             if idx % 15 == 0 or idx == len(selected):
                 print(f"  [{idx}/{len(selected)}] {midi_name(note)} v{layer_idx} tamamlandı")
 
+        mech_found = find_bitklavier_mechanics(source_dir) if is_bitklavier else {"pedal_down": [], "pedal_up": [], "key_release": {}}
+        mech_manifest: dict[str, Any] = {"pedal_down": [], "pedal_up": [], "key_release": {}}
+        for idx, p_path in enumerate(mech_found["pedal_down"]):
+            arc = f"mech/pedal_down_{idx}.ogg"
+            zf.writestr(arc, process_mech_to_ogg_bytes(p_path, target_sr=target_sr))
+            mech_manifest["pedal_down"].append(arc)
+        for idx, p_path in enumerate(mech_found["pedal_up"]):
+            arc = f"mech/pedal_up_{idx}.ogg"
+            zf.writestr(arc, process_mech_to_ogg_bytes(p_path, target_sr=target_sr))
+            mech_manifest["pedal_up"].append(arc)
+        for note_num, r_path in sorted(mech_found["key_release"].items()):
+            arc = f"mech/rel_{note_num:03d}.ogg"
+            zf.writestr(arc, process_mech_to_ogg_bytes(r_path, target_sr=target_sr, max_sec=0.85))
+            mech_manifest["key_release"][str(note_num)] = arc
+
         manifest = {
             "format": "pspk",
             "version": 1,
@@ -410,6 +483,7 @@ def build_sample_pack(
             "sample_rate": int(target_sr),
             "created_at": datetime.now().isoformat(timespec="seconds"),
             "samples": manifest_samples,
+            "mechanics": mech_manifest,
         }
         zf.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False).encode("utf-8"))
 

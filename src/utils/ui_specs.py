@@ -11,6 +11,8 @@ SAMPLER_SLIDERS: Tuple[SamplerSliderSpec, ...] = (
     ("sustain_decay", "Doğal Uzama Süresi (T60):", 20, 100, "%"),
     ("release_ms", "Damper Bırakma Sönümü:", 20, 2000, "ms"),
     ("stereo_width", "Stereo Sahne Genişliği (M/S):", 0, 150, "%"),
+    ("mech_pedal", "Pedal Mekanizması (Gerçek Kayıt):", 0, 200, "%"),
+    ("mech_release", "Tuş Bırakma / Hammer Release:", 0, 200, "%"),
 )
 
 # (key, title, min_v, max_v, unit, scale)

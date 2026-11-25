@@ -43,6 +43,8 @@ class MultiSamplePianoDriver:
 
         self.cmd_queue: deque = deque()
         self.voices: list[dict[str, Any]] = []
+        self.mech_voices: list[dict[str, Any]] = []
+        self._mech_rr: int = 0
         self._smooth_poly_scale: Optional[float] = None
         self.sustain_on: bool = False
         self.sostenuto_on: bool = False
@@ -179,6 +181,7 @@ class MultiSamplePianoDriver:
             self.stream = None
         self.cmd_queue.clear()
         self.voices.clear()
+        self.mech_voices.clear()
 
     def panic_all_notes_off(self) -> None:
         self.cmd_queue.append(("panic",))
@@ -194,10 +197,17 @@ class MultiSamplePianoDriver:
         self.cmd_queue.append(("note_on", int(note), int(vel), clip_a, w_a, clip_b, w_b, pitch_step))
 
     def note_off(self, note: int) -> None:
-        self.cmd_queue.append(("note_off", int(note)))
+        rel_clip = self.bank.get_key_release_clip(int(note)) if self.bank is not None else None
+        self.cmd_queue.append(("note_off", int(note), rel_clip))
 
     def set_cc(self, cc: int, val: int) -> None:
-        self.cmd_queue.append(("cc", int(cc), int(val)))
+        ped_down = None
+        ped_up = None
+        if int(cc) == 64 and self.bank is not None:
+            self._mech_rr += 1
+            ped_down = self.bank.get_pedal_clip(True, self._mech_rr)
+            ped_up = self.bank.get_pedal_clip(False, self._mech_rr)
+        self.cmd_queue.append(("cc", int(cc), int(val), ped_down, ped_up))
 
     def _process_commands(self) -> None:
         process_sampler_commands(self)
