@@ -14,7 +14,7 @@ MAX_POLYPHONY: int = 64
 MAX_MECH_POLYPHONY: int = 16
 
 
-def _enqueue_mech_voice(driver: Any, clip: Any, gain: float) -> None:
+def _enqueue_mech_voice(driver: Any, clip: Any, gain: float, stop_on_pedal_up: bool = False) -> None:
     if clip is None or gain <= 0.002:
         return
     if len(driver.mech_voices) >= MAX_MECH_POLYPHONY:
@@ -24,6 +24,9 @@ def _enqueue_mech_voice(driver: Any, clip: Any, gain: float) -> None:
         "pos": 0.0,
         "step": float(clip.sr) / float(max(1, driver.sr)),
         "gain": float(gain) * float(getattr(clip, "gain", 1.0)),
+        "env": 1.0,
+        "releasing": False,
+        "stop_on_pedal_up": bool(stop_on_pedal_up),
     })
 
 
@@ -133,10 +136,15 @@ def process_sampler_commands(driver: Any) -> None:
                 driver.sustain_level = lvl
                 driver.sustain_on = is_on
                 ped_lvl = max(0.0, float(p.get("mech_pedal", 100)) / 100.0)
-                if is_on != was_on and ped_lvl > 0.01:
-                    clip = ped_down if is_on else ped_up
-                    # -18 dB hedef akustik oran (normalize -24 dBFS klip üzerinden)
-                    _enqueue_mech_voice(driver, clip, ped_lvl * 0.24)
+                if is_on != was_on:
+                    if not is_on:
+                        for mv in driver.mech_voices:
+                            if mv.get("stop_on_pedal_up"):
+                                mv["releasing"] = True
+                    if ped_lvl > 0.01:
+                        clip = ped_down if is_on else ped_up
+                        # -18 dB hedef akustik oran (normalize -24 dBFS klip üzerinden)
+                        _enqueue_mech_voice(driver, clip, ped_lvl * 0.24, stop_on_pedal_up=is_on)
             elif cc == 66:
                 driver.sostenuto_level = lvl
                 if is_on != driver.sostenuto_on:
@@ -280,6 +288,7 @@ def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_i
     if getattr(driver, "mech_voices", None):
         alive_mech = []
         t_idx = np.arange(frames, dtype=np.float64)
+        mech_rel_vec = (float(np.exp(-4.6 / (0.075 * driver.sr))) ** t_idx.astype(np.float32)).astype(np.float32)
         inv_i16 = np.float32(1.0 / 32768.0) * master_gain
         for mv in driver.mech_voices:
             clip = mv["clip"]
@@ -291,7 +300,14 @@ def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_i
             safe_pos = np.clip(pos_arr, 0.0, float(n_len - 2))
             idx = safe_pos.astype(np.int32)
             frac = (safe_pos - idx).astype(np.float32)
-            w = valid.astype(np.float32) * (mv["gain"] * inv_i16)
+            env_scale: Any = mv.get("env", 1.0)
+            if mv.get("releasing"):
+                env_vec = float(mv.get("env", 1.0)) * mech_rel_vec
+                mv["env"] = float(env_vec[-1])
+                if mv["env"] < 0.001:
+                    continue
+                env_scale = env_vec
+            w = valid.astype(np.float32) * (mv["gain"] * inv_i16) * env_scale
             mix_l += (clip.left[idx].astype(np.float32) * (1.0 - frac) + clip.left[idx + 1].astype(np.float32) * frac) * w
             mix_r += (clip.right[idx].astype(np.float32) * (1.0 - frac) + clip.right[idx + 1].astype(np.float32) * frac) * w
             mv["pos"] = float(mv["pos"] + frames * mv["step"])

@@ -491,11 +491,11 @@ def build_sample_pack(
         mech_manifest: dict[str, Any] = {"pedal_down": [], "pedal_up": [], "key_release": {}}
         for idx, p_path in enumerate(mech_found["pedal_down"]):
             arc = f"mech/pedal_down_{idx}.ogg"
-            zf.writestr(arc, process_mech_to_ogg_bytes(p_path, target_sr=target_sr))
+            zf.writestr(arc, process_mech_to_ogg_bytes(p_path, target_sr=target_sr, max_sec=4.5))
             mech_manifest["pedal_down"].append(arc)
         for idx, p_path in enumerate(mech_found["pedal_up"]):
             arc = f"mech/pedal_up_{idx}.ogg"
-            zf.writestr(arc, process_mech_to_ogg_bytes(p_path, target_sr=target_sr))
+            zf.writestr(arc, process_mech_to_ogg_bytes(p_path, target_sr=target_sr, max_sec=2.0))
             mech_manifest["pedal_up"].append(arc)
         for note_num, r_path in sorted(mech_found["key_release"].items()):
             arc = f"mech/rel_{note_num:03d}.ogg"

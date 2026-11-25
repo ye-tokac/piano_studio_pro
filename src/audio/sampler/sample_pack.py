@@ -45,6 +45,77 @@ def find_default_sample_pack() -> str:
     return ""
 
 
+def _extend_pedal_resonance_tail(
+    left_i16: np.ndarray,
+    right_i16: np.ndarray,
+    sr: int,
+    target_sec: float = 4.2,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Kısa kesilmiş `pedal_down` klibinin gerçek açık-tel uğultusunu doğal üssel sönümle uzatır."""
+    n = len(left_i16)
+    target_n = int(sr * target_sec)
+    if n >= int(sr * 2.5) or n < int(sr * 0.7):
+        return left_i16, right_i16
+
+    l_f = left_i16.astype(np.float32) / INT16_SCALE
+    r_f = right_i16.astype(np.float32) / INT16_SCALE
+
+    # Klibin 0.40s .. (son - 0.12s) arasındaki gerçek açık-tel rezonans gövdesini al
+    seg_start = int(sr * 0.40)
+    seg_end = max(seg_start + int(sr * 0.35), n - int(sr * 0.12))
+    seg_l = l_f[seg_start:seg_end]
+    seg_r = r_f[seg_start:seg_end]
+    seg_len = len(seg_l)
+    xfade = min(seg_len // 3, int(sr * 0.22))
+    hop = max(64, seg_len - xfade)
+
+    out_l = np.zeros(target_n, dtype=np.float32)
+    out_r = np.zeros(target_n, dtype=np.float32)
+    # Orijinal atağı (0 .. seg_end) yerleştir
+    out_l[:seg_end] = l_f[:seg_end]
+    out_r[:seg_end] = r_f[:seg_end]
+
+    # Çapraz geçiş penceresi
+    win_in = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, xfade, dtype=np.float32)))
+    win_out = 1.0 - win_in
+
+    # İlk geçişi seg_end - xfade noktasından başlatarak doğal üssel sönümle ekle
+    cursor = seg_end - xfade
+    t_decay_rate = 1.65 / float(sr)  # ~2.8 sn doğal T60
+    t_origin = float(cursor)
+    flip = False
+    while cursor < target_n:
+        rem = min(seg_len, target_n - cursor)
+        # Periyodikliği kırmak için alternatif blokta L/R fazını hafifçe çevir
+        src_l = seg_r[:rem] if flip else seg_l[:rem]
+        src_r = seg_l[:rem] if flip else seg_r[:rem]
+        flip = not flip
+
+        t_rel = np.arange(rem, dtype=np.float32) + float(cursor - t_origin)
+        decay = np.exp(-t_rel * t_decay_rate).astype(np.float32)
+        chunk_l = src_l * decay
+        chunk_r = src_r * decay
+
+        ov = min(xfade, rem)
+        out_l[cursor:cursor + ov] = out_l[cursor:cursor + ov] * win_out[:ov] + chunk_l[:ov] * win_in[:ov]
+        out_r[cursor:cursor + ov] = out_r[cursor:cursor + ov] * win_out[:ov] + chunk_r[:ov] * win_in[:ov]
+        if rem > ov:
+            out_l[cursor + ov:cursor + rem] = chunk_l[ov:rem]
+            out_r[cursor + ov:cursor + rem] = chunk_r[ov:rem]
+        cursor += hop
+
+    # Son 350 ms'de tamamen sıfıra inen yumuşak fade-out
+    f_end = min(target_n // 4, int(sr * 0.35))
+    if f_end > 1:
+        ramp = 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, f_end, dtype=np.float32)))
+        out_l[-f_end:] *= ramp
+        out_r[-f_end:] *= ramp
+
+    l_out = np.ascontiguousarray(np.clip(np.round(out_l * INT16_SCALE), -32768, 32767), dtype=np.int16)
+    r_out = np.ascontiguousarray(np.clip(np.round(out_r * INT16_SCALE), -32768, 32767), dtype=np.int16)
+    return l_out, r_out
+
+
 def _compute_mech_rms_gain(left_i16: np.ndarray, right_i16: np.ndarray, sr: int, target_db: float = -24.0) -> float:
     """Mekanik klibin ilk 200 ms RMS seviyesini ölçerek hedef dBFS'e normalize eden kazancı döner."""
     n_head = min(len(left_i16), max(64, int(sr * 0.2)))
@@ -187,6 +258,7 @@ class MultiSampleBank:
             if self._cancel_event.is_set():
                 return
             left_i16, right_i16, sr = _decode_ogg_bytes_to_int16_stereo(zf.read(str(arc)))
+            left_i16, right_i16 = _extend_pedal_resonance_tail(left_i16, right_i16, sr)
             g = _compute_mech_rms_gain(left_i16, right_i16, sr)
             ped_down.append(SampleClip(root_note=0, vel_center=0.5, sr=sr, left=left_i16, right=right_i16, gain=g))
 
