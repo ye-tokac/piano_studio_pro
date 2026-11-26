@@ -32,7 +32,7 @@ LAYER_ORDER: list[tuple[str, str]] = [
 
 
 def _classify_layer(rel_posix: str) -> str:
-    if rel_posix in ("piano_studio_pro.py", "physical_synth.py", "src/bootstrap.py"):
+    if rel_posix in ("piano_studio_pro.py", "src/bootstrap.py"):
         return "root"
     for prefix in (
         "src/ui/widgets/",
@@ -153,6 +153,23 @@ def _extract_class_section(cls_node: ast.ClassDef) -> list[str]:
     return lines
 
 
+def _extract_module_summary(path: pathlib.Path) -> str | None:
+    rel = path.relative_to(ROOT_DIR).as_posix()
+    text = path.read_text(encoding="utf-8")
+    tree = ast.parse(text, filename=rel)
+
+    has_public = any(
+        isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and not n.name.startswith("_")
+        for n in tree.body
+    )
+    if not has_public:
+        return None
+
+    doc = ast.get_docstring(tree)
+    summary = doc.splitlines()[0].strip() if doc else "—"
+    return f"- `{rel}`: {summary}"
+
+
 def _extract_module_section(path: pathlib.Path) -> list[str]:
     rel = path.relative_to(ROOT_DIR).as_posix()
     text = path.read_text(encoding="utf-8")
@@ -215,7 +232,20 @@ def generate_interfaces_markdown() -> str:
         "",
         "`src/utils/` → `src/storage/` · `src/audio/` · `src/midi/` → `src/education/` → `src/ui/widgets/` → `src/ui/views/` → `src/ui/controllers/` → `src/ui/main_window.py`",
         "",
+        "## Modül Haritası (Hızlı İndeks)",
+        "",
     ]
+
+    for layer_key, layer_title in LAYER_ORDER:
+        summaries = [
+            item
+            for path in sorted(grouped.get(layer_key, []))
+            if (item := _extract_module_summary(path)) is not None
+        ]
+        if summaries:
+            out.append(f"**{layer_title}**")
+            out.extend(summaries)
+            out.append("")
 
     for layer_key, layer_title in LAYER_ORDER:
         files = grouped.get(layer_key, [])

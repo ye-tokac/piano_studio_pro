@@ -8,6 +8,107 @@
 
 `src/utils/` → `src/storage/` · `src/audio/` · `src/midi/` → `src/education/` → `src/ui/widgets/` → `src/ui/views/` → `src/ui/controllers/` → `src/ui/main_window.py`
 
+## Modül Haritası (Hızlı İndeks)
+
+**Giriş Noktası, Bootstrap ve Cepheler**
+- `piano_studio_pro.py`: Piano Studio Pro ince uygulama giriş noktası.
+- `src/bootstrap.py`: Çapraz platform 'uv'/venv ortam başlatıcısı ve QtWebEngine yapılandırması.
+
+**1. Yardımcılar, Sabitler ve UI Şemaları (`src/utils/`)**
+- `src/utils/logger.py`: Oturum loglama, Sentry entegrasyonu ve detaylı çökme raporu araçları.
+- `src/utils/music_theory.py`: Bilimsel perde notasyonu (SPN), gamlar, aralıklar ve canlı akor tespiti.
+
+**2. Kalıcılık ve Profil Depoları (`src/storage/`)**
+- `src/storage/backup_service.py`: Kullanıcı verilerini ZIP arşivi olarak dışa ve içe aktarma servisi.
+- `src/storage/profile_repository.py`: Sahne, ses, FX ve kalibrasyon profilleri için genel JSON depo katmanı.
+- `src/storage/settings_store.py`: Uygulama genel ayarlarının (global_settings.json) kalıcılık yöneticisi.
+
+**3. Ses ve DSP Motorları (`src/audio/`)**
+- `src/audio/engine_router.py`: Ses çıkış tarama, PipeWire/PulseAudio yönlendirme ve sfizz süreç yöneticisi (PyQt6 bağımsız).
+- `src/audio/metronome.py`: Gerçek zamanlı tıklama (click) üreten PyQt6-bağımsız metronom ses motoru.
+- `src/audio/pedalboard_rack.py`: Spotify Pedalboard Stüdyo Efekt Zinciri (Fiziksel Piyano Motoru ve SFZ Ortak DSP).
+- `src/audio/sample_exporter.py`: Fiziksel sentezleyici için kuru (FX'siz) ve -72 dBFS eşikli WAV dışa aktarım modülü.
+- `src/audio/sampler/cpp_sampler_kernel.py`: C++ multi-sample DSP köprüsü, ctypes yapıları, örneklem hızı sorgusu ve NumPy yedeği.
+- `src/audio/sampler/driver.py`: MultiSamplePianoDriver: C++ 4-nokta Hermite stereo multi-sample piyano ses sürücüsü.
+- `src/audio/sampler/offline_renderer.py`: Multi-Sample piyano motoru için çevrimdışı (offline) WAV işleyici.
+- `src/audio/sampler/sample_pack.py`: Multi-Sample piyano paketi (.pspk) okuyucu, RAM bankası ve nota/velocity eşleyici.
+- `src/audio/sampler/voice_engine.py`: Multi-Sample piyano motoru gerçek zamanlı komut işleyicisi ve ses callback çekirdeği.
+- `src/audio/sfizz_bridge.py`: SFZ Motoru (sfizz_jack) sesini yakalayıp Pedalboard efekt zincirinden geçiren köprü.
+
+**4. MIDI, Klavye Köprüsü ve Parça Ayrıştırıcı (`src/midi/`)**
+- `src/midi/input_mapper.py`: PC klavye tuş eşleme, velocity kural motoru ve MIDI offset hesaplayıcısı.
+- `src/midi/keyboard_bridge.py`: Çapraz platform (Linux evdev & Windows pynput) arka plan donanım klavye dinleyicisi.
+- `src/midi/midi_io.py`: rtmidi giriş/çıkış port yönetimi ve iş parçacığı güvenli ham MIDI gönderimi.
+- `src/midi/musicxml_builder.py`: MusicXML okuma, oluşturma ve pedal aralığı çıkarma yardımcıları.
+- `src/midi/piece_parser.py`: MusicXML (.xml/.musicxml/.mxl) ve MIDI (.mid) adım kuyruğu ve notasyon çözümleyicisi.
+- `src/midi/recorder.py`: SMF (Standard MIDI File) yazıcı ve kayıt/parça kütüphanesi dosya işlemleri.
+- `src/midi/score_extractors.py`: MusicXML (music21) ve MIDI (mido) düşük seviyeli nota/tempo/iz çıkarıcıları.
+- `src/midi/sequencer.py`: Zaman çizelgesi tabanlı MIDI/MusicXML olay oynatıcı (SequencerPlayer).
+- `src/midi/velocity_curve.py`: 5-noktalı ve 6-segment eğimli (slope) MIDI velocity eğrisi matematik modeli.
+
+**5. Başsız Eğitim ve Şelale Motorları (`src/education/`)**
+- `src/education/ab_loop_manager.py`: A-B döngü aralığı hesaplama, hız artırıcı (Speed Trainer) ve parça bazlı profil yönetimi.
+- `src/education/auto_hand_scheduler.py`: Otomatik el nota bırakma zamanlayıcıları ile adım geçiş zamanlayıcılarını ayıran yönetici.
+- `src/education/classical_engine.py`: Klasik eğitim (beklemeli / akıcı eşlik) adım, pencere ve pedal hesaplama motoru.
+- `src/education/ear_training.py`: Kulak eğitimi (aralık, akor, melodi) soru üreteci ve dinleti zamanlama yardımcıları.
+- `src/education/fingering.py`: Piyano gam, akor ve melodi akışı için anatomik parmak numarası motoru.
+- `src/education/metrics.py`: Gerçek zamanlama (ms) ve dinamik (velocity) performans karnesi hesaplayıcısı.
+- `src/education/notation_cache.py`: MusicXML parmak numarası enjeksiyonu ve disk tabanlı notasyon önbelleği.
+- `src/education/scale_chord_trainer.py`: Gam ve akor egzersizleri için saf nota dizisi, adım ve etiket üreteçleri.
+- `src/education/waterfall_engine.py`: Şelale (Waterfall) eğitim modunun arayüzden bağımsız zamanlama ve durum makinesi.
+- `src/education/waterfall_types.py`: Şelale (Waterfall) motoru veri modelleri ve nota çubuğu oluşturucusu.
+
+**6. Saf Görsel Bileşenler (`src/ui/widgets/`)**
+- `src/ui/widgets/fx_graphs.py`: Pedalboard EQ, Kompresör ve 2B XY Pad interaktif grafik kontrol widget'ları.
+- `src/ui/widgets/notation_widget.py`: PyQt6-WebEngine + OpenSheetMusicDisplay dinamik nota kağıdı widget'ı (sıfır studio ters bağımlılığı).
+- `src/ui/widgets/overlays.py`: Yükleme katmanı (AsyncLoadingOverlay), açılış ekranı (Splash) ve kayar panel (DockableSlidePanel).
+- `src/ui/widgets/pedal_indicator.py`: Süre dolum çubuklu pedal gösterge widget'ı.
+- `src/ui/widgets/piano_keyboard.py`: Eğitim modu, parmak numarası ve süre çubuklu 88 tuş görsel piyano widget'ı.
+- `src/ui/widgets/slider_factory.py`: Akustik tasarım ve Pedalboard FX slider satırları için yeniden kullanılabilir widget fabrikası.
+- `src/ui/widgets/velocity_curve_graph.py`: 5 Kontrol Noktalı ve 6 Segment Eğimli İnteraktif MIDI Velocity Grafiği Widget'ı.
+- `src/ui/widgets/waterfall_canvas.py`: Synthesia benzeri Waterfall / Falling Notes (Kayan Notalar) çizim tuvali.
+
+**7. Görünümler ve `pyqtSignal` Sözleşmeleri (`src/ui/views/`)**
+- `src/ui/views/ab_loop_panel.py`: Klasik eğitim ekranı için A-B döngü ve hız artırıcı kontrol kutusu.
+- `src/ui/views/base_keyboard_view.py`: Temel bilgisayar klavyesi haritası, üç pedal ayarı, nota toleransı ve ZIP yedekleme görünümü.
+- `src/ui/views/education_view.py`: Klasik eğitim, dinamik notasyon, A-B döngüsü ve kulak eğitimi görünümü.
+- `src/ui/views/engine_routing_panel.py`: Ses motoru seçimi, çıkış hedefi, Multi-Sample ses paketi ve FX profil yönetim sol paneli.
+- `src/ui/views/engine_studio_view.py`: Ses Motoru & Efekt Stüdyosu sekmesi (sol yönlendirme + sağ Multi-Sample/FX alt sekmeleri).
+- `src/ui/views/fx_rack_panel.py`: Spotify Pedalboard efekt grafikleri ve bildirimsel sürgü/anahtar rafı paneli.
+- `src/ui/views/midi_calibration_view.py`: Donanım MIDI girişi, 5 kademeli kalibrasyon ve interaktif velocity eğrisi görünümü.
+- `src/ui/views/performance_view.py`: Performans, metronom ve SMF kayıt/çalma görünümü.
+- `src/ui/views/profile_velocity_view.py`: Şiddet (Velocity) kuralları ve profile özel tuş/akor ataması sekme görünümü.
+- `src/ui/views/sampler_settings_panel.py`: Multi-Sample piyano motoru gerçek zamanlı ton, zarf ve stereo perspektif ayar paneli.
+- `src/ui/views/sidebar.py`: Sol çalışma modu gezinti menüsü (Sidebar).
+- `src/ui/views/top_bar.py`: Üst durum, sahne profili, ölçek ve 3 pedal göstergesi çubuğu.
+- `src/ui/views/waterfall_toolbar.py`: Şelale (Waterfall) ekranının üst araç çubuğu, A-B döngü satırı ve ilerleme çubuğu.
+- `src/ui/views/waterfall_view.py`: Şelale (Waterfall) akış ve ritim pratiği görünümü (sıfır ters bağımlılık).
+
+**8. Alan Denetleyicileri (`src/ui/controllers/`)**
+- `src/ui/controllers/ab_loop_ui_controller.py`: A-B döngü arayüz senkronizasyonu, parça bazlı döngü profilleri ve tercih kaydedici.
+- `src/ui/controllers/audio_controller.py`: Ses motoru yönlendirme, Multi-Sample ses paketi, SFZ köprüsü ve gerçek zamanlı FX denetleyicisi.
+- `src/ui/controllers/calibration_controller.py`: MIDI kalibrasyon profilleri, 5 kademeli vuruş yakalama ve velocity eğrisi denetleyicisi.
+- `src/ui/controllers/education_controller.py`: Klasik eğitim oturum durumu, mod/el/pedal geçişi ve alt çalıştırıcı koordinatörü.
+- `src/ui/controllers/education_input_evaluator.py`: Klasik eğitim kullanıcı nota/pedal basımlarını ve adım tamamlamayı değerlendiren yardımcı.
+- `src/ui/controllers/education_playback_controller.py`: Eğitim örnek dinleme, duraklatma ve notasyona tıklayıp sıçrama denetleyicisi.
+- `src/ui/controllers/exercise_setup_runner.py`: Gam, akor ve kulak eğitimi egzersiz kurulumu ve önizleme çalıştırıcısı.
+- `src/ui/controllers/export_controller.py`: WAV dışa aktarımı, canlı Carla/PulseAudio yakalama ve 88-tuş örnek veri seti dışa aktarım denetleyicisi.
+- `src/ui/controllers/input_controller.py`: Nota, pedal, PC klavye, donanım MIDI-In/Out ve asılı ses temizleme denetleyicisi.
+- `src/ui/controllers/keyboard_backup_controller.py`: Temel PC klavyesi haritası, üç pedal ayarı, nota toleransı ve ZIP yedekleme denetleyicisi.
+- `src/ui/controllers/performance_controller.py`: Metronom, SMF kayıt kütüphanesi, oynatma/duraklatma ve oynatma pedal barları denetleyicisi.
+- `src/ui/controllers/piece_ab_controller.py`: Parça kütüphanesi ve arka plan MusicXML/MIDI parça yükleyici denetleyicisi.
+- `src/ui/controllers/piece_practice_runner.py`: Parça çalışması (beklemeli adım ve akıcı eşlik) çalıştırıcısı.
+- `src/ui/controllers/profile_controller.py`: Sahne profilleri, PC/MIDI şiddet kuralları ve özel tuş/akor tablosu denetleyicisi.
+- `src/ui/controllers/sound_fx_profile_controller.py`: Multi-Sample ayar sıfırlama ve Pedalboard FX profil/önayar yönetimi denetleyicisi.
+- `src/ui/controllers/waterfall_bridge.py`: Şelale görünümünün (WaterfallView) ürettiği eylemleri ses/piyano/metrik katmanlarına uygulayan köprü.
+
+**9. Ana Pencere, Chrome, Kablolama ve Oturum (`src/ui/`)**
+- `src/ui/main_window.py`: Piano Studio Pro ana uygulama penceresi — ince koordinatör (Composition + Signal/Slot).
+- `src/ui/session_persistence.py`: Oturum arayüz durumu ve splitter boyutları kaydetme/geri yükleme yöneticisi.
+- `src/ui/signal_wiring.py`: Ana penceredeki tüm görünüm sinyallerini ilgili denetleyicilere bağlayan kablolama modülü.
+- `src/ui/studio_assembler.py`: PianoStudioPro için denetleyici, görünüm ve splitter kurulum fabrikası.
+- `src/ui/window_chrome.py`: Pencere çerçevesi: tam ekran, klavye gizleme, kenar kaydırma, UI ölçekleme ve çift tık sıfırlama.
+
 ## Giriş Noktası, Bootstrap ve Cepheler
 
 ### `piano_studio_pro.py`
@@ -222,6 +323,9 @@
 *SFZ Motoru (sfizz_jack) aktifken PipeWire/PulseAudio sanal ses lavabosu (null-sink)*
 - **Methods:**
   - `__init__(fx_rack: PedalboardMasterRack) -> None`
+  - `recorded_chunks() -> list[np.ndarray]`
+  - `recorded_chunks(value: list[np.ndarray]) -> None`
+  - `stop_recording() -> list[np.ndarray]`
   - `start(device: Any = None, pa_sink: Optional[str] = None) -> bool`
   - `stop() -> None`
   - `shutdown() -> None`
@@ -854,6 +958,7 @@
   - `get_note_tolerance_sec() -> float`
   - `clear_step_timers() -> None`
   - `release_all_auto_hand_notes() -> None`
+  - `clean_all_hanging_voices() -> None`
   - `schedule_step_timer(delay_ms: int, callback: Callable[[], None]) -> None`
   - `trigger_auto_hand_notes(auto_notes: set, durs: dict, vels: dict, speed_ratio: float) -> None`
   - `trigger_auto_step_pedals(pedals_dict: dict, pedal_vals: dict) -> None`

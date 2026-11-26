@@ -8,8 +8,60 @@ import unittest
 
 ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
 BASELINE_PATH = pathlib.Path(__file__).resolve().parent / "architecture_baseline.json"
+INTERFACES_PATH = ROOT_DIR / "INTERFACES.md"
 FORBIDDEN_AUDIO_IMPORTS = ("PyQt6", "PySide6", "tkinter")
 FORBIDDEN_WIDGET_IMPORTS = ("sounddevice", "rtmidi", "subprocess")
+FORBIDDEN_UTILS_EXTERNAL_IMPORTS = ("PyQt6", "PySide6", "tkinter", "sounddevice", "rtmidi")
+
+# Her katmanın kendi katmanı dışında import edebileceği izinli iç katmanlar (DAG)
+ALLOWED_INTERNAL_LAYER_IMPORTS: dict[str, set[str]] = {
+    "src/utils": set(),
+    "src/storage": {"src/utils"},
+    "src/audio": {"src/utils"},
+    "src/education": {"src/utils"},
+    "src/midi": {"src/utils", "src/storage", "src/education"},
+    "src/ui/widgets": {"src/utils", "src/midi", "src/education"},
+    "src/ui/views": {"src/utils", "src/education", "src/ui/widgets"},
+    "src/ui/controllers": {
+        "src/utils",
+        "src/storage",
+        "src/audio",
+        "src/midi",
+        "src/education",
+        "src/ui/widgets",
+        "src/ui/views",
+    },
+}
+
+LAYER_PREFIXES: tuple[str, ...] = (
+    "src/ui/widgets",
+    "src/ui/views",
+    "src/ui/controllers",
+    "src/ui",
+    "src/utils",
+    "src/storage",
+    "src/audio",
+    "src/midi",
+    "src/education",
+)
+
+
+def _classify_layer(rel_posix: str) -> str:
+    for prefix in LAYER_PREFIXES:
+        if rel_posix.startswith(prefix + "/"):
+            return prefix
+    return "root"
+
+
+def _iter_imported_modules(tree: ast.AST) -> set[str]:
+    modules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                modules.add(alias.name)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            modules.add(node.module)
+    return modules
 
 
 def _load_baseline() -> dict:
@@ -134,6 +186,49 @@ class TestArchitectureRules(unittest.TestCase):
                 entry.name.startswith(("install_", "apply_")) and entry.suffix == ".py",
                 f"Kök dizinde tek seferlik yama scripti yasak: {entry.name}",
             )
+
+    def test_dag_layer_import_boundaries(self) -> None:
+        violations: list[str] = []
+        for path in sorted((ROOT_DIR / "src").rglob("*.py")):
+            if "__pycache__" in path.parts:
+                continue
+            rel = path.relative_to(ROOT_DIR).as_posix()
+            src_layer = _classify_layer(rel)
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+
+            if src_layer == "src/utils":
+                ext_forbidden = _iter_imported_roots(tree).intersection(FORBIDDEN_UTILS_EXTERNAL_IMPORTS)
+                if ext_forbidden:
+                    violations.append(f"{rel} yasaklı dış import içeriyor: {sorted(ext_forbidden)}")
+
+            allowed = ALLOWED_INTERNAL_LAYER_IMPORTS.get(src_layer)
+            if allowed is None:
+                continue
+
+            for mod in sorted(_iter_imported_modules(tree)):
+                if not mod.startswith("src."):
+                    continue
+                dst_layer = _classify_layer(mod.replace(".", "/") + "/")
+                if dst_layer != src_layer and dst_layer not in allowed:
+                    violations.append(f"{rel} ({src_layer}) -> {mod} ({dst_layer})")
+
+        self.assertFalse(
+            violations,
+            "Katman DAG ihlalleri tespit edildi:\n" + "\n".join(violations),
+        )
+
+    def test_interfaces_doc_is_up_to_date(self) -> None:
+        from tools.generate_interfaces_doc import generate_interfaces_markdown
+
+        self.assertTrue(INTERFACES_PATH.exists(), "INTERFACES.md bulunamadı.")
+        expected = generate_interfaces_markdown()
+        actual = INTERFACES_PATH.read_text(encoding="utf-8")
+        self.assertEqual(
+            actual,
+            expected,
+            "INTERFACES.md güncel değil. Yeniden üretmek için: "
+            ".venv/bin/python tools/generate_interfaces_doc.py",
+        )
 
 
 if __name__ == "__main__":
