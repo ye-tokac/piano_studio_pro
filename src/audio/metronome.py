@@ -42,6 +42,7 @@ class MetronomeEngine:
     def _audio_callback(
         self, outdata: np.ndarray, frames: int, time_info: Any, status: Any
     ) -> None:
+        # perf-hotpath: gerçek zamanlı metronom ses akışı callback'i
         outdata.fill(0)
         samples_per_beat = max(1, int(self.sr * 60.0 / max(30, self.bpm)))
         for i in range(frames):

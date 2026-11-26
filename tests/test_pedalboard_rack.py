@@ -1,6 +1,8 @@
 """PedalboardMasterRack, C++ Multi-Sample DSP köprüsü ve SfizzPedalboardBridge birim testleri."""
 
 import unittest
+from collections import deque
+from unittest.mock import patch
 
 import numpy as np
 
@@ -57,14 +59,41 @@ class TestAudioDspAndPedalboardRack(unittest.TestCase):
     def test_sfizz_bridge_init_and_sd_callback(self) -> None:
         rack = PedalboardMasterRack(sr=48000)
         bridge = SfizzPedalboardBridge(rack)
+        self.assertIsInstance(bridge._recorded_queue, deque)
         bridge.recording_audio = True
         indata = np.ones((256, 2), dtype=np.float32) * 0.1
         outdata = np.zeros((256, 2), dtype=np.float32)
         bridge._sd_callback(indata, outdata, 256, None, None)
         self.assertEqual(len(bridge.recorded_chunks), 1)
         self.assertTrue(np.all(np.abs(outdata) <= 0.98))
+        bridge._sd_callback(indata, outdata, 256, None, None)
+        drained = bridge.stop_recording()
+        self.assertFalse(bridge.recording_audio)
+        self.assertEqual(len(drained), 2)
         bridge.stop()
         self.assertFalse(bridge.active)
+
+    def test_pedalboard_rack_process_is_lock_free_and_io_free(self) -> None:
+        rack = PedalboardMasterRack(sr=48000)
+        mix_l = np.sin(np.linspace(0, 10, 128)).astype(np.float32) * 0.2
+        mix_r = mix_l.copy()
+
+        # Non-reentrant lock held on same thread: process_stereo_inplace would deadlock if it acquired _lock
+        with rack._lock:
+            rack.process_stereo_inplace(mix_l, mix_r)
+        self.assertTrue(np.all(np.isfinite(mix_l)))
+
+        def _failing_board(*_args, **_kwargs):
+            raise RuntimeError("dsp boom")
+
+        rack.board = _failing_board
+        rack.drive_board = None
+        rack.drive_mix = 0.0
+        with patch("src.utils.logger.logger.warn") as mock_warn:
+            rack.process_stereo_inplace(mix_l, mix_r)
+        mock_warn.assert_not_called()
+        self.assertEqual(rack.last_process_error, "dsp boom")
+        self.assertEqual(rack.process_error_count, 1)
 
 
 if __name__ == "__main__":

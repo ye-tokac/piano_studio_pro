@@ -1,7 +1,7 @@
 """Eğitim örnek dinleme, duraklatma ve notasyona tıklayıp sıçrama denetleyicisi."""
 
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Dict, List, Tuple
 
 from PyQt6.QtWidgets import QMessageBox, QWidget
 
@@ -279,13 +279,15 @@ class EducationPlaybackController:
             self.sequencer.start_playback(events, speed_ratio=speed_ratio, start_offset=0.0)
         self._clear_focus_cb()
 
-    def _build_scale_chord_preview_events(self, is_chord: bool, seq: list, title: str):
+    def _build_scale_chord_preview_events(
+        self, is_chord: bool, seq: List[int], title: str
+    ) -> Tuple[List[Dict[str, Any]], List[Tuple[float, float]]]:
         ev = self.education_view
         ex_steps = build_scale_chord_musicxml_steps(seq, is_chord, include_arpeggio_preview=True)
         if ev.notation_view:
             ev.notation_view.load_musicxml(PieceStepParser.steps_to_musicxml(title, ex_steps), title)
-        events = []
-        preview_tl = []
+        events: List[Dict[str, Any]] = []
+        preview_tl: List[Tuple[float, float]] = []
         if is_chord:
             t = 0.05
             events.append({"time": t, "type": "cc", "cc": 64, "val": 127})

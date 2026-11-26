@@ -3,6 +3,7 @@
 import random
 import unittest
 from typing import Callable, List, Tuple
+from unittest.mock import patch
 
 from src.education.auto_hand_scheduler import AutoHandScheduler
 from src.education.classical_engine import (
@@ -123,6 +124,23 @@ class TestAutoHandScheduler(unittest.TestCase):
         self.assertEqual(sched.active_auto_notes, set())
         self.assertEqual(sched.note_release_timers, {})
         self.assertEqual(events[-1], (60, False, 0))
+
+    def test_safe_stop_timer_handles_runtime_error_without_attribute_error(self) -> None:
+        class _DeletedTimer(_FakeTimer):
+            def stop(self) -> None:
+                raise RuntimeError("wrapped C/C++ object of type QTimer has been deleted")
+
+        sched = AutoHandScheduler(
+            note_trigger_cb=lambda _n, _p, _v: None,
+            is_user_holding_cb=lambda _n: False,
+            timer_factory=_DeletedTimer,
+        )
+        t = sched.schedule_step_callback(50, lambda: None)
+        with patch("src.education.auto_hand_scheduler.logger.warn") as mock_warn:
+            sched._safe_stop_timer(t, "unit_test")
+            sched.clear_step_timers()
+        self.assertEqual(sched.step_timers, [])
+        self.assertEqual(mock_warn.call_count, 2)
 
 
 class TestScaleChordAndEarTraining(unittest.TestCase):

@@ -18,16 +18,10 @@ class EducationController:
     """Klasik eğitim oturum durumu, mod/el/pedal geçişi ve egzersiz akışı koordinatörü."""
 
     def __init__(
-        self,
-        parent: QWidget,
-        global_settings: Dict[str, Any],
-        custom_driver: Any,
-        sequencer: Any,
-        auto_hand_scheduler: AutoHandScheduler,
-        save_settings_cb: Callable[[], None],
-        clear_focus_cb: Callable[[], None],
-        get_note_tolerance_sec_cb: Callable[[], float],
-        update_notation_ab_cb: Callable[[], None],
+        self, parent: QWidget, global_settings: Dict[str, Any], custom_driver: Any,
+        sequencer: Any, auto_hand_scheduler: AutoHandScheduler,
+        save_settings_cb: Callable[[], None], clear_focus_cb: Callable[[], None],
+        get_note_tolerance_sec_cb: Callable[[], float], update_notation_ab_cb: Callable[[], None],
     ) -> None:
         self.parent = parent
         self.global_settings = global_settings
@@ -85,15 +79,8 @@ class EducationController:
         self.edu_hold_timer.timeout.connect(self._tick_education_hold_timer)
 
     def attach_views(
-        self,
-        *,
-        education_view: Any,
-        performance_view: Any,
-        waterfall_view: Any,
-        top_bar: Any,
-        piano_widget: Any,
-        input_ctrl: Any,
-        perf_ctrl: Any,
+        self, *, education_view: Any, performance_view: Any, waterfall_view: Any,
+        top_bar: Any, piano_widget: Any, input_ctrl: Any, perf_ctrl: Any,
     ) -> None:
         self.education_view = education_view
         self.performance_view = performance_view
@@ -114,6 +101,23 @@ class EducationController:
 
     def release_all_auto_hand_notes(self) -> None:
         self.auto_hand_scheduler.release_all_auto_notes()
+
+    def clean_all_hanging_voices(self) -> None:
+        if self.input_ctrl is not None:
+            self.input_ctrl.clean_all_hanging_voices()
+
+    def _stop_preview_cleanly(self) -> None:
+        if not self.edu_preview_playing:
+            return
+        if self.perf_ctrl is not None:
+            self.perf_ctrl.stop_playback()
+            return
+        self.sequencer.stop_playback(reset_pause=True)
+        self.edu_preview_playing = False
+        self.edu_preview_paused = False
+        if self.education_view is not None:
+            self.education_view.btn_edu_preview.setText("🔊 Örnek Dinle")
+            self.education_view.btn_edu_pause.setText("⏸️ Duraklat")
 
     def schedule_step_timer(self, delay_ms: int, callback: Callable[[], None]) -> None:
         self.auto_hand_scheduler.schedule_step_callback(delay_ms, callback)
@@ -165,7 +169,7 @@ class EducationController:
 
     def on_edu_hand_changed(self, _txt: str) -> None:
         self.clear_step_timers()
-        self.input_ctrl.clean_all_hanging_voices()
+        self.clean_all_hanging_voices()
         self.piece_step_idx = 0
         if self.edu_active:
             self.setup_edu_exercise(force_new_random=False)
@@ -180,6 +184,7 @@ class EducationController:
                 self.waterfall_view.cmb_pedal.setCurrentIndex(idx)
                 self.waterfall_view.cmb_pedal.blockSignals(False)
         self._save_settings_cb()
+        self.clean_all_hanging_voices()
         self.setup_edu_exercise(force_new_random=False)
 
     def _recalculate_active_step_tempo(self) -> None:
@@ -223,6 +228,7 @@ class EducationController:
         self._clear_focus_cb()
 
     def on_edu_mode_changed(self, mode_txt: str) -> None:
+        self._stop_preview_cleanly()
         ev = self.education_view
         is_piece = "Parça Çalışması" in mode_txt
         is_ear = "Kulak Eğitimi" in mode_txt
@@ -281,7 +287,7 @@ class EducationController:
         self.global_settings["edu_mode_txt"] = mode_txt
         self._save_settings_cb()
         self.clear_step_timers()
-        self.input_ctrl.clean_all_hanging_voices()
+        self.clean_all_hanging_voices()
         if self.edu_active:
             self.setup_edu_exercise(force_new_random=is_random)
         self._clear_focus_cb()
@@ -290,13 +296,7 @@ class EducationController:
         ev = self.education_view
         self.edu_active = checked
         if checked:
-            if self.edu_preview_playing:
-                self.sequencer.stop_playback(reset_pause=True)
-                self.perf_ctrl.pedal_playback_timer.stop()
-                self.edu_preview_playing = False
-                self.edu_preview_paused = False
-                ev.btn_edu_preview.setText("🔊 Örnek Dinle")
-                ev.btn_edu_pause.setText("⏸️ Duraklat")
+            self._stop_preview_cleanly()
             ev.btn_edu_toggle.setText("⏹️ Eğitimi Durdur")
             ev.btn_edu_toggle.setStyleSheet("background-color: #06d6a0; color: #000; font-weight: bold;")
             self.setup_edu_exercise(force_new_random="Rastgele" in ev.cmb_edu_mode.currentText())
@@ -308,7 +308,7 @@ class EducationController:
             self.clear_step_timers()
             if not self.edu_preview_playing:
                 self.sequencer.stop_playback(reset_pause=True)
-            self.input_ctrl.clean_all_hanging_voices()
+            self.clean_all_hanging_voices()
             self.perf_ctrl.reset_all_pedal_edu_visuals()
             ev.btn_edu_toggle.setText("🎓 Eğitimi Başlat")
             ev.btn_edu_toggle.setStyleSheet("font-weight: bold;")
@@ -326,12 +326,11 @@ class EducationController:
 
     def on_edu_reset_to_start_clicked(self) -> None:
         self.clear_step_timers()
-        self.input_ctrl.clean_all_hanging_voices()
+        self.clean_all_hanging_voices()
         self.edu_preview_offset_sec = 0.0
         self.edu_flow_offset_sec = 0.0
         self.piece_step_idx = 0
-        if self.edu_preview_playing:
-            self.perf_ctrl.stop_playback()
+        self._stop_preview_cleanly()
         if self.edu_active:
             self.setup_edu_exercise(force_new_random=True)
         else:

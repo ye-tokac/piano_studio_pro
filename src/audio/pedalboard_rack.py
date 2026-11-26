@@ -6,7 +6,6 @@ from typing import Any, Optional
 import numpy as np
 
 from src.utils.constants import DEFAULT_PEDALBOARD_FX_PARAMS
-from src.utils.logger import logger
 
 try:
     import pedalboard as pb
@@ -29,19 +28,23 @@ class PedalboardMasterRack:
         self.board: Optional[Any] = None
         self.drive_board: Optional[Any] = None
         self.drive_mix: float = 0.0
+        self.last_process_error: Optional[str] = None
+        self.process_error_count: int = 0
         self._rebuild_board()
 
     def set_samplerate(self, sr: int) -> None:
         """Örneklem hızı değiştiğinde filtre sınırlarını yeniden hesaplar."""
-        new_sr = int(sr)
-        if new_sr != self.sr:
-            self.sr = new_sr
-            self._rebuild_board()
+        with self._lock:
+            new_sr = int(sr)
+            if new_sr != self.sr:
+                self.sr = new_sr
+                self._rebuild_board_locked()
 
     def update_params(self, new_params: dict[str, Any]) -> None:
         """Efekt parametrelerini günceller ve Pedalboard zincirini yeniden kurar."""
-        self.params.update(new_params)
-        self._rebuild_board()
+        with self._lock:
+            self.params.update(new_params)
+            self._rebuild_board_locked()
 
     def _build_eq_plugins(self, p: dict[str, Any]) -> list[Any]:
         """6-Bant parametrik stüdyo EQ ve HPF/LPF filtrelerini oluşturur."""
@@ -148,14 +151,17 @@ class PedalboardMasterRack:
         return plugins
 
     def _rebuild_board(self) -> None:
+        with self._lock:
+            self._rebuild_board_locked()
+
+    def _rebuild_board_locked(self) -> None:
         if not HAS_PEDALBOARD:
             return
         p = self.params
         if not int(p.get("fx_master_enable", 1)):
-            with self._lock:
-                self.board = None
-                self.drive_board = None
-                self.drive_mix = 0.0
+            self.drive_mix = 0.0
+            self.drive_board = None
+            self.board = None
             return
 
         plugins = self._build_eq_plugins(p)
@@ -164,19 +170,22 @@ class PedalboardMasterRack:
         plugins.extend(self._build_master_output_stage(p))
 
         new_board = pb.Pedalboard(plugins) if plugins else None
-        with self._lock:
-            self.board = new_board
+        if drv_board is None:
+            self.drive_mix = 0.0
+            self.drive_board = None
+        else:
             self.drive_board = drv_board
             self.drive_mix = drv_mix
+        self.board = new_board
 
     def process_stereo_inplace(self, mix_l: np.ndarray, mix_r: np.ndarray, reset: bool = False) -> None:
         """Sol ve sağ ses kanallarını efekt zincirinden geçirerek yerinde (in-place) günceller."""
+        # perf-hotpath: gerçek zamanlı ses iş parçacığı için kilit ve dosya I/O içermez
         if not HAS_PEDALBOARD:
             return
-        with self._lock:
-            board = self.board
-            drv_board = self.drive_board
-            drv_mix = self.drive_mix
+        board = self.board
+        drv_board = self.drive_board
+        drv_mix = self.drive_mix
 
         if board is None and drv_board is None:
             return
@@ -191,4 +200,5 @@ class PedalboardMasterRack:
             mix_l[:] = stereo[0]
             mix_r[:] = stereo[1]
         except Exception as exc:
-            logger.warn(f"Pedalboard DSP işleme hatası: {exc}")
+            self.last_process_error = str(exc)
+            self.process_error_count += 1

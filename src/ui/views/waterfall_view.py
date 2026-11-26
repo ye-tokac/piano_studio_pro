@@ -212,6 +212,7 @@ class WaterfallView(QWidget):
         self.engine.clear_waiting_state()
         self._sync_canvas_state()
         self.mode_or_hand_changed.emit()
+        self.clean_voices_requested.emit()
         self.settings_changed.emit()
         self.canvas.update()
         self.clear_focus_requested.emit()

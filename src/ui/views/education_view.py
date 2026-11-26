@@ -20,7 +20,7 @@ from PyQt6.QtWidgets import (
 from src.ui.views.ab_loop_panel import ABLoopPanelWidget
 from src.ui.widgets.notation_widget import DynamicNotationWidget
 from src.ui.widgets.overlays import DockableSlidePanel
-from src.utils.logger import SessionLogger
+from src.utils.logger import logger
 from src.utils.music_theory import NOTE_NAMES, SCALES_DICT
 
 
@@ -349,7 +349,7 @@ class EducationView(QWidget):
                 self.fl_edu_cfg.setRowVisible(field_widget, bool(visible))
                 return
             except (TypeError, RuntimeError) as exc:
-                SessionLogger.log_event("edu_form_row_visible_fallback", {"error": str(exc)})
+                logger.warn(f"Form satırı görünürlüğü yedek yola düştü: {exc}")
         field_widget.setVisible(bool(visible))
         lbl = self.fl_edu_cfg.labelForField(field_widget)
         if lbl is not None:

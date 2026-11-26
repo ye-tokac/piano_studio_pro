@@ -7,7 +7,7 @@ aynı listede karıştırılmaz; mod veya sekme değişiminde asılı nota bıra
 
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 
-from src.utils.logger import SessionLogger
+from src.utils.logger import logger
 
 
 class AutoHandScheduler:
@@ -44,7 +44,7 @@ class AutoHandScheduler:
         try:
             timer.stop()
         except RuntimeError as exc:
-            SessionLogger.log_event("edu_timer_stop_error", {"context": context, "error": str(exc)})
+            logger.warn(f"Eğitim zamanlayıcısı durdurulamadı ({context}): {exc}")
 
     def clear_step_timers(self) -> None:
         """Yalnızca adım geçiş / ipucu zamanlayıcılarını iptal eder."""

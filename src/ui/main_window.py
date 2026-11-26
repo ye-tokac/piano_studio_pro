@@ -248,12 +248,12 @@ class PianoStudioPro(QMainWindow):
             if prev_idx == 2 and self.waterfall_view.is_running and not self.waterfall_view.is_paused:
                 self.waterfall_view.toggle_start_pause()
             elif prev_idx == 1:
+                self.edu_ctrl.clear_step_timers()
                 if self.edu_ctrl.edu_preview_playing and self.sequencer.is_playing():
                     self.edu_pb_ctrl.toggle_pause_playback(auto_reason="Sekme değiştirildi")
                 elif self.edu_ctrl.edu_active and self.edu_ctrl.edu_flow_active and not self.edu_ctrl.edu_flow_paused:
                     self.edu_pb_ctrl.toggle_pause_playback(auto_reason="Sekme değiştirildi")
                 elif self.edu_ctrl.edu_active:
-                    self.edu_ctrl.clear_step_timers()
                     self.edu_ctrl.release_all_auto_hand_notes()
                     self.input_ctrl.clean_all_hanging_voices()
             elif prev_idx == 0 and self.sequencer.is_playing() and not self.edu_ctrl.edu_preview_playing:

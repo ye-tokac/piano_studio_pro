@@ -1,5 +1,6 @@
 """SFZ Motoru (sfizz_jack) sesini yakalayıp Pedalboard efekt zincirinden geçiren köprü."""
 
+from collections import deque
 import os
 import shutil
 import subprocess
@@ -36,7 +37,33 @@ class SfizzPedalboardBridge:
         self.output_device: Any = None
         self._recorded_lock: threading.Lock = threading.Lock()
         self.recording_audio: bool = False
-        self.recorded_chunks: list[np.ndarray] = []
+        self._recorded_queue: deque[np.ndarray] = deque()
+        self._recorded_chunks: list[np.ndarray] = []
+
+    def _drain_recorded_queue(self) -> None:
+        with self._recorded_lock:
+            while True:
+                try:
+                    self._recorded_chunks.append(self._recorded_queue.popleft())
+                except IndexError:
+                    break
+
+    @property
+    def recorded_chunks(self) -> list[np.ndarray]:
+        self._drain_recorded_queue()
+        return self._recorded_chunks
+
+    @recorded_chunks.setter
+    def recorded_chunks(self, value: list[np.ndarray]) -> None:
+        with self._recorded_lock:
+            self._recorded_queue.clear()
+            self._recorded_chunks = list(value)
+
+    def stop_recording(self) -> list[np.ndarray]:
+        """Ses kaydını durdurur, kuyruktaki blokları aktarır ve kaydedilen listeyi döndürür."""
+        self.recording_audio = False
+        self._drain_recorded_queue()
+        return self._recorded_chunks
 
     def _ensure_null_sink(self) -> bool:
         if not sys.platform.startswith("linux") or not shutil.which("pactl"):
@@ -102,8 +129,7 @@ class SfizzPedalboardBridge:
                 np.clip(mix_r, -0.98, 0.98, out=mix_r)
                 out_arr = np.column_stack((mix_l, mix_r)).astype(np.float32)
                 if self.recording_audio:
-                    with self._recorded_lock:
-                        self.recorded_chunks.append(out_arr.copy())
+                    self._recorded_queue.append(out_arr.copy())
                 if self.pacat_proc and self.pacat_proc.poll() is None and self.pacat_proc.stdin:
                     self.pacat_proc.stdin.write(out_arr.tobytes())
                     self.pacat_proc.stdin.flush()
@@ -111,6 +137,7 @@ class SfizzPedalboardBridge:
                 break
 
     def _sd_callback(self, indata: Any, outdata: Any, frames: int, _time_info: Any, _status: Any) -> None:
+        # perf-hotpath: gerçek zamanlı ses akışı callback'i (kilit ve dosya I/O yasak)
         if indata is None or frames <= 0:
             outdata.fill(0)
             return
@@ -120,8 +147,7 @@ class SfizzPedalboardBridge:
         np.clip(mix_l, -0.98, 0.98, out=outdata[:, 0])
         np.clip(mix_r, -0.98, 0.98, out=outdata[:, 1])
         if self.recording_audio:
-            with self._recorded_lock:
-                self.recorded_chunks.append(outdata.copy())
+            self._recorded_queue.append(outdata.copy())
 
     def _try_start_pulse_pipe(self, pa_sink: Optional[str]) -> bool:
         """Linux üzerinde parec/pacat boru hattı ile düşük gecikmeli FX köprüsünü başlatır."""
@@ -201,6 +227,7 @@ class SfizzPedalboardBridge:
             except Exception as exc:
                 logger.info(f"Sounddevice FX akışı kapatılırken uyarı: {exc}")
             self.stream = None
+        self._drain_recorded_queue()
 
     def shutdown(self) -> None:
         self.stop()

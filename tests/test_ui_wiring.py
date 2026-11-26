@@ -269,6 +269,50 @@ class TestUiWiringHeadless(unittest.TestCase):
                     self.app.removeEventFilter(hw_win)
                     self.app.processEvents()
 
+    def test_stuck_note_cleanup_and_education_view_fallback_logging(self) -> None:
+        ev = self.win.education_view
+        wf = self.win.waterfall_view
+        edu = self.win.edu_ctrl
+
+        # 1) EducationView.set_form_row_visible fallback logs via logger.warn without AttributeError
+        with (
+            patch.object(ev.fl_edu_cfg, "setRowVisible", side_effect=RuntimeError("form err")),
+            patch("src.ui.views.education_view.logger.warn") as mock_warn,
+        ):
+            ev.set_form_row_visible(ev.cmb_edu_root, False)
+        mock_warn.assert_called_once()
+        ev.set_form_row_visible(ev.cmb_edu_root, True)
+
+        # 2) WaterfallView._on_mode_or_hand_changed emits clean_voices_requested
+        clean_hits: list[bool] = []
+        on_clean = lambda: clean_hits.append(True)
+        wf.clean_voices_requested.connect(on_clean)
+        try:
+            wf._on_mode_or_hand_changed(1)
+            self.app.processEvents()
+            self.assertEqual(clean_hits, [True])
+        finally:
+            wf.clean_voices_requested.disconnect(on_clean)
+
+        # 3) EducationController.on_edu_pedal_changed cleans hanging voices / latched sustain
+        with patch.object(edu, "clean_all_hanging_voices") as mock_clean:
+            edu.on_edu_pedal_changed("Pedal Rehberi (Görsel + Serbest)")
+        mock_clean.assert_called_once()
+
+        # 4) EducationController.on_edu_mode_changed stops active preview playback cleanly
+        edu.edu_preview_playing = True
+        with patch.object(self.win.perf_ctrl, "stop_playback") as mock_stop_pb:
+            edu.on_edu_mode_changed("Gam Çalışması")
+        mock_stop_pb.assert_called_once()
+        edu.edu_preview_playing = False
+
+        # 5) switch_workspace_mode leaving education (1) clears step timers even when edu_active=False
+        self.win.workspace_stack.setCurrentIndex(1)
+        edu.edu_active = False
+        with patch.object(edu, "clear_step_timers") as mock_clear_timers:
+            self.win.switch_workspace_mode(0)
+        mock_clear_timers.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
