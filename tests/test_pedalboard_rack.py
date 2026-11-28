@@ -95,6 +95,32 @@ class TestAudioDspAndPedalboardRack(unittest.TestCase):
         self.assertEqual(rack.last_process_error, "dsp boom")
         self.assertEqual(rack.process_error_count, 1)
 
+    def test_unity_gain_limiter_and_clean_default_fx_headroom(self) -> None:
+        rack = PedalboardMasterRack(sr=48000)
+        t = np.arange(48000, dtype=np.float32) / 48000.0
+        # Sadece limiter aktifken -12 dBFS (0.25) sinyale gizli makeup gain eklenmemeli
+        rack.update_params({
+            "fx_master_enable": 1,
+            "eq_enable": 0,
+            "comp_enable": 0,
+            "reverb_enable": 0,
+            "clip_enable": 0,
+            "limiter_enable": 1,
+            "limiter_threshold_db": -10,
+        })
+        mix_l = (0.25 * np.sin(2.0 * np.pi * 440.0 * t)).astype(np.float32)
+        mix_r = mix_l.copy()
+        rack.process_stereo_inplace(mix_l, mix_r, reset=True)
+        steady_peak = float(np.max(np.abs(mix_l[24000:])))
+        self.assertAlmostEqual(steady_peak, 0.25, delta=0.01)
+
+        # Varsayılan FX profili (Abbey Road filtreli reverb + EQ + unity limiter) makul kazançta kalmalı
+        rack_def = PedalboardMasterRack(sr=48000)
+        l_def = (0.25 * np.sin(2.0 * np.pi * 440.0 * t)).astype(np.float32)
+        r_def = l_def.copy()
+        rack_def.process_stereo_inplace(l_def, r_def, reset=True)
+        self.assertLess(float(np.max(np.abs(l_def))), 0.45)
+
 
 if __name__ == "__main__":
     unittest.main()

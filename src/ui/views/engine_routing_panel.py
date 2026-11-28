@@ -25,6 +25,7 @@ class EngineRoutingPanel(QWidget):
     driver_selected = pyqtSignal(str)
     audio_target_changed = pyqtSignal()
     refresh_audio_targets_requested = pyqtSignal()
+    sample_pack_selected = pyqtSignal(str)
     browse_sample_pack_requested = pyqtSignal()
     reload_sample_pack_requested = pyqtSignal()
     browse_sfz_requested = pyqtSignal()
@@ -103,6 +104,14 @@ class EngineRoutingPanel(QWidget):
         grp_pack = QGroupBox("📦 Multi-Sample Ses Paketi (.pspk)")
         vl_pk = QVBoxLayout(grp_pack)
 
+        hl_sel = QHBoxLayout()
+        hl_sel.addWidget(QLabel("Kütüphane:"))
+        self.cmb_sample_pack = QComboBox()
+        self.cmb_sample_pack.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.cmb_sample_pack.currentIndexChanged.connect(self._on_pack_combo_changed)
+        hl_sel.addWidget(self.cmb_sample_pack, 1)
+        vl_pk.addLayout(hl_sel)
+
         hl_path = QHBoxLayout()
         self.inp_pack_path = QLineEdit(sample_pack_path or str(pack_status.get("path", "")))
         self.inp_pack_path.setPlaceholderText("data/piano_multisample_pack.pspk")
@@ -117,6 +126,14 @@ class EngineRoutingPanel(QWidget):
         self.lbl_pack_status = QLabel()
         self.lbl_pack_status.setWordWrap(True)
         vl_pk.addWidget(self.lbl_pack_status)
+
+        self.lbl_pack_attribution = QLabel()
+        self.lbl_pack_attribution.setWordWrap(True)
+        self.lbl_pack_attribution.setStyleSheet(
+            "color: #cbd5e1; background-color: #161b26; border: 1px solid #2b3548; "
+            "border-radius: 4px; padding: 5px 7px; font-size: 11px;"
+        )
+        vl_pk.addWidget(self.lbl_pack_attribution)
         self.update_pack_status(pack_status)
 
         hl_btns = QHBoxLayout()
@@ -134,8 +151,35 @@ class EngineRoutingPanel(QWidget):
         vl_pk.addWidget(btn_export_88)
         return grp_pack
 
+    def _on_pack_combo_changed(self, idx: int) -> None:
+        if idx < 0:
+            return
+        pack_path = self.cmb_sample_pack.itemData(idx)
+        if isinstance(pack_path, str) and pack_path:
+            self.sample_pack_selected.emit(pack_path)
+
+    def set_available_sample_packs(self, packs: List[Dict[str, Any]], active_path: str = "") -> None:
+        """Mevcut `.pspk` kütüphanelerini açılır listeye doldurur ve aktif olanı seçer."""
+        self.cmb_sample_pack.blockSignals(True)
+        self.cmb_sample_pack.clear()
+        norm_active = active_path.strip()
+        selected_idx = -1
+        for idx, pack in enumerate(packs):
+            name = str(pack.get("name", ""))
+            lic = str(pack.get("license", ""))
+            label = f"{name} ({lic})" if lic else name
+            path = str(pack.get("path", ""))
+            self.cmb_sample_pack.addItem(label, path)
+            if norm_active and path == norm_active:
+                selected_idx = idx
+        if selected_idx >= 0:
+            self.cmb_sample_pack.setCurrentIndex(selected_idx)
+        elif self.cmb_sample_pack.count() > 0:
+            self.cmb_sample_pack.setCurrentIndex(0)
+        self.cmb_sample_pack.blockSignals(False)
+
     def update_pack_status(self, status: Dict[str, Any]) -> None:
-        """Ses paketi durum etiketini günceller."""
+        """Ses paketi durum ve doğrudan kütüphane atıf etiketlerini günceller."""
         if status.get("loaded") or status.get("total_clips", 0) > 0:
             name = status.get("name") or "Multi-Sample Paketi"
             roots = int(status.get("root_notes", 0))
@@ -145,12 +189,22 @@ class EngineRoutingPanel(QWidget):
             state_icon = "✅" if status.get("ready") else "⏳"
             self.lbl_pack_status.setText(f"{state_icon} {name} ({roots} kök nota × {layers} katman{lic_txt})")
             self.lbl_pack_status.setStyleSheet("color: #06d6a0; font-size: 11px; font-weight: bold;")
+            attrib = str(status.get("attribution", "") or "").strip()
+            if attrib:
+                self.lbl_pack_attribution.setText(f"📜 Atıf & Lisans: {attrib}")
+                self.lbl_pack_attribution.setVisible(True)
+            elif lic:
+                self.lbl_pack_attribution.setText(f"📜 Lisans: {lic}")
+                self.lbl_pack_attribution.setVisible(True)
+            else:
+                self.lbl_pack_attribution.setVisible(False)
         else:
             self.lbl_pack_status.setText(
                 "⏳ Ses paketi bekleniyor (data/piano_multisample_pack.pspk). "
                 "Hazır olduğunuzda tools/fetch_bitklavier.py veya tools/build_sample_pack.py ile oluşturabilirsiniz."
             )
             self.lbl_pack_status.setStyleSheet("color: #ffd166; font-size: 11px;")
+            self.lbl_pack_attribution.setVisible(False)
 
     def _build_fx_profile_group(self, fx_profiles: List[str], active_fxp: str) -> QGroupBox:
         grp_fx_prof = QGroupBox("🎛️ Pedalboard Efekt (FX) Profilleri (Ortak)")

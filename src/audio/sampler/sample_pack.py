@@ -45,6 +45,54 @@ def find_default_sample_pack() -> str:
     return ""
 
 
+def scan_available_sample_packs(extra_paths: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+    """Standart klasörlerdeki (data/, CONFIG_DIR) tüm `.pspk` paketlerinin manifest özetini döner."""
+    seen: set[str] = set()
+    candidates: list[str] = []
+    for folder in (os.path.join(BASE_DIR, "data"), CONFIG_DIR, BASE_DIR):
+        if not os.path.isdir(folder):
+            continue
+        try:
+            for fn in sorted(os.listdir(folder)):
+                if fn.lower().endswith(".pspk"):
+                    full = os.path.abspath(os.path.join(folder, fn))
+                    if full not in seen and os.path.isfile(full):
+                        seen.add(full)
+                        candidates.append(full)
+        except OSError:
+            continue
+    for raw_p in extra_paths:
+        if raw_p and os.path.isfile(raw_p):
+            full = os.path.abspath(raw_p)
+            if full not in seen:
+                seen.add(full)
+                candidates.append(full)
+
+    packs: list[dict[str, Any]] = []
+    for path in candidates:
+        try:
+            with zipfile.ZipFile(path, "r") as zf:
+                manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
+            samples = manifest.get("samples", [])
+            by_note: dict[int, int] = {}
+            for s in samples:
+                n = int(s.get("note", 0))
+                by_note[n] = by_note.get(n, 0) + 1
+            packs.append({
+                "name": str(manifest.get("name", os.path.basename(path))),
+                "path": path,
+                "license": str(manifest.get("license", "")),
+                "attribution": str(manifest.get("attribution", "")),
+                "root_notes": len(by_note),
+                "velocity_layers": max(by_note.values()) if by_note else 0,
+                "sample_rate": int(manifest.get("sample_rate", 44100)),
+            })
+        except (OSError, zipfile.BadZipFile, KeyError, json.JSONDecodeError) as exc:
+            logger.warn(f"Ses paketi manifesti okunamadı ({path}): {exc}")
+    packs.sort(key=lambda item: (item["name"].lower(), item["path"].lower()))
+    return packs
+
+
 def _decode_ogg_bytes_to_int16_stereo(raw_bytes: bytes) -> tuple[np.ndarray, np.ndarray, int]:
     """OGG/FLAC/WAV baytlarını bitişik (C-contiguous) int16 L/R dizilerine çözer."""
     data, sr = sf.read(io.BytesIO(raw_bytes), dtype="float32", always_2d=True)

@@ -1,10 +1,23 @@
+# Python & Virtualenv
 .venv/
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
+*.egg-info/
+dist/
+build/
+
+# Backups & Temp
 *.bak
 *.bak_*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Runtime & Generated Data
+piano_export/
 data/cache/
 data/notation_cache/
 data/*.log
@@ -16,3 +29,16 @@ data/*.npz
 data/osmd_dynamic_viewer.html
 data/osmd_viewer.css
 data/osmd_viewer.js
+
+# Large Audio Sample Packs (Distributed via GitHub Releases)
+*.pspk
+data/accurate_salamander/
+
+# User Profiles, Settings & Recordings
+data/profiles/
+data/sound_profiles/
+data/fx_profiles/
+data/calibration_profiles/
+data/pieces/
+data/recordings/
+data/*.json

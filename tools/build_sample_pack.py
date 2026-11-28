@@ -580,7 +580,7 @@ def build_sample_pack(
             if idx % 15 == 0 or idx == len(selected):
                 print(f"  [{idx}/{len(selected)}] {midi_name(note)} v{layer_idx} tamamlandı")
 
-        mech_found = find_bitklavier_mechanics(source_dir) if is_bitklavier else {"pedal_down": [], "pedal_up": [], "key_release": {}}
+        mech_found = find_bitklavier_mechanics(source_dir)
         mech_manifest: dict[str, Any] = {"pedal_down": [], "pedal_up": [], "key_release": {}}
         for idx, p_path in enumerate(mech_found["pedal_down"]):
             arc = f"mech/pedal_down_{idx}{ext}"

@@ -308,6 +308,7 @@
 
 **Public Functions:**
 - `find_default_sample_pack() -> str`
+- `scan_available_sample_packs(extra_paths: tuple[str, ...] = ()) -> list[dict[str, Any]]`
 
 ### `src/audio/sampler/voice_engine.py`
 > Multi-Sample piyano motoru gerçek zamanlı komut işleyicisi ve ses callback çekirdeği.
@@ -772,9 +773,10 @@
 
 #### `class EngineRoutingPanel(QWidget)`
 *Ses motoru sürücü seçimi, çıkış aygıtı, .pspk paketi, SFZ ve FX profil barları.*
-- **Signals:** `driver_selected(str)`, `audio_target_changed()`, `refresh_audio_targets_requested()`, `browse_sample_pack_requested()`, `reload_sample_pack_requested()`, `browse_sfz_requested()`, `midi_out_port_changed(str)`, `export_88_wav_requested()`, `fx_profile_changed(str)`, `save_fx_profile_requested()`, `delete_fx_profile_requested()`, `reset_fx_requested()`
+- **Signals:** `driver_selected(str)`, `audio_target_changed()`, `refresh_audio_targets_requested()`, `sample_pack_selected(str)`, `browse_sample_pack_requested()`, `reload_sample_pack_requested()`, `browse_sfz_requested()`, `midi_out_port_changed(str)`, `export_88_wav_requested()`, `fx_profile_changed(str)`, `save_fx_profile_requested()`, `delete_fx_profile_requested()`, `reset_fx_requested()`
 - **Methods:**
   - `__init__(sample_pack_path: str, pack_status: Dict[str, Any], sfz_path: str, midi_ports: List[str], fx_profiles: List[str], active_fx_profile: str, parent: QWidget = None) -> None`
+  - `set_available_sample_packs(packs: List[Dict[str, Any]], active_path: str = '') -> None`
   - `update_pack_status(status: Dict[str, Any]) -> None`
 
 ### `src/ui/views/engine_studio_view.py`
@@ -915,6 +917,8 @@
   - `apply_global_audio_output() -> None`
   - `stop_sfizz_cleanly() -> None`
   - `switch_driver_easy(mode: str) -> None`
+  - `refresh_sample_packs_ui() -> None`
+  - `on_sample_pack_selected(pack_path: str) -> None`
   - `browse_sample_pack_file() -> None`
   - `reload_sample_pack() -> None`
   - `browse_sfz_file() -> None`

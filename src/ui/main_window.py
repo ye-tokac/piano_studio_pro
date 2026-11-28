@@ -178,6 +178,7 @@ class PianoStudioPro(QMainWindow):
         self.chrome.apply_ui_scale(int(self.global_settings.get("ui_scale_pct", 100)))
         self.profile_ctrl.refresh_profile_ui()
         self.kb_backup_ctrl.refresh_base_keymap_table()
+        self.audio_ctrl.refresh_sample_packs_ui()
         if self.start_hardware:
             self.audio_ctrl.refresh_audio_targets_ui()
             self.input_ctrl.refresh_midi_in_ports()

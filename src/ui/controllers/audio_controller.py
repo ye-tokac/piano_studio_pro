@@ -15,6 +15,7 @@ from src.audio.engine_router import (
     apply_pulse_default_sink,
     scan_unified_audio_outputs,
 )
+from src.audio.sampler.sample_pack import scan_available_sample_packs
 
 IS_LINUX = sys.platform.startswith("linux")
 
@@ -167,15 +168,40 @@ class AudioController:
             )
         self._clear_focus_cb()
 
+    def refresh_sample_packs_ui(self) -> None:
+        if self.engine_view is None:
+            return
+        rp = self.engine_view.routing_panel
+        active_path = (
+            self.custom_driver.pack_path
+            or self.global_settings.get("sample_pack_path", "")
+        )
+        extra = (active_path,) if active_path else ()
+        packs = scan_available_sample_packs(extra_paths=extra)
+        rp.set_available_sample_packs(packs, active_path=os.path.abspath(active_path) if active_path else "")
+        rp.update_pack_status(self.custom_driver.get_pack_status())
+
+    def on_sample_pack_selected(self, pack_path: str) -> None:
+        if not pack_path or not os.path.isfile(pack_path):
+            return
+        abs_path = os.path.abspath(pack_path)
+        if self.engine_view is not None:
+            self.engine_view.routing_panel.inp_pack_path.setText(abs_path)
+        self.global_settings["sample_pack_path"] = abs_path
+        self._save_settings_cb()
+        self.reload_sample_pack()
+
     def browse_sample_pack_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self.parent, "Multi-Sample Ses Paketi Seç", "", "Piano Studio Paketi (*.pspk);;Tüm Dosyalar (*)"
         )
         if path:
-            self.engine_view.routing_panel.inp_pack_path.setText(path)
-            self.global_settings["sample_pack_path"] = path
+            abs_path = os.path.abspath(path)
+            self.engine_view.routing_panel.inp_pack_path.setText(abs_path)
+            self.global_settings["sample_pack_path"] = abs_path
             self._save_settings_cb()
             self.reload_sample_pack()
+            self.refresh_sample_packs_ui()
         self._clear_focus_cb()
 
     def reload_sample_pack(self) -> None:

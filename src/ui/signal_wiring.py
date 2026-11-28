@@ -53,6 +53,7 @@ def _wire_performance_and_engine(win: Any) -> None:
     rp.driver_selected.connect(win.audio_ctrl.switch_driver_easy)
     rp.audio_target_changed.connect(win.audio_ctrl.apply_global_audio_output)
     rp.refresh_audio_targets_requested.connect(win.audio_ctrl.refresh_audio_targets_ui)
+    rp.sample_pack_selected.connect(win.audio_ctrl.on_sample_pack_selected)
     rp.browse_sample_pack_requested.connect(win.audio_ctrl.browse_sample_pack_file)
     rp.reload_sample_pack_requested.connect(win.audio_ctrl.reload_sample_pack)
     rp.browse_sfz_requested.connect(win.audio_ctrl.browse_sfz_file)

@@ -28,6 +28,10 @@ class PedalboardMasterRack:
         self.board: Optional[Any] = None
         self.drive_board: Optional[Any] = None
         self.drive_mix: float = 0.0
+        self.reverb_board: Optional[Any] = None
+        self.reverb_wet_level: float = 0.0
+        self.reverb_dry_level: float = 1.0
+        self.post_board: Optional[Any] = None
         self.last_process_error: Optional[str] = None
         self.process_error_count: int = 0
         self._rebuild_board()
@@ -96,8 +100,8 @@ class PedalboardMasterRack:
         return None, 0.0
 
     @staticmethod
-    def _build_modulation_and_space(p: dict[str, Any]) -> list[Any]:
-        """Chorus, Phaser, Delay ve Reverb efektlerini oluşturur."""
+    def _build_modulation_and_delay(p: dict[str, Any]) -> list[Any]:
+        """Chorus, Phaser ve Delay efektlerini oluşturur."""
         plugins: list[Any] = []
         if int(p.get("chorus_enable", 0)) and (ch_mix := float(np.clip(p.get("chorus_mix", 18) / 100.0, 0.0, 1.0))) > 0.005:
             plugins.append(pb.Chorus(
@@ -121,33 +125,51 @@ class PedalboardMasterRack:
                 feedback=float(np.clip(p.get("delay_feedback", 22) / 100.0, 0.0, 0.95)),
                 mix=dl_mix,
             ))
-        if int(p.get("reverb_enable", 1)):
-            wet_lvl = float(np.clip(p.get("reverb_wet_level", 24) / 100.0, 0.0, 1.0))
-            dry_lvl = float(np.clip(p.get("reverb_dry_level", 92) / 100.0, 0.0, 1.0))
-            if wet_lvl > 0.002 or dry_lvl < 0.999:
-                plugins.append(pb.Reverb(
-                    room_size=float(np.clip(p.get("reverb_room_size", 42) / 100.0, 0.0, 1.0)),
-                    damping=float(np.clip(p.get("reverb_damping", 48) / 100.0, 0.0, 1.0)),
-                    wet_level=wet_lvl, dry_level=dry_lvl,
-                    width=float(np.clip(p.get("reverb_width", 100) / 100.0, 0.0, 1.0)),
-                    freeze_mode=1.0 if int(p.get("reverb_freeze", 0)) else 0.0,
-                ))
         return plugins
+
+    def _build_reverb_send(self, p: dict[str, Any]) -> tuple[Optional[Any], float, float]:
+        """Abbey Road tekniğiyle bant-filtreli (180 Hz–4.2 kHz) paralel Reverb send'i kurar."""
+        if not int(p.get("reverb_enable", 1)):
+            return None, 0.0, 1.0
+        wet_lvl = float(np.clip(p.get("reverb_wet_level", 16) / 100.0, 0.0, 1.0))
+        dry_lvl = float(np.clip(p.get("reverb_dry_level", 100) / 100.0, 0.0, 1.0))
+        if wet_lvl <= 0.002 and dry_lvl >= 0.999:
+            return None, 0.0, 1.0
+        # Kuru sinyale dokunmadan yalnızca ıslak yankı yolundaki alt çamuru ve üst metalik comb-filter çınlamasını kes
+        rev_board = pb.Pedalboard([
+            pb.HighpassFilter(cutoff_frequency_hz=180.0),
+            pb.Reverb(
+                room_size=float(np.clip(p.get("reverb_room_size", 56) / 100.0, 0.0, 1.0)),
+                damping=float(np.clip(p.get("reverb_damping", 82) / 100.0, 0.0, 1.0)),
+                wet_level=1.0,
+                dry_level=0.0,
+                width=float(np.clip(p.get("reverb_width", 72) / 100.0, 0.0, 1.0)),
+                freeze_mode=1.0 if int(p.get("reverb_freeze", 0)) else 0.0,
+            ),
+            pb.LowpassFilter(cutoff_frequency_hz=min(4200.0, self.sr * 0.42)),
+        ])
+        return rev_board, wet_lvl, dry_lvl
 
     @staticmethod
     def _build_master_output_stage(p: dict[str, Any]) -> list[Any]:
-        """Çıkış kazancı, yumuşak kırpıcı (Soft Clipper) ve Master Limiter ekler."""
+        """Çıkış kazancı, isteğe bağlı kırpıcı ve şeffaf (unity-gain) Master Limiter ekler."""
         plugins: list[Any] = []
         out_gain_db = float(np.clip(p.get("fx_output_gain_db", 0) / 10.0, -30.0, 24.0))
         if abs(out_gain_db) > 0.05:
             plugins.append(pb.Gain(gain_db=out_gain_db))
-        if int(p.get("clip_enable", 1)):
+        if int(p.get("clip_enable", 0)):
             clip_db = float(np.clip(p.get("clip_threshold_db", -10) / 10.0, -18.0, 0.0))
             plugins.append(pb.Clipping(threshold_db=clip_db))
         if int(p.get("limiter_enable", 1)):
             lim_db = float(np.clip(p.get("limiter_threshold_db", -10) / 10.0, -24.0, 0.0))
             lim_rel = float(np.clip(p.get("limiter_release_ms", 60), 10.0, 1000.0))
-            plugins.append(pb.Limiter(threshold_db=lim_db, release_ms=lim_rel))
+            # pb.Limiter sabit +3.75 dB + |threshold| gizli makeup gain eklediği için unity-gain peak limiter kullanılır
+            plugins.append(pb.Compressor(
+                threshold_db=lim_db,
+                ratio=20.0,
+                attack_ms=0.5,
+                release_ms=lim_rel,
+            ))
         return plugins
 
     def _rebuild_board(self) -> None:
@@ -162,21 +184,25 @@ class PedalboardMasterRack:
             self.drive_mix = 0.0
             self.drive_board = None
             self.board = None
+            self.reverb_board = None
+            self.reverb_wet_level = 0.0
+            self.reverb_dry_level = 1.0
+            self.post_board = None
             return
 
-        plugins = self._build_eq_plugins(p)
-        drv_board, drv_mix = self._build_dynamics_and_drive(p, plugins)
-        plugins.extend(self._build_modulation_and_space(p))
-        plugins.extend(self._build_master_output_stage(p))
+        pre_plugins = self._build_eq_plugins(p)
+        drv_board, drv_mix = self._build_dynamics_and_drive(p, pre_plugins)
+        pre_plugins.extend(self._build_modulation_and_delay(p))
+        rev_board, rev_wet, rev_dry = self._build_reverb_send(p)
+        post_plugins = self._build_master_output_stage(p)
 
-        new_board = pb.Pedalboard(plugins) if plugins else None
-        if drv_board is None:
-            self.drive_mix = 0.0
-            self.drive_board = None
-        else:
-            self.drive_board = drv_board
-            self.drive_mix = drv_mix
-        self.board = new_board
+        self.drive_board = drv_board
+        self.drive_mix = drv_mix if drv_board is not None else 0.0
+        self.board = pb.Pedalboard(pre_plugins) if pre_plugins else None
+        self.reverb_board = rev_board
+        self.reverb_wet_level = rev_wet
+        self.reverb_dry_level = rev_dry
+        self.post_board = pb.Pedalboard(post_plugins) if post_plugins else None
 
     def process_stereo_inplace(self, mix_l: np.ndarray, mix_r: np.ndarray, reset: bool = False) -> None:
         """Sol ve sağ ses kanallarını efekt zincirinden geçirerek yerinde (in-place) günceller."""
@@ -186,8 +212,12 @@ class PedalboardMasterRack:
         board = self.board
         drv_board = self.drive_board
         drv_mix = self.drive_mix
+        rev_board = self.reverb_board
+        rev_wet = self.reverb_wet_level
+        rev_dry = self.reverb_dry_level
+        post_board = self.post_board
 
-        if board is None and drv_board is None:
+        if board is None and drv_board is None and rev_board is None and post_board is None:
             return
 
         stereo = np.vstack((mix_l, mix_r)).astype(np.float32, copy=False)
@@ -197,6 +227,11 @@ class PedalboardMasterRack:
                 stereo = (1.0 - drv_mix) * stereo + drv_mix * wet_drv
             if board is not None:
                 stereo = board(stereo, self.sr, reset=reset)
+            if rev_board is not None:
+                wet_rev = rev_board(stereo, self.sr, reset=reset)
+                stereo = rev_dry * stereo + rev_wet * wet_rev
+            if post_board is not None:
+                stereo = post_board(stereo, self.sr, reset=reset)
             mix_l[:] = stereo[0]
             mix_r[:] = stereo[1]
         except Exception as exc:
