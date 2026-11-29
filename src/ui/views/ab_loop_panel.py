@@ -16,6 +16,9 @@ from PyQt6.QtWidgets import (
 )
 
 
+from src.utils.i18n import t
+
+
 class ABLoopPanelWidget(QGroupBox):
     """A-B döngüsü profil seçimi, A/B adım ayarları ve hız artırıcı grubu."""
 
@@ -110,3 +113,12 @@ class ABLoopPanelWidget(QGroupBox):
         hl_spd_tr.addWidget(self.chk_edu_speed_trainer)
         hl_spd_tr.addWidget(self.spn_edu_target_tempo)
         fl_ab.addRow(hl_spd_tr)
+        self.retranslate_ui()
+
+    def retranslate_ui(self) -> None:
+        """A-B döngü kutusundaki etiket ve yer tutucuları aktif dile göre günceller."""
+        self.setTitle(t("ab_loop.title"))
+        self.inp_edu_ab_prof_name.setPlaceholderText(t("ab_loop.section_placeholder"))
+        self.chk_edu_ab_loop.setText(t("common.active"))
+        self.chk_edu_speed_trainer.setText(t("ab_loop.speed_trainer"))
+        self.spn_edu_target_tempo.setPrefix(t("ab_loop.target_prefix"))

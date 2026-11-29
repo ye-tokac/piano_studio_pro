@@ -17,6 +17,7 @@ from src.utils.constants import (
     PROFILES_DIR,
     RECORDINGS_DIR,
 )
+from src.utils.i18n import t
 from src.utils.music_theory import spn_to_midi
 
 IS_WINDOWS = sys.platform.startswith("win")
@@ -187,7 +188,7 @@ class ProfileController:
     def on_save_profile_clicked(self) -> None:
         name = self.top_bar.inp_new_profile.text().strip()
         if not name or name == "Varsayılan":
-            QMessageBox.information(self.parent, "Bilgi", "'Varsayılan' profil değiştirilemez.\nYeni ad yazıp kaydedin.")
+            QMessageBox.information(self.parent, "Info", "The 'Varsayılan' profile cannot be modified.\nEnter a new name and save.")
             return
         self.current_profile_name = name
         self.save_profile(name)
@@ -263,10 +264,10 @@ class ProfileController:
         e_txt = pvv.inp_pc_vel_end.text().strip().upper()
         vel = pvv.spn_pc_vel_val.value()
         if spn_to_midi(s_txt) is None:
-            QMessageBox.warning(self.parent, "Geçersiz Nota", "Lütfen geçerli bir başlangıç/tekil nota yazın (Örn: C4, F#3).")
+            QMessageBox.warning(self.parent, "Invalid Note", "Please enter a valid start/single note (e.g., C4, F#3).")
             return
         if e_txt and spn_to_midi(e_txt) is None:
-            QMessageBox.warning(self.parent, "Geçersiz Bitiş Notası", "Bitiş notası geçersiz! Tek bir nota için ikinci kutuyu tamamen boş bırakın.")
+            QMessageBox.warning(self.parent, "Invalid End Note", "End note is invalid! Leave the second box completely empty for a single note.")
             return
         rules = self.profile_data.setdefault("pc_velocity_rules", [])
         for r in rules:
@@ -294,10 +295,10 @@ class ProfileController:
         e_txt = pvv.inp_midi_vel_end.text().strip().upper()
         offset = pvv.spn_midi_offset.value()
         if spn_to_midi(s_txt) is None:
-            QMessageBox.warning(self.parent, "Geçersiz Nota", "Lütfen geçerli bir başlangıç/tekil nota yazın (Örn: C4, A2).")
+            QMessageBox.warning(self.parent, "Invalid Note", "Please enter a valid start/single note (e.g., C4, A2).")
             return
         if e_txt and spn_to_midi(e_txt) is None:
-            QMessageBox.warning(self.parent, "Geçersiz Bitiş Notası", "Bitiş notası geçersiz! Tek bir nota için ikinci kutuyu tamamen boş bırakın.")
+            QMessageBox.warning(self.parent, "Invalid End Note", "End note is invalid! Leave the second box completely empty for a single note.")
             return
         if offset == 0:
             return
@@ -329,7 +330,7 @@ class ProfileController:
             return
         self.input_ctrl.cancel_active_listening_modes()
         self.input_ctrl.active_capture_widgets = {btn}
-        btn.setText("Basın...")
+        btn.setText(t("common.press_key"))
 
         def captured(k: str) -> None:
             self.input_ctrl.active_capture_widgets.clear()
@@ -340,7 +341,7 @@ class ProfileController:
     def add_custom_key_map(self) -> None:
         pvv = self.profile_vel_view
         k = pvv.btn_pick_custom_key.text()
-        if k in ("Tuş Seç", "Basın..."):
+        if k in ("Tuş Seç", "Basın...", t("profile_vel.pick_key"), t("common.press_key")):
             return
         spns = [s.strip().upper() for s in pvv.inp_custom_spn.text().split(",") if spn_to_midi(s.strip()) is not None]
         if spns:

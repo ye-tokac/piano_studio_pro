@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QVBoxLa
 from src.education.notation_cache import compute_xml_hash
 from src.ui.widgets.overlays import DockableSlidePanel
 from src.utils.constants import CONFIG_DIR
+from src.utils.i18n import t
 from src.utils.logger import logger
 
 ASSETS_DIR: str = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
@@ -74,14 +75,14 @@ class DynamicNotationWidget(QWidget):
         ctrl_bar.setContentsMargins(4, 2, 4, 2)
         ctrl_bar.setSpacing(5)
 
-        lbl_engine = QLabel("🎼 Nota Kağıdı")
-        lbl_engine.setStyleSheet("color: #ffd166; font-weight: bold;")
-        ctrl_bar.addWidget(lbl_engine)
+        self.lbl_engine = QLabel()
+        self.lbl_engine.setStyleSheet("color: #ffd166; font-weight: bold;")
+        ctrl_bar.addWidget(self.lbl_engine)
         ctrl_bar.addStretch()
 
         self.cmb_layout_mode = QComboBox()
         self.cmb_layout_mode.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.cmb_layout_mode.addItems(["📄 Sayfa Görünümü (Dikey)", "➡️ Yatay Akış (Tek Satır)"])
+        self.cmb_layout_mode.addItems(["", ""])
         self.cmb_layout_mode.currentIndexChanged.connect(self._on_layout_mode_changed)
         ctrl_bar.addWidget(self.cmb_layout_mode)
 
@@ -91,7 +92,7 @@ class DynamicNotationWidget(QWidget):
         btn_zoom_out.clicked.connect(lambda: self.adjust_zoom(-0.12))
         ctrl_bar.addWidget(btn_zoom_out)
 
-        self.lbl_zoom = QLabel("%92")
+        self.lbl_zoom = QLabel("92%")
         self.lbl_zoom.setMinimumWidth(40)
         self.lbl_zoom.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lbl_zoom.setStyleSheet("color: #8ecae6; font-weight: bold;")
@@ -103,7 +104,7 @@ class DynamicNotationWidget(QWidget):
         btn_zoom_in.clicked.connect(lambda: self.adjust_zoom(0.12))
         ctrl_bar.addWidget(btn_zoom_in)
 
-        self.btn_follow_cursor = QPushButton("🎯 İmleç Takibi: Açık")
+        self.btn_follow_cursor = QPushButton()
         self.btn_follow_cursor.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_follow_cursor.setCheckable(True)
         self.btn_follow_cursor.setChecked(True)
@@ -114,23 +115,24 @@ class DynamicNotationWidget(QWidget):
         self.btn_follow_cursor.toggled.connect(self.toggle_follow_cursor)
         ctrl_bar.addWidget(self.btn_follow_cursor)
 
-        self.btn_pin = QPushButton("📌 Sabitle")
+        self.btn_pin = QPushButton()
         self.btn_pin.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_pin.setStyleSheet("font-size: 11px; padding: 3px 8px; font-weight: bold; background-color: #0077b6; color: white;")
         self.btn_pin.setVisible(False)
         ctrl_bar.addWidget(self.btn_pin)
 
-        self.btn_notation_piano = QPushButton("⌨ Klavye Gizle")
+        self.btn_notation_piano = QPushButton()
         self.btn_notation_piano.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_notation_piano.setVisible(False)
         self.btn_notation_piano.clicked.connect(self.piano_toggle_requested.emit)
         ctrl_bar.addWidget(self.btn_notation_piano)
 
-        self.btn_notation_fs = QPushButton("⛶ Tam Ekran")
+        self.btn_notation_fs = QPushButton()
         self.btn_notation_fs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_notation_fs.clicked.connect(self.fullscreen_toggle_requested.emit)
         ctrl_bar.addWidget(self.btn_notation_fs)
         layout.addWidget(self.ctrl_bar_widget)
+        self.retranslate_ui()
 
         self.web_view = QWebEngineView()
         self.web_view.setPage(SilentWebEnginePage(self.web_view))
@@ -203,7 +205,7 @@ class DynamicNotationWidget(QWidget):
         self.cmb_layout_mode.blockSignals(False)
         self.btn_follow_cursor.blockSignals(True)
         self.btn_follow_cursor.setChecked(self.follow_cursor_enabled)
-        self.btn_follow_cursor.setText("🎯 İmleç Takibi: Açık" if self.follow_cursor_enabled else "🎯 İmleç Takibi: Kapalı")
+        self.btn_follow_cursor.setText(t("notation.follow_on") if self.follow_cursor_enabled else t("notation.follow_off"))
         self.btn_follow_cursor.blockSignals(False)
         if self.page_ready:
             self._sync_prefs_to_js(trigger_render=True)
@@ -257,7 +259,7 @@ class DynamicNotationWidget(QWidget):
         self._last_synced_state = ""
         self._sync_prefs_to_js(trigger_render=False)
         b64_xml = base64.b64encode(xml_str.encode("utf-8")).decode("ascii")
-        b64_title = base64.b64encode(str(title or "Nota Kağıdı").encode("utf-8")).decode("ascii")
+        b64_title = base64.b64encode(str(title or t("notation.default_doc")).encode("utf-8")).decode("ascii")
         self.web_view.page().runJavaScript(f"window.loadScoreBase64('{b64_xml}', '{b64_title}');")
         if self._pending_ab_state:
             en, qa, qb, la, lb = self._pending_ab_state
@@ -282,20 +284,20 @@ class DynamicNotationWidget(QWidget):
     def _on_layout_mode_changed(self, idx: int) -> None:
         self.horizontal_mode = idx == 1
         self._emit_prefs()
-        self.render_will_start.emit("Görünüm modu değiştirildi")
+        self.render_will_start.emit(t("notation.reason_layout"))
         if self.page_ready:
             self.web_view.page().runJavaScript(f"window.setLayoutMode({'true' if self.horizontal_mode else 'false'});")
 
     def adjust_zoom(self, delta: float) -> None:
         self.zoom_level = float(np.clip(self.zoom_level + delta, 0.45, 1.80))
         pct = int(round(self.zoom_level * 100))
-        self.lbl_zoom.setText(f"%{pct}")
+        self.lbl_zoom.setText(f"{pct}%")
         self._emit_prefs()
-        self.render_will_start.emit(f"Yakınlaştırma %{pct}")
+        self.render_will_start.emit(t("notation.reason_zoom", pct=pct))
         if self.page_ready:
-            self.web_view.page().runJavaScript(
-                f"window.showLoading('⏳ Büyüklük Ayarlanıyor: %{pct}', 'Oynatma duraklatıldı, porteler ölçekleniyor...');"
-            )
+            msg = t("notation.zoom_loading", pct=pct).replace("'", "\\'")
+            sub = t("notation.zoom_sub").replace("'", "\\'")
+            self.web_view.page().runJavaScript(f"window.showLoading('{msg}', '{sub}');")
             self._zoom_debounce_timer.start(180)
 
     def _commit_zoom_to_web(self) -> None:
@@ -304,10 +306,20 @@ class DynamicNotationWidget(QWidget):
 
     def toggle_follow_cursor(self, checked: bool) -> None:
         self.follow_cursor_enabled = bool(checked)
-        self.btn_follow_cursor.setText("🎯 İmleç Takibi: Açık" if checked else "🎯 İmleç Takibi: Kapalı")
+        self.btn_follow_cursor.setText(t("notation.follow_on") if checked else t("notation.follow_off"))
         self._emit_prefs()
         if self.page_ready:
             self.web_view.page().runJavaScript(f"window.setFollowCursor({'true' if checked else 'false'});")
+
+    def retranslate_ui(self) -> None:
+        """Nota kağıdı kontrol çubuğundaki etiket ve butonları aktif dile göre günceller."""
+        self.lbl_engine.setText(t("notation.title"))
+        self.cmb_layout_mode.setItemText(0, t("notation.layout_vertical"))
+        self.cmb_layout_mode.setItemText(1, t("notation.layout_horizontal"))
+        self.btn_follow_cursor.setText(t("notation.follow_on") if self.follow_cursor_enabled else t("notation.follow_off"))
+        self.btn_pin.setText(t("common.pin"))
+        self.btn_notation_piano.setText(t("common.hide_keyboard"))
+        self.btn_notation_fs.setText(t("common.fullscreen"))
 
     def center_cursor(self) -> None:
         if self.page_ready:

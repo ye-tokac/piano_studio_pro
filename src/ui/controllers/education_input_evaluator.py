@@ -8,6 +8,7 @@ from src.education.classical_engine import (
     is_early_next_step_note,
     is_note_valid_in_flowing_window,
 )
+from src.utils.edu_options import combo_canonical
 from src.utils.music_theory import midi_to_spn
 
 
@@ -22,17 +23,17 @@ class EducationInputEvaluator:
         ev = edu.education_view
         if not edu.edu_active or edu.edu_chord_completed_waiting_release or not edu.edu_target_chord_set:
             return
-        mode_txt = ev.cmb_edu_mode.currentText()
+        mode_txt = combo_canonical(ev.cmb_edu_mode)
         is_piece_wait = "Parça Çalışması: Beklemeli" in mode_txt
-        pedal_strict = is_piece_wait and ("Pedal Zorunlu" in ev.cmb_edu_pedal.currentText()) and bool(edu.edu_step_target_pedals)
+        pedal_strict = is_piece_wait and ("Pedal Zorunlu" in combo_canonical(ev.cmb_edu_pedal)) and bool(edu.edu_step_target_pedals)
 
         if pedal_strict and not all(edu.input_ctrl.pedal_states.get(pk, False) for pk in edu.edu_step_target_pedals):
             missing_p = " + ".join(pk.upper() for pk in edu.edu_step_target_pedals if not edu.input_ctrl.pedal_states.get(pk, False))
-            ev.lbl_edu_prompt.setText(f"🦶 Lütfen Pedala da Basın: {missing_p}")
+            ev.lbl_edu_prompt.setText(f"🦶 Please Press Pedal as Well: {missing_p}")
             return
         if not edu.edu_target_chord_set.issubset(edu.edu_note_hold_done):
             rem = edu.edu_target_chord_set - edu.edu_note_hold_done
-            ev.lbl_edu_prompt.setText(f"⏳ Diğer Akor Notalarına da Basın: {' + '.join(midi_to_spn(x) for x in sorted(rem))}")
+            ev.lbl_edu_prompt.setText(f"⏳ Press Remaining Chord Notes: {' + '.join(midi_to_spn(x) for x in sorted(rem))}")
             return
 
         edu.edu_chord_completed_waiting_release = True
@@ -51,9 +52,9 @@ class EducationInputEvaluator:
                 edu.update_edu_score_label()
                 ans_str = " → ".join(midi_to_spn(n) for n in edu.edu_expected_seq)
                 ev.pbar_edu_hold.setValue(100)
-                ev.pbar_edu_hold.setFormat("🎉 Doğru Duyuş!")
+                ev.pbar_edu_hold.setFormat("🎉 Correct Ear!")
                 edu.piano_widget.set_education_highlights(guide=set(), target=set(), correct=set(edu.edu_expected_seq), wrong=set(), hold_progress={})
-                ev.lbl_edu_prompt.setText(f"🎉 Tebrikler! Doğru Çaldınız: {ans_str}")
+                ev.lbl_edu_prompt.setText(f"🎉 Well Done! Played Correctly: {ans_str}")
                 ev.lbl_edu_prompt.setStyleSheet("font-weight: bold; color: #06d6a0; padding: 2px;")
                 edu.schedule_step_timer(750, lambda: edu.setup_edu_exercise(force_new_random=True))
             else:
@@ -61,7 +62,7 @@ class EducationInputEvaluator:
                 edu.edu_note_hold_done.clear()
                 edu.edu_chord_completed_waiting_release = False
                 edu.metrics_tracker.mark_step_ready()
-                ev.lbl_edu_prompt.setText(f"👉 Sıradaki ({edu.edu_seq_idx + 1}/{len(edu.edu_expected_seq)}) notayı kulaktan bulun!")
+                ev.lbl_edu_prompt.setText(f"👉 Find the next note ({edu.edu_seq_idx + 1}/{len(edu.edu_expected_seq)}) by ear!")
                 edu.update_edu_score_label()
             return
 
@@ -77,8 +78,8 @@ class EducationInputEvaluator:
             edu.update_edu_score_label()
             edu.apply_auto_speed_trainer_bump()
             ev.pbar_edu_hold.setValue(100)
-            ev.pbar_edu_hold.setFormat("✅ Akor Tamamlandı!")
-            ev.lbl_edu_prompt.setText("🎉 Harika! Akor Doğru Basıldı!")
+            ev.pbar_edu_hold.setFormat("✅ Chord Completed!")
+            ev.lbl_edu_prompt.setText("🎉 Great! Chord Played Correctly!")
             ev.lbl_edu_prompt.setStyleSheet("font-weight: bold; color: #06d6a0; padding: 2px;")
             edu.schedule_step_timer(450, lambda: edu.setup_edu_exercise(force_new_random=is_random))
         else:
@@ -88,9 +89,9 @@ class EducationInputEvaluator:
                 edu.update_edu_score_label()
                 edu.apply_auto_speed_trainer_bump()
                 ev.pbar_edu_hold.setValue(100)
-                ev.pbar_edu_hold.setFormat("🎉 Gam Tamamlandı! (%100)")
+                ev.pbar_edu_hold.setFormat("🎉 Scale Completed! (100%)")
                 edu.piano_widget.set_education_highlights(guide=set(), target=set(), correct=set(edu.edu_expected_seq), wrong=set(), hold_progress={})
-                ev.lbl_edu_prompt.setText("🎉 Tebrikler! Gam Tamamlandı!")
+                ev.lbl_edu_prompt.setText("🎉 Congratulations! Scale Completed!")
                 ev.lbl_edu_prompt.setStyleSheet("font-weight: bold; color: #06d6a0; padding: 2px;")
                 edu.schedule_step_timer(420, lambda: edu.setup_edu_exercise(force_new_random=is_random))
             else:
@@ -113,9 +114,9 @@ class EducationInputEvaluator:
         if not edu.edu_active:
             return
         ev = edu.education_view
-        mode_txt = ev.cmb_edu_mode.currentText()
+        mode_txt = combo_canonical(ev.cmb_edu_mode)
         is_ear = "Kulak Eğitimi" in mode_txt
-        hand_mode = ev.cmb_edu_hand.currentText()
+        hand_mode = combo_canonical(ev.cmb_edu_hand)
 
         if "Parça Çalışması: Akıcı Eşlik" in mode_txt and edu.edu_flow_active:
             self._handle_flowing_note(midi_note, pressed, user_vel, hand_mode)
@@ -168,7 +169,7 @@ class EducationInputEvaluator:
                 hit_cnt = len(edu.edu_note_hold_done)
                 tot_cnt = max(1, len(edu.edu_target_chord_set))
                 ev.pbar_edu_hold.setValue(int((hit_cnt / tot_cnt) * 100))
-                ev.pbar_edu_hold.setFormat(f"Akor: {hit_cnt} / {tot_cnt} Nota")
+                ev.pbar_edu_hold.setFormat(f"Chord: {hit_cnt} / {tot_cnt} Notes")
             self.complete_current_onset_step()
         else:
             tol_sec = edu.get_note_tolerance_sec() * edu.get_current_tempo_ratio()
@@ -178,7 +179,7 @@ class EducationInputEvaluator:
                 edu.piano_widget.edu_wrong_notes.discard(midi_note)
                 edu.piano_widget.edu_correct_notes.add(midi_note)
                 edu.piano_widget.request_redraw()
-                ev.lbl_edu_metrics.setText("⚡ Erken Nota (Tolerans İçi)")
+                ev.lbl_edu_metrics.setText("⚡ Early Note (Within Tolerance)")
             else:
                 edu.metrics_tracker.record_hit(False, user_vel, tgt_vel)
                 edu.edu_stats["errors"] += 1
@@ -189,10 +190,10 @@ class EducationInputEvaluator:
                     ev.notation_view.set_cursor_state("wrong")
                 edu.piano_widget.request_redraw()
                 if is_ear and not edu.ear_hint_revealed:
-                    ev.lbl_edu_prompt.setText(f"❌ {midi_to_spn(midi_note)} değil! '🔁 Sesi Tekrarla' veya '💡 İpucu Göster'i kullanabilirsiniz.")
+                    ev.lbl_edu_prompt.setText(f"❌ Not {midi_to_spn(midi_note)}! You can use '🔁 Replay Audio' or '💡 Show Hint'.")
                 else:
                     exp_str = " + ".join(midi_to_spn(x) for x in sorted(edu.edu_target_chord_set))
-                    ev.lbl_edu_prompt.setText(f"❌ Hatalı Nota ({midi_to_spn(midi_note)})! Beklenen: {exp_str}")
+                    ev.lbl_edu_prompt.setText(f"❌ Wrong Note ({midi_to_spn(midi_note)})! Expected: {exp_str}")
                 ev.lbl_edu_prompt.setStyleSheet("font-weight: bold; color: #ef476f; padding: 2px;")
 
     def _handle_flowing_note(self, midi_note: int, pressed: bool, user_vel: int, hand_mode: str) -> None:

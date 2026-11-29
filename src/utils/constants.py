@@ -124,6 +124,7 @@ DEFAULT_PEDALBOARD_FX_PARAMS: dict[str, int] = {
 }
 
 DEFAULT_GLOBAL_SETTINGS: dict = {
+    "language": "tr",
     "driver_mode": "multisample",
     "global_audio_output": "default",
     "midi_port_name": "Virtual (Carla)",

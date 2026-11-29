@@ -26,11 +26,11 @@ class MidiIOManager:
                 self.virtual_midi_out = rtmidi.MidiOut()
                 self.virtual_midi_out.open_virtual_port("PianoStudio_Out")
             except Exception as exc:
-                logger.info(f"Sanal MIDI çıkışı açılamadı: {exc}")
+                logger.info(f"Could not open virtual MIDI output: {exc}")
         try:
             self.midi_out = rtmidi.MidiOut()
         except Exception as exc:
-            logger.info(f"MIDI çıkış sürücüsü başlatılamadı: {exc}")
+            logger.info(f"Could not initialize MIDI output driver: {exc}")
             self.midi_out = None
 
     def get_output_ports(self) -> list[str]:
@@ -39,7 +39,7 @@ class MidiIOManager:
             try:
                 ports.extend(self.midi_out.get_ports())
             except Exception as exc:
-                logger.info(f"MIDI çıkış portları alınamadı: {exc}")
+                logger.info(f"Could not retrieve MIDI output ports: {exc}")
         return ports
 
     def select_output_port(self, port_text: str) -> None:
@@ -53,7 +53,7 @@ class MidiIOManager:
                 if port_text in ports:
                     self.midi_out.open_port(ports.index(port_text))
         except Exception as exc:
-            logger.warn(f"MIDI çıkış portu seçilemedi ({port_text}): {exc}")
+            logger.warn(f"Could not select MIDI output port ({port_text}): {exc}")
 
     def send_raw_midi(self, msg: list[int]) -> None:
         with self._lock:
@@ -63,7 +63,7 @@ class MidiIOManager:
                 elif self.virtual_midi_out is not None:
                     self.virtual_midi_out.send_message(msg)
             except Exception as exc:
-                logger.info(f"Ham MIDI gönderim uyarısı: {exc}")
+                logger.info(f"Raw MIDI send warning: {exc}")
 
     def get_input_ports(self, callback: Optional[Callable] = None) -> list[str]:
         if self.midi_in is None:
@@ -72,14 +72,14 @@ class MidiIOManager:
                 if callback is not None:
                     self.midi_in.set_callback(callback)
             except Exception as exc:
-                logger.info(f"MIDI giriş sürücüsü başlatılamadı: {exc}")
+                logger.info(f"Could not initialize MIDI input driver: {exc}")
                 self.midi_in = None
         ports = ["Yok"]
         if self.midi_in is not None:
             try:
                 ports.extend(self.midi_in.get_ports())
             except Exception as exc:
-                logger.info(f"MIDI giriş portları alınamadı: {exc}")
+                logger.info(f"Could not retrieve MIDI input ports: {exc}")
         return ports
 
     def select_input_port(self, port_name: str) -> None:
@@ -92,7 +92,7 @@ class MidiIOManager:
                 if port_name in ports:
                     self.midi_in.open_port(ports.index(port_name))
         except Exception as exc:
-            logger.warn(f"MIDI giriş portu açılamadı ({port_name}): {exc}")
+            logger.warn(f"Could not open MIDI input port ({port_name}): {exc}")
 
     def close_all(self) -> None:
         for port_obj in (self.midi_in, self.midi_out, self.virtual_midi_out):
@@ -100,4 +100,4 @@ class MidiIOManager:
                 try:
                     port_obj.close_port()
                 except Exception as exc:
-                    logger.info(f"MIDI portu kapatılırken uyarı: {exc}")
+                    logger.info(f"Warning while closing MIDI port: {exc}")

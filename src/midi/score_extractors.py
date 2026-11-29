@@ -51,7 +51,7 @@ def build_m21_tempo_converter(flat_score: Any) -> Callable[[float], float]:
             segments.append((float(st_ql), float(end_ql), curr_sec, spq))
             curr_sec += max(0.0, float(end_ql) - float(st_ql)) * spq
     except (AttributeError, TypeError, ValueError) as exc:
-        logger.info(f"Metronom sınırı okunamadı, varsayılan 120 BPM kullanılacak: {exc}")
+        logger.info(f"Could not read metronome boundary, defaulting to 120 BPM: {exc}")
 
     if not segments:
         segments.append((0.0, 999999.0, 0.0, 0.5))
@@ -125,7 +125,7 @@ def extract_m21_part_notes(
     try:
         p_stripped = part.stripTies(inPlace=False)
     except Exception as exc:
-        logger.info(f"stripTies atlandı: {exc}")
+        logger.info(f"Skipped stripTies: {exc}")
         p_stripped = part
     notes_out: list[tuple[float, float, int, int, int, float]] = []
     grace_idx, last_grace_ql = 0, -1.0

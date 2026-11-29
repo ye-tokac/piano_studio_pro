@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
 )
 
 from src.utils.constants import DEFAULT_PROFILE
+from src.utils.i18n import t
 
 _THEME_QSS_PATH = Path(__file__).resolve().parent / "assets" / "studio_theme.qss"
 
@@ -117,7 +118,7 @@ class WindowChromeManager:
             if widget is not None:
                 widget.setProperty("default_val", def_val)
                 prefix = widget.toolTip() + "\n" if widget.toolTip() else ""
-                widget.setToolTip(f"{prefix}💡 Çift Tıkla: Varsayılana Dön ({def_val})")
+                widget.setToolTip(f"{prefix}{t('chrome.dbl_default_val', val=def_val)}")
 
         for widget in self.window.findChildren((QSlider, QSpinBox, QComboBox, QCheckBox)):
             if widget.property("default_val") is None:
@@ -131,7 +132,7 @@ class WindowChromeManager:
                     continue
                 widget.setProperty("default_val", dv)
                 prefix = widget.toolTip() + "\n" if widget.toolTip() else ""
-                widget.setToolTip(f"{prefix}💡 Çift Tıkla: Varsayılana Sıfırla")
+                widget.setToolTip(f"{prefix}{t('chrome.dbl_reset')}")
 
         for fl in self.window.findChildren(QFormLayout):
             for row in range(fl.rowCount()):
@@ -149,7 +150,7 @@ class WindowChromeManager:
                 if target_w is not None:
                     lbl_w = lbl_item.widget()
                     lbl_w.setProperty("linked_control", target_w)
-                    lbl_w.setToolTip("💡 Çift Tıkla: Bu ayarı varsayılana döndür")
+                    lbl_w.setToolTip(t("chrome.dbl_label"))
 
     def reset_single_widget_to_default(self, widget: Optional[QWidget]) -> bool:
         """Çift tıklanan kontrolü veya bağlı olduğu etiketin kontrolünü varsayılan değerine döndürür."""
@@ -306,8 +307,7 @@ class WindowChromeManager:
             self.piano_group.setVisible(True)
             self.window.showNormal()
 
-        for btn in self.fullscreen_buttons:
-            btn.setText("🗗 Küçült" if self.canvas_fullscreen_active else "⛶ Tam Ekran")
+        self.retranslate_ui()
         self._clear_focus_cb()
 
     def toggle_piano_visibility(self) -> None:
@@ -317,10 +317,20 @@ class WindowChromeManager:
         new_state = not self.piano_group.isVisible()
         self.fs_piano_visible = new_state
         self.piano_group.setVisible(new_state)
-        txt = "⌨ Klavye Göster" if not new_state else "⌨ Klavye Gizle"
-        for btn in self.piano_toggle_buttons:
-            btn.setText(txt)
+        self.retranslate_ui()
         self._clear_focus_cb()
+
+    def retranslate_ui(self) -> None:
+        """Tam ekran ve klavye görünürlük düğmelerinin metinlerini aktif dile göre günceller."""
+        fs_txt = t("common.exit_fullscreen") if self.canvas_fullscreen_active else t("common.fullscreen")
+        for btn in self.fullscreen_buttons:
+            btn.setText(fs_txt)
+        kb_txt = t("common.show_keyboard") if not self.fs_piano_visible else t("common.hide_keyboard")
+        for btn in self.piano_toggle_buttons:
+            btn.setText(kb_txt)
+        for lbl in self.window.findChildren(QLabel):
+            if lbl.property("linked_control") is not None:
+                lbl.setToolTip(t("chrome.dbl_label"))
 
     def _update_edge_dock(self, dock: Any, coord: int, span_ok: bool, size: int) -> None:
         if dock is None or dock.is_pinned:

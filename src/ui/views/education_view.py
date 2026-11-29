@@ -20,6 +20,19 @@ from PyQt6.QtWidgets import (
 from src.ui.views.ab_loop_panel import ABLoopPanelWidget
 from src.ui.widgets.notation_widget import DynamicNotationWidget
 from src.ui.widgets.overlays import DockableSlidePanel
+from src.utils.edu_options import (
+    EDU_CHORD_DIR_OPTIONS,
+    EDU_HAND_OPTIONS,
+    EDU_MODE_OPTIONS,
+    EDU_PEDAL_OPTIONS,
+    EDU_SCALE_DIR_OPTIONS,
+    combo_canonical,
+    populate_combo_options,
+    populate_theory_combo,
+    retranslate_combo_items,
+    retranslate_theory_combo,
+)
+from src.utils.i18n import t
 from src.utils.logger import logger
 from src.utils.music_theory import NOTE_NAMES, SCALES_DICT
 
@@ -86,6 +99,7 @@ class EducationView(QWidget):
             initial_pinned=True,
             hide_pin_in_normal_mode=True,
         )
+        self.retranslate_ui()
 
     def _build_left_panel(self) -> QWidget:
         panel = QWidget()
@@ -96,15 +110,15 @@ class EducationView(QWidget):
         left_col.setSpacing(4)
 
         hl_edu_pin = QHBoxLayout()
-        lbl_edu_head = QLabel("🎼 Klasik Eğitim")
-        lbl_edu_head.setStyleSheet("color: #48cae4; font-weight: bold;")
-        self.btn_edu_panel_pin = QPushButton("📌 Sabitle")
+        self.lbl_edu_head = QLabel()
+        self.lbl_edu_head.setStyleSheet("color: #48cae4; font-weight: bold;")
+        self.btn_edu_panel_pin = QPushButton()
         self.btn_edu_panel_pin.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_edu_panel_pin.setStyleSheet(
             "font-size: 11px; padding: 2px 8px; font-weight: bold; background-color: #0077b6; color: white;"
         )
         self.btn_edu_panel_pin.setVisible(False)
-        hl_edu_pin.addWidget(lbl_edu_head)
+        hl_edu_pin.addWidget(self.lbl_edu_head)
         hl_edu_pin.addStretch()
         hl_edu_pin.addWidget(self.btn_edu_panel_pin)
         left_col.addLayout(hl_edu_pin)
@@ -119,8 +133,8 @@ class EducationView(QWidget):
         return panel
 
     def _build_config_group(self) -> QGroupBox:
-        grp_cfg = QGroupBox("Eğitim Ayarları")
-        fl_cfg = QFormLayout(grp_cfg)
+        self.grp_edu_cfg = QGroupBox()
+        fl_cfg = QFormLayout(self.grp_edu_cfg)
         fl_cfg.setContentsMargins(6, 4, 6, 4)
         fl_cfg.setVerticalSpacing(4)
         fl_cfg.setHorizontalSpacing(6)
@@ -128,18 +142,8 @@ class EducationView(QWidget):
 
         self.cmb_edu_mode = QComboBox()
         self.cmb_edu_mode.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.cmb_edu_mode.addItems([
-            "Parça Çalışması: Beklemeli (Adım Adım)",
-            "Parça Çalışması: Akıcı Eşlik (Canlı Akış)",
-            "Gam Çalışması (Sıralı)",
-            "Akor Çalışması (Eşzamanlı)",
-            "Rastgele Gam Sınavı (Quiz)",
-            "Rastgele Akor Sınavı (Quiz)",
-            "👂 Kulak Eğitimi: Aralık Bulma (Interval)",
-            "👂 Kulak Eğitimi: Akor Tanıma (Chord Ear)",
-            "👂 Kulak Eğitimi: Melodi Tekrarı (Melodic)",
-        ])
-        self.cmb_edu_mode.currentTextChanged.connect(self.mode_changed.emit)
+        populate_combo_options(self.cmb_edu_mode, EDU_MODE_OPTIONS)
+        self.cmb_edu_mode.currentIndexChanged.connect(lambda _: self.mode_changed.emit(combo_canonical(self.cmb_edu_mode)))
         fl_cfg.addRow("Mod:", self.cmb_edu_mode)
 
         self.w_edu_source = QWidget()
@@ -147,15 +151,15 @@ class EducationView(QWidget):
         vl_src.setContentsMargins(0, 0, 0, 0)
         vl_src.setSpacing(3)
         hl_file = QHBoxLayout()
-        btn_load_piece = QPushButton("📂 Parça Yükle")
-        btn_load_piece.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_load_piece.setStyleSheet("background-color: #2a9d8f; color: white; font-weight: bold;")
-        btn_load_piece.clicked.connect(self.load_piece_requested.emit)
-        btn_load_rec_piece = QPushButton("🎵 Seçili Kayıt")
-        btn_load_rec_piece.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_load_rec_piece.clicked.connect(self.load_recording_requested.emit)
-        hl_file.addWidget(btn_load_piece, 1)
-        hl_file.addWidget(btn_load_rec_piece)
+        self.btn_load_piece = QPushButton()
+        self.btn_load_piece.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_load_piece.setStyleSheet("background-color: #2a9d8f; color: white; font-weight: bold;")
+        self.btn_load_piece.clicked.connect(self.load_piece_requested.emit)
+        self.btn_load_rec_piece = QPushButton()
+        self.btn_load_rec_piece.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_load_rec_piece.clicked.connect(self.load_recording_requested.emit)
+        hl_file.addWidget(self.btn_load_piece, 1)
+        hl_file.addWidget(self.btn_load_rec_piece)
         vl_src.addLayout(hl_file)
 
         hl_lib = QHBoxLayout()
@@ -173,22 +177,16 @@ class EducationView(QWidget):
 
         self.cmb_edu_hand = QComboBox()
         self.cmb_edu_hand.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.cmb_edu_hand.addItems([
-            "İki El Birlikte (Tam)",
-            "Sadece Sağ El (Sol Otomatik)",
-            "Sadece Sol El (Sağ Otomatik)",
-        ])
-        self.cmb_edu_hand.currentTextChanged.connect(self.hand_changed.emit)
+        populate_combo_options(self.cmb_edu_hand, EDU_HAND_OPTIONS)
+        self.cmb_edu_hand.currentIndexChanged.connect(lambda _: self.hand_changed.emit(combo_canonical(self.cmb_edu_hand)))
         fl_cfg.addRow("El Seçimi:", self.cmb_edu_hand)
 
         self.cmb_edu_pedal = QComboBox()
         self.cmb_edu_pedal.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.cmb_edu_pedal.addItems([
-            "Pedal Rehberi (Görsel + Serbest)",
-            "Pedal Zorunlu (Pedala Basmayı Bekle)",
-            "Otomatik Pedal (Program Basar)",
-        ])
-        self.cmb_edu_pedal.currentTextChanged.connect(self.pedal_mode_changed.emit)
+        populate_combo_options(self.cmb_edu_pedal, EDU_PEDAL_OPTIONS)
+        self.cmb_edu_pedal.currentIndexChanged.connect(
+            lambda _: self.pedal_mode_changed.emit(combo_canonical(self.cmb_edu_pedal))
+        )
         fl_cfg.addRow("Pedal:", self.cmb_edu_pedal)
 
         self.spn_edu_tempo_pct = QSpinBox()
@@ -209,8 +207,8 @@ class EducationView(QWidget):
 
         self.cmb_edu_type = QComboBox()
         self.cmb_edu_type.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.cmb_edu_type.addItems(list(SCALES_DICT.keys()))
-        self.cmb_edu_type.currentTextChanged.connect(lambda _: self.scale_chord_param_changed.emit())
+        populate_theory_combo(self.cmb_edu_type, list(SCALES_DICT.keys()))
+        self.cmb_edu_type.currentIndexChanged.connect(lambda _: self.scale_chord_param_changed.emit())
         fl_cfg.addRow("Gam/Akor:", self.cmb_edu_type)
 
         self.spn_edu_octave = QSpinBox()
@@ -222,14 +220,10 @@ class EducationView(QWidget):
 
         self.cmb_edu_dir = QComboBox()
         self.cmb_edu_dir.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.cmb_edu_dir.addItems([
-            "Çıkıcı ve İnici (Tam)",
-            "Yalnızca Çıkıcı (Ascending)",
-            "Yalnızca İnici (Descending)",
-        ])
-        self.cmb_edu_dir.currentTextChanged.connect(lambda _: self.scale_chord_param_changed.emit())
+        populate_combo_options(self.cmb_edu_dir, EDU_SCALE_DIR_OPTIONS)
+        self.cmb_edu_dir.currentIndexChanged.connect(lambda _: self.scale_chord_param_changed.emit())
         fl_cfg.addRow("Yön / Çevrim:", self.cmb_edu_dir)
-        return grp_cfg
+        return self.grp_edu_cfg
 
     def _build_ab_group(self) -> QGroupBox:
         self.grp_ab = ABLoopPanelWidget(self._current_step_provider, self)
@@ -288,11 +282,11 @@ class EducationView(QWidget):
         self.btn_ear_hint.clicked.connect(self.ear_hint_requested.emit)
         hl_ear_btns.addWidget(self.btn_ear_hint)
 
-        btn_show_report = QPushButton("📊 Karne")
-        btn_show_report.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_show_report.setStyleSheet("background-color: #6d597a; color: white; font-weight: bold;")
-        btn_show_report.clicked.connect(self.report_requested.emit)
-        hl_ear_btns.addWidget(btn_show_report)
+        self.btn_show_report = QPushButton()
+        self.btn_show_report.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_show_report.setStyleSheet("background-color: #6d597a; color: white; font-weight: bold;")
+        self.btn_show_report.clicked.connect(self.report_requested.emit)
+        hl_ear_btns.addWidget(self.btn_show_report)
         return hl_ear_btns
 
     def _build_stats_row(self) -> QHBoxLayout:
@@ -300,10 +294,10 @@ class EducationView(QWidget):
         self.lbl_edu_score = QLabel("✅ 0  |  ❌ 0  |  🔥 0")
         self.lbl_edu_score.setStyleSheet("font-weight: bold; color: #8ecae6;")
         hl_stats.addWidget(self.lbl_edu_score)
-        btn_reset_score = QPushButton("Sıfırla")
-        btn_reset_score.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_reset_score.clicked.connect(self.reset_stats_requested.emit)
-        hl_stats.addWidget(btn_reset_score)
+        self.btn_reset_score = QPushButton()
+        self.btn_reset_score.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_reset_score.clicked.connect(self.reset_stats_requested.emit)
+        hl_stats.addWidget(self.btn_reset_score)
         return hl_stats
 
     def _build_right_panel(self) -> QWidget:
@@ -354,3 +348,37 @@ class EducationView(QWidget):
         lbl = self.fl_edu_cfg.labelForField(field_widget)
         if lbl is not None:
             lbl.setVisible(bool(visible))
+
+    def retranslate_ui(self) -> None:
+        """Klasik eğitim ekranı başlık, form etiketi ve buton metinlerini aktif dile göre günceller."""
+        self.lbl_edu_head.setText(t("edu.header"))
+        self.grp_edu_cfg.setTitle(t("edu.settings_group"))
+        for field, key in (
+            (self.cmb_edu_mode, "edu.mode"), (self.w_edu_source, "edu.source"),
+            (self.cmb_edu_hand, "edu.hand"), (self.cmb_edu_pedal, "edu.pedal"),
+            (self.spn_edu_tempo_pct, "edu.tempo"), (self.cmb_edu_root, "edu.root"),
+            (self.cmb_edu_type, "edu.scale_chord"), (self.spn_edu_octave, "edu.octave"),
+            (self.cmb_edu_dir, "edu.dir_inv"),
+        ):
+            if (lbl := self.fl_edu_cfg.labelForField(field)) is not None:
+                lbl.setText(t(key))
+        self.btn_load_piece.setText(t("edu.load_piece"))
+        self.btn_load_rec_piece.setText(t("edu.selected_rec"))
+        if not self.btn_edu_toggle.isChecked():
+            self.btn_edu_toggle.setText(t("edu.start"))
+        self.btn_edu_preview.setText(t("edu.preview"))
+        self.btn_edu_pause.setText(t("edu.pause"))
+        self.btn_edu_next.setText(t("edu.next_rewind"))
+        self.btn_ear_replay.setText(t("edu.replay"))
+        self.btn_ear_hint.setText(t("edu.hint"))
+        self.btn_show_report.setText(t("edu.report"))
+        self.btn_reset_score.setText(t("common.reset"))
+        self.pbar_edu_hold.setFormat(t("edu.hold_format"))
+        if "---" in self.lbl_edu_metrics.text():
+            self.lbl_edu_metrics.setText(t("edu.metrics_empty"))
+        retranslate_combo_items(self.cmb_edu_mode, EDU_MODE_OPTIONS)
+        retranslate_combo_items(self.cmb_edu_hand, EDU_HAND_OPTIONS)
+        retranslate_combo_items(self.cmb_edu_pedal, EDU_PEDAL_OPTIONS)
+        retranslate_combo_items(self.cmb_edu_dir, EDU_SCALE_DIR_OPTIONS + EDU_CHORD_DIR_OPTIONS)
+        retranslate_theory_combo(self.cmb_edu_type)
+        self.grp_ab.retranslate_ui()

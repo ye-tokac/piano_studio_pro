@@ -48,7 +48,7 @@ def read_raw_musicxml_string(filepath: str) -> str:
                 ]
                 xml_target = candidates[0] if candidates else None
             if not xml_target:
-                raise ValueError("MXL paketi içinde geçerli bir XML nota dosyası bulunamadı.")
+                raise ValueError("No valid XML score file found inside the MXL package.")
             return zf.read(xml_target).decode("utf-8", errors="replace")
     with open(filepath, "r", encoding="utf-8", errors="replace") as handle:
         return handle.read()
@@ -122,7 +122,7 @@ def _render_staff_notes_xml(m_items: list[Any], staff_num: int, voice_num: int) 
 
 def steps_to_musicxml(title: str, steps: list[dict[str, Any]]) -> str:
     """MIDI dosyaları ve egzersizler için çift porteli MusicXML dizgesi üretir."""
-    esc_title = html_lib.escape(str(title or "Egzersiz"))
+    esc_title = html_lib.escape(str(title or "Exercise"))
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">',
@@ -233,5 +233,5 @@ def extract_xml_pedal_cc_with_m21_map(
                         cc_events.extend(_parse_direction_pedal_events(elem, ql_to_sec_fn(max(0.0, m_start_ql + ((curr_div + off_div) / divisions)))))
                 m_idx += 1
     except (ValueError, TypeError) as exc:
-        logger.warn(f"XML Pedal tarama uyarısı: {exc}")
+        logger.warn(f"XML pedal scan warning: {exc}")
     return cc_events

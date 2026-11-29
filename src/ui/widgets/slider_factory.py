@@ -7,6 +7,8 @@ from typing import Callable
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSlider
 
+from src.utils.i18n import t
+
 
 def format_fx_value(val: int, scale: float, unit: str) -> str:
     """Ölçekli tamsayı FX parametre değerini okunabilir metne çevirir."""
@@ -40,7 +42,7 @@ def build_extreme_slider_row(
     btn_ext.setChecked(is_ext)
     btn_ext.setFixedWidth(26)
     btn_ext.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-    btn_ext.setToolTip(f"Sınırları Zorla ({ext_min} .. {ext_max} {unit})")
+    btn_ext.setToolTip(t("graphs.extreme_tip", min=ext_min, max=ext_max, unit=unit))
 
     def _on_ext_toggled(checked: bool) -> None:
         cur = sld.value()

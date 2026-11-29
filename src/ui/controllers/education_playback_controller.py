@@ -7,6 +7,8 @@ from PyQt6.QtWidgets import QMessageBox, QWidget
 
 from src.education.scale_chord_trainer import build_scale_chord_musicxml_steps
 from src.midi.piece_parser import PieceStepParser
+from src.utils.edu_options import combo_canonical
+from src.utils.i18n import t
 
 
 class EducationPlaybackController:
@@ -79,14 +81,14 @@ class EducationPlaybackController:
                 self.input_ctrl.clean_all_hanging_voices()
                 edu.edu_preview_paused = True
                 edu.edu_preview_offset_sec = paused_s
-                ev.btn_edu_pause.setText("▶️ Devam Et")
-                ev.lbl_edu_prompt.setText(f"⏸️ Dinleme Duraklatıldı ({paused_s:.1f}. sn){reason_suffix}")
+                ev.btn_edu_pause.setText(t("ctrl.edu_resume"))
+                ev.lbl_edu_prompt.setText(f"⏸️ Preview Paused ({paused_s:.1f}s){reason_suffix}")
                 ev.lbl_edu_prompt.setStyleSheet("font-weight: bold; color: #ffd166; padding: 2px;")
             elif edu.edu_preview_paused:
                 edu.edu_preview_paused = False
-                ev.btn_edu_pause.setText("⏸️ Duraklat")
+                ev.btn_edu_pause.setText(t("edu.pause"))
                 offset_s = edu.edu_preview_offset_sec
-                if "Parça Çalışması" in ev.cmb_edu_mode.currentText() and edu.piece_data:
+                if "Parça Çalışması" in combo_canonical(ev.cmb_edu_mode) and edu.piece_data:
                     piece_tl = [(float(st["time"]), float(st.get("ql", 0.0))) for st in edu.piece_data.get("steps", [])]
                     self.perf_ctrl.start_pedal_bars_for_playback(
                         edu.piece_data["events"], speed_ratio, ql_timeline=piece_tl, start_offset=offset_s
@@ -100,25 +102,25 @@ class EducationPlaybackController:
                         start_offset=offset_s,
                     )
                     self.sequencer.resume_playback(speed_ratio=speed_ratio)
-                ev.lbl_edu_prompt.setText(f"🔊 Dinlemeye Devam Ediliyor ({offset_s:.1f}. sn)...")
+                ev.lbl_edu_prompt.setText(f"🔊 Resuming Preview ({offset_s:.1f}s)...")
             self._clear_focus_cb()
             return
 
-        if edu.edu_active and "Akıcı Eşlik" in ev.cmb_edu_mode.currentText() and edu.edu_flow_active:
+        if edu.edu_active and "Akıcı Eşlik" in combo_canonical(ev.cmb_edu_mode) and edu.edu_flow_active:
             if not edu.edu_flow_paused:
                 paused_s = max(0.0, (time.perf_counter() - edu.edu_flow_start_time) * speed_ratio)
                 edu.edu_flow_paused = True
                 edu.edu_flow_offset_sec = paused_s
                 edu.edu_hold_timer.stop()
                 self.input_ctrl.clean_all_hanging_voices()
-                ev.btn_edu_pause.setText("▶️ Devam Et")
-                ev.lbl_edu_prompt.setText(f"⏸️ Akıcı Eşlik Duraklatıldı ({paused_s:.1f}. sn){reason_suffix}")
+                ev.btn_edu_pause.setText(t("ctrl.edu_resume"))
+                ev.lbl_edu_prompt.setText(f"⏸️ Flowing Accompaniment Paused ({paused_s:.1f}s){reason_suffix}")
             else:
                 edu.edu_flow_paused = False
                 edu.edu_flow_start_time = time.perf_counter() - (edu.edu_flow_offset_sec / speed_ratio)
-                ev.btn_edu_pause.setText("⏸️ Duraklat")
+                ev.btn_edu_pause.setText(t("edu.pause"))
                 edu.edu_hold_timer.start()
-                ev.lbl_edu_prompt.setText(f"🌊 Akıcı Eşlik Devam Ediyor ({edu.edu_flow_offset_sec:.1f}. sn)...")
+                ev.lbl_edu_prompt.setText(f"🌊 Flowing Accompaniment Resumed ({edu.edu_flow_offset_sec:.1f}s)...")
             self._clear_focus_cb()
             return
 
@@ -128,11 +130,11 @@ class EducationPlaybackController:
             self.input_ctrl.clean_all_hanging_voices()
             self.perf_ctrl.perf_playback_paused = True
             self.perf_ctrl.perf_playback_offset_sec = paused_s
-            pv.btn_pause_perf.setText("▶ Devam Et")
-            pv.lbl_rec_status.setText(f"⏸ Duraklatıldı ({paused_s:.1f}. sn){reason_suffix}")
+            pv.btn_pause_perf.setText(t("ctrl.edu_resume"))
+            pv.lbl_rec_status.setText(f"⏸ Paused ({paused_s:.1f}s){reason_suffix}")
         elif self.perf_ctrl.perf_playback_paused and self.perf_ctrl.recorded_events:
             self.perf_ctrl.perf_playback_paused = False
-            pv.btn_pause_perf.setText("⏸ Duraklat")
+            pv.btn_pause_perf.setText(t("perf.pause"))
             offset_s = self.perf_ctrl.perf_playback_offset_sec
             self.perf_ctrl.start_pedal_bars_for_playback(
                 self.perf_ctrl.recorded_events, speed_ratio, start_offset=offset_s
@@ -140,13 +142,13 @@ class EducationPlaybackController:
             self.sequencer.start_playback(
                 self.perf_ctrl.recorded_events, speed_ratio=speed_ratio, start_offset=offset_s
             )
-            pv.lbl_rec_status.setText(f"▶ Devam Ediyor ({offset_s:.1f}. sn)...")
+            pv.lbl_rec_status.setText(f"▶ Resuming ({offset_s:.1f}s)...")
         self._clear_focus_cb()
 
     def on_notation_seek_requested(self, target_ql: float) -> None:
         edu = self.edu_ctrl
         ev = self.education_view
-        mode_txt = ev.cmb_edu_mode.currentText()
+        mode_txt = combo_canonical(ev.cmb_edu_mode)
         speed_ratio = edu.get_current_tempo_ratio()
 
         if "Parça Çalışması" in mode_txt and edu.piece_data and edu.piece_data.get("steps"):
@@ -172,14 +174,14 @@ class EducationPlaybackController:
                     edu.piece_data["events"], speed_ratio, ql_timeline=piece_tl, start_offset=target_sec
                 )
                 self.sequencer.start_playback(edu.piece_data["events"], speed_ratio=speed_ratio, start_offset=target_sec)
-                ev.lbl_edu_prompt.setText(f"⏩ Sıçrama: Adım {best_idx + 1}/{len(steps)} ({target_sec:.1f}. sn)")
+                ev.lbl_edu_prompt.setText(f"⏩ Jumped to: Step {best_idx + 1}/{len(steps)} ({target_sec:.1f}s)")
                 return
 
             if edu.edu_preview_playing and edu.edu_preview_paused:
                 pct = int(((best_idx + 1) / max(1, len(steps))) * 100)
                 ev.pbar_edu_hold.setValue(pct)
-                ev.pbar_edu_hold.setFormat(f"⏸️ Adım {best_idx + 1}/{len(steps)} (%{pct})")
-                ev.lbl_edu_prompt.setText(f"🎯 Adım {best_idx + 1}/{len(steps)} seçildi — '▶️ Devam Et' ile buradan başlatın.")
+                ev.pbar_edu_hold.setFormat(f"⏸️ Step {best_idx + 1}/{len(steps)} ({pct}%)")
+                ev.lbl_edu_prompt.setText(f"🎯 Step {best_idx + 1}/{len(steps)} selected — click '▶️ Resume' to start from here.")
                 return
 
             if edu.edu_active:
@@ -194,7 +196,7 @@ class EducationPlaybackController:
                     edu.prepare_current_piece_step(trigger_auto=True)
                 return
 
-            ev.lbl_edu_prompt.setText(f"🎯 Başlangıç Seçildi: Adım {best_idx + 1}/{len(steps)} ({target_sec:.1f}. sn)")
+            ev.lbl_edu_prompt.setText(f"🎯 Start Selected: Step {best_idx + 1}/{len(steps)} ({target_sec:.1f}s)")
             return
 
         if edu.edu_expected_seq:
@@ -221,18 +223,18 @@ class EducationPlaybackController:
                 self.piano_widget.request_redraw()
             edu.edu_preview_playing = False
             edu.edu_preview_paused = False
-            ev.btn_edu_preview.setText("🔊 Örnek Dinle")
-            ev.btn_edu_pause.setText("⏸️ Duraklat")
-            ev.lbl_edu_prompt.setText("■ Örnek dinleme durduruldu.")
+            ev.btn_edu_preview.setText(t("edu.preview"))
+            ev.btn_edu_pause.setText(t("edu.pause"))
+            ev.lbl_edu_prompt.setText("■ Preview stopped.")
             self._clear_focus_cb()
             return
 
-        mode_txt = ev.cmb_edu_mode.currentText()
+        mode_txt = combo_canonical(ev.cmb_edu_mode)
         speed_ratio = edu.get_current_tempo_ratio()
 
         if "Parça Çalışması" in mode_txt:
             if not edu.piece_data or not edu.piece_data.get("events"):
-                QMessageBox.information(self.parent, "Bilgi", "Önce bir MusicXML veya MIDI parçası yükleyin.")
+                QMessageBox.information(self.parent, "Info", "Please load a MusicXML or MIDI piece first.")
                 self._clear_focus_cb()
                 return
             if self.custom_driver.active:
@@ -248,9 +250,9 @@ class EducationPlaybackController:
             edu.edu_preview_playing = True
             edu.edu_preview_paused = False
             edu.edu_preview_offset_sec = start_offset
-            ev.btn_edu_preview.setText("⏹️ Dinlemeyi Durdur")
-            ev.btn_edu_pause.setText("⏸️ Duraklat")
-            ev.lbl_edu_prompt.setText(f"🔊 Parça Dinleniyor: {edu.piece_data['title']} (Adım {edu.piece_step_idx + 1})")
+            ev.btn_edu_preview.setText("⏹️ Stop Preview")
+            ev.btn_edu_pause.setText("⏸️ Pause")
+            ev.lbl_edu_prompt.setText(f"🔊 Previewing Piece: {edu.piece_data['title']} (Step {edu.piece_step_idx + 1})")
             ev.lbl_edu_prompt.setStyleSheet("font-weight: bold; color: #8ecae6; padding: 2px;")
             piece_tl = [(float(st["time"]), float(st.get("ql", 0.0))) for st in steps]
             if ev.notation_view:
@@ -271,9 +273,9 @@ class EducationPlaybackController:
             edu.edu_preview_playing = True
             edu.edu_preview_paused = False
             edu.edu_preview_offset_sec = 0.0
-            ev.btn_edu_preview.setText("⏹️ Dinlemeyi Durdur")
-            ev.btn_edu_pause.setText("⏸️ Duraklat")
-            ev.lbl_edu_prompt.setText(f"🔊 Örnek Dinleniyor: {title}")
+            ev.btn_edu_preview.setText("⏹️ Stop Preview")
+            ev.btn_edu_pause.setText("⏸️ Pause")
+            ev.lbl_edu_prompt.setText(f"🔊 Previewing Exercise: {title}")
             ev.lbl_edu_prompt.setStyleSheet("font-weight: bold; color: #8ecae6; padding: 2px;")
             self.perf_ctrl.start_pedal_bars_for_playback(events, speed_ratio, ql_timeline=preview_tl, start_offset=0.0)
             self.sequencer.start_playback(events, speed_ratio=speed_ratio, start_offset=0.0)

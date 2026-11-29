@@ -28,7 +28,7 @@ def scan_unified_audio_outputs() -> dict[str, dict[str, Any]]:
                 out = subprocess.check_output(["pw-link", "-i"], text=True, stderr=subprocess.DEVNULL)
                 pw_ports = [line.strip() for line in out.splitlines() if line.strip()]
             except (OSError, subprocess.SubprocessError) as exc:
-                logger.info(f"PipeWire port taraması atlandı: {exc}")
+                logger.info(f"PipeWire port scan skipped: {exc}")
         grouped: dict[str, list[str]] = {}
         for port in pw_ports:
             if ":" not in port or "PianoStudioPro_SFZ" in port or "Midi-Bridge" in port:
@@ -53,7 +53,7 @@ def scan_unified_audio_outputs() -> dict[str, dict[str, Any]]:
             if dev["max_output_channels"] >= 2:
                 outputs[f"🔈 [{idx}] {dev['name']}"] = {"pa_sink": None, "pw_left": None, "pw_right": None, "sd_dev": idx}
     except Exception as exc:
-        logger.info(f"Sounddevice çıkış aygıtları taranamadı: {exc}")
+        logger.info(f"Failed to scan sounddevice output devices: {exc}")
     return outputs
 
 
@@ -63,7 +63,7 @@ def apply_pulse_default_sink(pa_sink: Optional[str]) -> None:
         try:
             subprocess.run(["pactl", "set-default-sink", pa_sink], stderr=subprocess.DEVNULL, check=False)
         except OSError as exc:
-            logger.info(f"PulseAudio varsayılan çıkışı ayarlanamadı: {exc}")
+            logger.info(f"Failed to set PulseAudio default sink: {exc}")
 
 
 def get_pulse_default_monitor() -> Optional[str]:
@@ -75,7 +75,7 @@ def get_pulse_default_monitor() -> Optional[str]:
         if res.returncode == 0 and res.stdout.strip():
             return f"{res.stdout.strip()}.monitor"
     except (OSError, subprocess.SubprocessError) as exc:
-        logger.info(f"PulseAudio monitor kaynağı okunamadı: {exc}")
+        logger.info(f"Failed to read PulseAudio monitor source: {exc}")
     return None
 
 
@@ -98,13 +98,13 @@ class SfizzProcessManager:
                 self.process.terminate()
                 self.process.wait(timeout=0.5)
             except (OSError, subprocess.SubprocessError) as exc:
-                logger.info(f"sfizz süreci kapatılırken uyarı: {exc}")
+                logger.info(f"Warning while stopping sfizz process: {exc}")
             self.process = None
         if self.log_file is not None:
             try:
                 self.log_file.close()
             except OSError as exc:
-                logger.info(f"sfizz log dosyası kapatılırken uyarı: {exc}")
+                logger.info(f"Warning while closing sfizz log file: {exc}")
             self.log_file = None
 
     def start(self, sfz_path: str, audio_info: dict[str, Any]) -> None:
@@ -131,7 +131,7 @@ class SfizzProcessManager:
             with open(SFIZZ_LOG_PATH, "r", encoding="utf-8", errors="ignore") as handle:
                 return handle.read().strip()[-400:]
         except OSError as exc:
-            logger.info(f"sfizz log özeti okunamadı: {exc}")
+            logger.info(f"Failed to read sfizz log tail: {exc}")
             return ""
 
     def route_through_pedalboard_bridge(self, audio_info: dict[str, Any]) -> bool:
@@ -179,7 +179,7 @@ class SfizzProcessManager:
                 subprocess.run(["pw-link", sfz_out_l, audio_info["pw_left"]], stderr=subprocess.DEVNULL, check=False)
                 subprocess.run(["pw-link", sfz_out_r, audio_info["pw_right"]], stderr=subprocess.DEVNULL, check=False)
         except (OSError, subprocess.SubprocessError) as exc:
-            logger.info(f"sfizz PipeWire yönlendirmesi tamamlanamadı: {exc}")
+            logger.info(f"Failed to complete sfizz PipeWire routing: {exc}")
         return False
 
     @staticmethod
@@ -194,4 +194,4 @@ class SfizzProcessManager:
             if midi_src and midi_dst:
                 subprocess.run(["pw-link", midi_src.strip(), midi_dst.strip()], stderr=subprocess.DEVNULL, check=False)
         except (OSError, subprocess.SubprocessError) as exc:
-            logger.info(f"sfizz PipeWire MIDI bağlantısı yapılamadı: {exc}")
+            logger.info(f"Failed to connect sfizz MIDI via PipeWire: {exc}")

@@ -123,7 +123,7 @@ class CrossPlatformKeyboardBridge(QObject):
                     if ecodes.KEY_Q in key_caps or ecodes.KEY_SPACE in key_caps:
                         devices.append(dev)
             except OSError as exc:
-                logger.info(f"Evdev aygıtı atlandı ({path}): {exc}")
+                logger.info(f"Evdev device skipped ({path}): {exc}")
         return devices
 
     def _process_evdev_device(self, dev: Any, fds: dict[int, Any]) -> None:
@@ -146,7 +146,7 @@ class CrossPlatformKeyboardBridge(QObject):
         try:
             devices = self._discover_evdev_keyboards()
         except OSError as exc:
-            logger.warn(f"Evdev aygıt taraması başarısız: {exc}")
+            logger.warn(f"Evdev device scan failed: {exc}")
             self.permission_error.emit()
             return
 
@@ -159,7 +159,7 @@ class CrossPlatformKeyboardBridge(QObject):
             try:
                 ready_fds, _, _ = select.select(list(fds.keys()), [], [], 0.2)
             except OSError as exc:
-                logger.warn(f"Evdev select hatası: {exc}")
+                logger.warn(f"Evdev select error: {exc}")
                 break
             for fd in ready_fds:
                 if dev := fds.get(fd):

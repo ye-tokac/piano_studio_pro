@@ -55,7 +55,7 @@ def rename_recording_file(filepath: str, new_name: str) -> str:
     parent_dir = os.path.dirname(filepath)
     safe_fname = sanitize_profile_name(new_name)
     if not safe_fname:
-        raise ValueError("Geçerli bir dosya adı girilmedi.")
+        raise ValueError("No valid file name was provided.")
     if not safe_fname.lower().endswith(ext.lower()):
         safe_fname += ext
     dst = os.path.join(parent_dir, safe_fname)
@@ -71,5 +71,5 @@ def delete_recording_file(filepath: str) -> bool:
         os.remove(filepath)
         return True
     except OSError as exc:
-        logger.warn(f"Kayıt dosyası silinemedi ({filepath}): {exc}")
+        logger.warn(f"Failed to delete recording file ({filepath}): {exc}")
         return False

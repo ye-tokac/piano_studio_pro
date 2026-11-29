@@ -7,6 +7,7 @@ import numpy as np
 from PyQt6.QtCore import Qt, QTimer
 
 from src.education.ab_loop_manager import ABLoopState
+from src.utils.edu_options import combo_canonical, set_combo_canonical
 from src.utils.logger import logger
 
 
@@ -59,14 +60,14 @@ class SessionPersistenceManager:
             if item := performance_view.lst_recordings.currentItem():
                 gs["last_selected_recording"] = item.data(Qt.ItemDataRole.UserRole) or ""
 
-            gs["edu_mode_txt"] = education_view.cmb_edu_mode.currentText()
-            gs["edu_hand_txt"] = education_view.cmb_edu_hand.currentText()
-            gs["edu_pedal_txt"] = education_view.cmb_edu_pedal.currentText()
+            gs["edu_mode_txt"] = combo_canonical(education_view.cmb_edu_mode)
+            gs["edu_hand_txt"] = combo_canonical(education_view.cmb_edu_hand)
+            gs["edu_pedal_txt"] = combo_canonical(education_view.cmb_edu_pedal)
             gs["edu_tempo_pct"] = int(education_view.spn_edu_tempo_pct.value())
             gs["edu_root_txt"] = education_view.cmb_edu_root.currentText()
             gs["edu_octave"] = int(education_view.spn_edu_octave.value())
-            gs["edu_type_txt"] = education_view.cmb_edu_type.currentText()
-            gs["edu_dir_txt"] = education_view.cmb_edu_dir.currentText()
+            gs["edu_type_txt"] = combo_canonical(education_view.cmb_edu_type)
+            gs["edu_dir_txt"] = combo_canonical(education_view.cmb_edu_dir)
             gs["edu_ab_loop"] = bool(education_view.chk_edu_ab_loop.isChecked())
             gs["edu_loop_a"] = int(education_view.spn_edu_loop_a.value())
             gs["edu_loop_b"] = int(education_view.spn_edu_loop_b.value())
@@ -87,7 +88,7 @@ class SessionPersistenceManager:
                     gs["top_bar_pinned"] = bool(chrome.dockable_top_bar.is_pinned)
             self._save_settings_cb()
         except Exception as exc:
-            logger.warn(f"Durum kaydetme uyarısı: {exc}")
+            logger.warn(f"State save warning: {exc}")
 
     def restore_session_state(
         self,
@@ -131,11 +132,7 @@ class SessionPersistenceManager:
                 (education_view.cmb_edu_pedal, "edu_pedal_txt", ""),
                 (education_view.cmb_edu_root, "edu_root_txt", "C"),
             ):
-                cmb.blockSignals(True)
-                txt = gs.get(key, default)
-                if cmb.findText(txt) >= 0:
-                    cmb.setCurrentText(txt)
-                cmb.blockSignals(False)
+                set_combo_canonical(cmb, gs.get(key, default))
 
             education_view.spn_edu_tempo_pct.setValue(int(gs.get("edu_tempo_pct", 100)))
             tol_ms = get_note_tolerance_ms_cb()
@@ -149,18 +146,11 @@ class SessionPersistenceManager:
             education_view.spn_edu_octave.blockSignals(False)
 
             m_txt = gs.get("edu_mode_txt", "")
-            if education_view.cmb_edu_mode.findText(m_txt) >= 0:
-                education_view.cmb_edu_mode.blockSignals(True)
-                education_view.cmb_edu_mode.setCurrentText(m_txt)
-                education_view.cmb_edu_mode.blockSignals(False)
-            on_edu_mode_changed_cb(education_view.cmb_edu_mode.currentText())
+            set_combo_canonical(education_view.cmb_edu_mode, m_txt)
+            on_edu_mode_changed_cb(combo_canonical(education_view.cmb_edu_mode))
 
             for cmb, key in ((education_view.cmb_edu_type, "edu_type_txt"), (education_view.cmb_edu_dir, "edu_dir_txt")):
-                txt = gs.get(key, "")
-                if cmb.findText(txt) >= 0:
-                    cmb.blockSignals(True)
-                    cmb.setCurrentText(txt)
-                    cmb.blockSignals(False)
+                set_combo_canonical(cmb, gs.get(key, ""))
 
             la_v = int(gs.get("edu_loop_a", 1))
             apply_ab_state_cb(
@@ -177,8 +167,8 @@ class SessionPersistenceManager:
             if last_piece and os.path.exists(last_piece):
                 QTimer.singleShot(600, lambda p=last_piece: load_piece_async_cb(p))
             elif (
-                "Parça Çalışması" not in education_view.cmb_edu_mode.currentText()
-                and "Kulak Eğitimi" not in education_view.cmb_edu_mode.currentText()
+                "Parça Çalışması" not in combo_canonical(education_view.cmb_edu_mode)
+                and "Kulak Eğitimi" not in combo_canonical(education_view.cmb_edu_mode)
             ):
                 refresh_scale_preview_cb()
 
@@ -190,4 +180,4 @@ class SessionPersistenceManager:
                 sidebar_view.sidebar_buttons[ws_idx].setChecked(True)
             switch_workspace_cb(ws_idx)
         except Exception as exc:
-            logger.warn(f"Oturum durumu geri yükleme uyarısı: {exc}")
+            logger.warn(f"Session state restore warning: {exc}")

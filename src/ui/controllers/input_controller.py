@@ -11,6 +11,7 @@ from src.midi.input_mapper import (
     calculate_pc_velocity as _calculate_pc_velocity,
     resolve_key_to_midi_notes as _resolve_key_to_midi_notes,
 )
+from src.utils.i18n import t
 from src.utils.music_theory import detect_live_chord, midi_to_spn
 
 
@@ -114,14 +115,15 @@ class InputController(QObject):
         if self.waiting_for_key_callback is not None:
             self.waiting_for_key_callback = None
             cancelled = True
-            if self.profile_vel_view and self.profile_vel_view.btn_pick_custom_key.text() == "Basın...":
-                self.profile_vel_view.btn_pick_custom_key.setText("Tuş Seç")
+            press_txt = t("common.press_key")
+            if self.profile_vel_view and self.profile_vel_view.btn_pick_custom_key.text() in ("Basın...", press_txt):
+                self.profile_vel_view.btn_pick_custom_key.setText(t("profile_vel.pick_key"))
             if self.base_kb_view:
-                if self.base_kb_view.btn_base_pick_key.text() == "Basın...":
-                    self.base_kb_view.btn_base_pick_key.setText("Tuş Yakala")
+                if self.base_kb_view.btn_base_pick_key.text() in ("Basın...", press_txt):
+                    self.base_kb_view.btn_base_pick_key.setText(t("base_kb.capture_key"))
                 for p_key, (_, _, btn_key, _, _) in self.base_kb_view.pedal_ui_refs.items():
-                    if btn_key.text() == "Basın...":
-                        btn_key.setText(f"Tuş: {self.global_settings['pedals'][p_key]['key']}")
+                    if btn_key.text() in ("Basın...", press_txt):
+                        btn_key.setText(t("common.key_prefix", key=self.global_settings["pedals"][p_key]["key"]))
         if self._cancel_calibration_cb():
             cancelled = True
         self.active_capture_widgets.clear()
@@ -141,7 +143,7 @@ class InputController(QObject):
     def update_live_chord_display(self) -> None:
         if self.top_bar is not None and self.piano_widget is not None:
             chord_txt = detect_live_chord(self.piano_widget.active_notes.keys())
-            self.top_bar.lbl_live_chord.setText(f"🎶 Akor: {chord_txt}")
+            self.top_bar.lbl_live_chord.setText(t("ctrl.live_chord", chord=chord_txt))
 
     def update_pedal_indicator_ui(self, p_type: str, active: bool, level: Optional[float] = None) -> None:
         if self.top_bar is None:
@@ -167,7 +169,9 @@ class InputController(QObject):
             now_t = time.perf_counter()
             if self.top_bar is not None and (not from_sequencer or (now_t - self._last_lbl_note_t) > 0.06):
                 self._last_lbl_note_t = now_t
-                self.top_bar.lbl_last_note.setText(f"Son: {midi_to_spn(midi_note)} | Vel: {vel}")
+                self.top_bar.lbl_last_note.setText(
+                    t("ctrl.last_note", spn=midi_to_spn(midi_note), midi=midi_note, vel=vel)
+                )
             if self._is_recording_cb() and not from_sequencer:
                 self._record_event_cb(
                     {"time": now_t - self._get_record_start_time_cb(), "type": "note_on", "note": midi_note, "vel": vel}

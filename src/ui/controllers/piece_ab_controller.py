@@ -9,6 +9,8 @@ from PyQt6.QtWidgets import QFileDialog, QMessageBox, QWidget
 
 from src.midi.piece_parser import PieceLoaderThread
 from src.utils.constants import PIECES_DIR, RECORDINGS_DIR
+from src.utils.edu_options import combo_canonical
+from src.utils.i18n import t
 from src.utils.logger import logger
 
 
@@ -82,7 +84,7 @@ class PieceABController:
                 continue
             cmb.blockSignals(True)
             cmb.clear()
-            cmb.addItem("🎼 Parça Kütüphanesi (pieces)...", "")
+            cmb.addItem(t("library.pieces_placeholder"), "")
             for fname in files:
                 full_p = os.path.join(PIECES_DIR, fname)
                 cmb.addItem(f"📄 {fname}", full_p)
@@ -109,9 +111,9 @@ class PieceABController:
         start_dir = PIECES_DIR if os.listdir(PIECES_DIR) else RECORDINGS_DIR
         path, _ = QFileDialog.getOpenFileName(
             self.parent,
-            "MusicXML veya MIDI Parçası Seç",
+            "Select MusicXML or MIDI Piece",
             start_dir,
-            "Desteklenen Notalar (*.xml *.musicxml *.mxl *.mid *.midi);;MusicXML (*.xml *.musicxml *.mxl);;MIDI (*.mid *.midi)",
+            "Supported Scores (*.xml *.musicxml *.mxl *.mid *.midi);;MusicXML (*.xml *.musicxml *.mxl);;MIDI (*.mid *.midi)",
         )
         if not path:
             self._clear_focus_cb()
@@ -124,7 +126,7 @@ class PieceABController:
                     shutil.copy2(path, dst_path)
                 path = dst_path
             except OSError as exc:
-                logger.warn(f"Parça pieces klasörüne kopyalanamadı: {exc}")
+                logger.warn(f"Could not copy piece to pieces folder: {exc}")
         self.refresh_pieces_library_ui(select_fname=os.path.basename(path))
         is_wf_tab = self.workspace_stack.currentIndex() == 2
         self.load_piece_from_path(path, switch_to_piece_mode=not is_wf_tab, silent_warning=False)
@@ -132,7 +134,7 @@ class PieceABController:
     def load_selected_recording_for_education(self) -> None:
         item = self.performance_view.lst_recordings.currentItem()
         if not item:
-            QMessageBox.information(self.parent, "Bilgi", "Performans sekmesinde seçili bir MIDI kaydı bulunamadı.")
+            QMessageBox.information(self.parent, "Info", "No MIDI recording selected in the Performance tab.")
             self._clear_focus_cb()
             return
         raw_role = item.data(Qt.ItemDataRole.UserRole)
@@ -152,22 +154,22 @@ class PieceABController:
         fname = os.path.basename(path)
         if self.loading_overlay is not None:
             self.loading_overlay.show_loading(
-                title=f"⏳ '{fname}' Çözümleniyor...",
-                subtitle="MusicXML / MIDI yapısı, ölçüler ve notalar arka planda işleniyor...",
+                title=f"⏳ Parsing '{fname}'...",
+                subtitle="Processing MusicXML / MIDI structure, measures, and notes in background...",
             )
         if self._piece_loader_thread is not None:
             try:
                 self._piece_loader_thread.piece_ready.disconnect()
                 self._piece_loader_thread.piece_error.disconnect()
             except (RuntimeError, TypeError) as exc:
-                logger.info(f"Parça yükleyici sinyal ayrımı atlandı: {exc}")
+                logger.info(f"Piece loader signal disconnect skipped: {exc}")
             if self._piece_loader_thread.isRunning():
                 try:
                     self._piece_loader_thread.cancel()
                     self._piece_loader_thread.quit()
                     self._piece_loader_thread.wait(150)
                 except RuntimeError as exc:
-                    logger.info(f"Parça yükleyici durdurma uyarısı: {exc}")
+                    logger.info(f"Piece loader stop warning: {exc}")
 
         self._piece_load_token += 1
         current_token = self._piece_load_token
@@ -204,8 +206,8 @@ class PieceABController:
                 self.perf_ctrl.reset_all_pedal_edu_visuals()
                 edu.edu_preview_playing = False
                 edu.edu_preview_paused = False
-                ev.btn_edu_preview.setText("🔊 Örnek Dinle")
-                ev.btn_edu_pause.setText("⏸️ Duraklat")
+                ev.btn_edu_preview.setText("🔊 Preview")
+                ev.btn_edu_pause.setText("⏸️ Pause")
 
             if self.piano_widget is not None:
                 self.piano_widget.edu_finger_hints.clear()
@@ -245,23 +247,23 @@ class PieceABController:
             ev.lbl_midi_warning.setText(edu.piece_data.get("warning", ""))
             ev.lbl_midi_warning.setVisible(False)
             if is_midi and not silent_warning:
-                QMessageBox.warning(self.parent, "MIDI Kaydı Uyarısı", edu.piece_data.get("warning", ""))
-            if switch_to_piece_mode and "Parça Çalışması" not in ev.cmb_edu_mode.currentText():
+                QMessageBox.warning(self.parent, "MIDI Recording Warning", edu.piece_data.get("warning", ""))
+            if switch_to_piece_mode and "Parça Çalışması" not in combo_canonical(ev.cmb_edu_mode):
                 ev.cmb_edu_mode.blockSignals(True)
                 ev.cmb_edu_mode.setCurrentIndex(0)
                 ev.cmb_edu_mode.blockSignals(False)
-                edu.on_edu_mode_changed(ev.cmb_edu_mode.currentText())
+                edu.on_edu_mode_changed(combo_canonical(ev.cmb_edu_mode))
 
             if edu.edu_active:
                 edu.setup_edu_exercise(force_new_random=True)
             else:
                 total_steps = len(edu.piece_data.get("steps", []))
-                ev.lbl_edu_title.setText(f"🎼 Yüklendi: {edu.piece_data.get('title', '')} ({total_steps} Adım)")
+                ev.lbl_edu_title.setText(f"🎼 Loaded: {edu.piece_data.get('title', '')} ({total_steps} Steps)")
                 ev.pbar_edu_hold.setValue(0)
-                ev.pbar_edu_hold.setFormat(f"Hazır (0 / {total_steps})")
+                ev.pbar_edu_hold.setFormat(f"Ready (0 / {total_steps})")
         except Exception as exc:
             if not silent_warning:
-                QMessageBox.critical(self.parent, "Parça Yükleme Hatası", f"Parça arayüze aktarılırken hata oluştu:\n{exc}")
+                QMessageBox.critical(self.parent, "Piece Load Error", f"Error transferring piece to UI:\n{exc}")
         self._clear_focus_cb()
 
     def _on_piece_load_error(self, path: str, err: str, silent_warning: bool, token: Optional[int] = None) -> None:
@@ -270,5 +272,5 @@ class PieceABController:
         if self.loading_overlay is not None:
             self.loading_overlay.hide_loading()
         if not silent_warning:
-            QMessageBox.critical(self.parent, "Parça Okuma Hatası", f"'{os.path.basename(path)}' dosyası çözümlenemedi:\n{err}")
+            QMessageBox.critical(self.parent, "Piece Read Error", f"Could not parse '{os.path.basename(path)}':\n{err}")
         self._clear_focus_cb()

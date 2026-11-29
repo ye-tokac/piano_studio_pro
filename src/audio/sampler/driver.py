@@ -81,7 +81,7 @@ class MultiSamplePianoDriver:
     def load_sample_pack(self, pack_path: str, async_load: bool = True) -> bool:
         """Belirtilen `.pspk` ses paketini yükler; geçersizse False döner."""
         if not pack_path or not os.path.isfile(pack_path):
-            logger.info(f"Multi-Sample paketi bulunamadı: {pack_path}")
+            logger.info(f"Multi-Sample pack not found: {pack_path}")
             return False
         prev_bank = self.bank
         try:
@@ -93,7 +93,7 @@ class MultiSamplePianoDriver:
                 prev_bank.close()
             return True
         except Exception as exc:
-            logger.error(f"Multi-Sample paketi açılamadı ({pack_path}): {exc}")
+            logger.error(f"Failed to open Multi-Sample pack ({pack_path}): {exc}")
             return False
 
     def reload_default_pack(self, preferred_path: str = "", async_load: bool = True) -> bool:
@@ -154,14 +154,14 @@ class MultiSamplePianoDriver:
             self.stream.start()
             self.active = True
             engine_tag = "C++ Hermite" if self.cpp_lib is not None else "NumPy"
-            pack_tag = self.bank.name if self.bank is not None else "Paket Bekleniyor"
+            pack_tag = self.bank.name if self.bank is not None else "Waiting for Pack"
             logger.info(
-                f"Multi-Sample Piyano Motoru [{engine_tag} | {pack_tag}] başlatıldı "
+                f"Multi-Sample Piano Engine [{engine_tag} | {pack_tag}] started "
                 f"({self.sr} Hz, Block: {self.blocksize})."
             )
             return True
         except Exception as exc:
-            logger.error(f"Multi-Sample sürücüsü başlatılamadı: {exc}")
+            logger.error(f"Failed to start Multi-Sample driver: {exc}")
             self.stream = None
             self.active = False
             return False
@@ -170,7 +170,7 @@ class MultiSamplePianoDriver:
         self.active = False
         if self.xrun_count > 0:
             logger.warn(
-                f"Multi-Sample ses akışında {self.xrun_count} adet buffer underrun (XRUN) algılandı."
+                f"Detected {self.xrun_count} buffer underrun(s) (XRUN) in Multi-Sample audio stream."
             )
             self.xrun_count = 0
         if self.stream is not None:
@@ -178,7 +178,7 @@ class MultiSamplePianoDriver:
                 self.stream.stop()
                 self.stream.close()
             except Exception as exc:
-                logger.info(f"Ses akışı kapatılırken uyarı: {exc}")
+                logger.info(f"Warning while closing audio stream: {exc}")
             self.stream = None
         self.cmd_queue.clear()
         self.voices.clear()

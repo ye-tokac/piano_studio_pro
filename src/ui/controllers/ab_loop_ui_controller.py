@@ -9,6 +9,8 @@ from src.education.ab_loop_manager import (
     ABLoopState,
     build_notation_ab_highlight,
 )
+from src.utils.edu_options import combo_canonical
+from src.utils.i18n import t
 
 
 class ABLoopUIController:
@@ -77,7 +79,7 @@ class ABLoopUIController:
         if ev is None or ev.notation_view is None:
             return
         piece_data = self._get_piece_data_cb()
-        is_piece = "Parça Çalışması" in ev.cmb_edu_mode.currentText()
+        is_piece = "Parça Çalışması" in combo_canonical(ev.cmb_edu_mode)
         steps = piece_data.get("steps", []) if piece_data else []
         enabled, ql_a, ql_b, lbl_a, lbl_b = build_notation_ab_highlight(
             bool(ev.chk_edu_ab_loop.isChecked()),
@@ -127,7 +129,7 @@ class ABLoopUIController:
                 continue
             cmb.blockSignals(True)
             cmb.clear()
-            cmb.addItem("— Özel Aralık —")
+            cmb.addItem(t("library.custom_range"))
             for pname in names:
                 cmb.addItem(pname)
             if active_p:
@@ -140,7 +142,7 @@ class ABLoopUIController:
     def save_ab_profile_for_current_piece(self, from_waterfall: bool = False) -> None:
         piece_data = self._get_piece_data_cb()
         if not piece_data:
-            QMessageBox.information(self.parent, "Bilgi", "A-B döngü profili kaydetmek için önce bir parça yükleyin.")
+            QMessageBox.information(self.parent, "Info", "Please load a piece first before saving an A-B loop profile.")
             self._clear_focus_cb()
             return
         ev, wf = self.education_view, self.waterfall_view
@@ -152,7 +154,7 @@ class ABLoopUIController:
             if curr_t and not curr_t.startswith("—"):
                 pname = curr_t
         if not pname:
-            QMessageBox.information(self.parent, "Bilgi", "Lütfen döngü profili için bir ad yazın (Örn: Giriş, Zor Pasaj).")
+            QMessageBox.information(self.parent, "Info", "Please enter a name for the loop profile (e.g., Intro, Hard Passage).")
             self._clear_focus_cb()
             return
 

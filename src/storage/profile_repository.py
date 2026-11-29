@@ -98,7 +98,7 @@ class JsonProfileRepository:
             if isinstance(saved, dict):
                 prof.update(saved)
         except (OSError, json.JSONDecodeError) as exc:
-            logger.warn(f"{self.label} okunamadı ({name}): {exc}")
+            logger.warn(f"Failed to read {self.label} ({name}): {exc}")
         return prof
 
     def save(self, name: str, data: dict[str, Any]) -> bool:
@@ -111,7 +111,7 @@ class JsonProfileRepository:
                 json.dump(data, handle, indent=4, ensure_ascii=False)
             return True
         except OSError as exc:
-            logger.warn(f"{self.label} kaydedilemedi ({name}): {exc}")
+            logger.warn(f"Failed to save {self.label} ({name}): {exc}")
             return False
 
     def delete(self, name: str) -> bool:
@@ -124,7 +124,7 @@ class JsonProfileRepository:
             os.remove(path)
             return True
         except OSError as exc:
-            logger.warn(f"{self.label} silinemedi ({path}): {exc}")
+            logger.warn(f"Failed to delete {self.label} ({path}): {exc}")
             return False
 
 
@@ -162,7 +162,7 @@ class SceneProfileRepository:
                     prof.update(scene.get("keyboard_profile", {}))
                     return prof, scene
             except (OSError, json.JSONDecodeError) as exc:
-                logger.warn(f"Sahne profili okunamadı ({name}): {exc}")
+                logger.warn(f"Failed to read scene profile ({name}): {exc}")
 
         legacy_path = os.path.join(self.legacy_dir, f"{name}.json")
         if os.path.exists(legacy_path):
@@ -172,7 +172,7 @@ class SceneProfileRepository:
                 if isinstance(saved, dict):
                     prof.update(saved)
             except (OSError, json.JSONDecodeError) as exc:
-                logger.warn(f"Klavye profili okunamadı ({name}): {exc}")
+                logger.warn(f"Failed to read keyboard profile ({name}): {exc}")
         return prof, None
 
     def save(self, name: str, payload: dict[str, Any]) -> bool:
@@ -185,7 +185,7 @@ class SceneProfileRepository:
                 json.dump(payload, handle, indent=4, ensure_ascii=False)
             return True
         except OSError as exc:
-            logger.warn(f"Sahne profili kaydedilemedi ({name}): {exc}")
+            logger.warn(f"Failed to save scene profile ({name}): {exc}")
             return False
 
     def delete(self, name: str) -> bool:
@@ -198,7 +198,7 @@ class SceneProfileRepository:
                 try:
                     os.remove(path)
                 except OSError as exc:
-                    logger.warn(f"Profil dosyası silinemedi ({path}): {exc}")
+                    logger.warn(f"Failed to delete profile file ({path}): {exc}")
                     removed_ok = False
         return removed_ok
 
@@ -212,6 +212,6 @@ def build_default_profile_repositories(
     fx_dir = FX_PROFILES_DIR if config_dir == CONFIG_DIR else os.path.join(config_dir, "fx_profiles")
     return {
         "scene": SceneProfileRepository(config_dir=config_dir, legacy_profiles_dir=profiles_dir),
-        "calib": JsonProfileRepository(calib_dir, DEFAULT_CALIB_PROFILE, "Kalibrasyon profili"),
-        "fx": JsonProfileRepository(fx_dir, DEFAULT_PEDALBOARD_FX_PARAMS, "FX profili", BUILTIN_FX_PRESETS),
+        "calib": JsonProfileRepository(calib_dir, DEFAULT_CALIB_PROFILE, "calibration profile"),
+        "fx": JsonProfileRepository(fx_dir, DEFAULT_PEDALBOARD_FX_PARAMS, "FX profile", BUILTIN_FX_PRESETS),
     }

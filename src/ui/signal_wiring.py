@@ -20,6 +20,7 @@ def _wire_top_and_sidebar(win: Any) -> None:
     tb.open_profiles_folder_requested.connect(win.profile_ctrl.open_profiles_folder)
     tb.scale_delta_requested.connect(win.chrome.adjust_ui_scale)
     tb.scale_value_changed.connect(win.chrome.apply_ui_scale)
+    tb.language_changed.connect(win.set_language)
 
     win.sidebar_view.workspace_selected.connect(win.switch_workspace_mode)
     win.piano_widget.note_clicked.connect(lambda n, pressed: win.input_ctrl.trigger_note(n, pressed))

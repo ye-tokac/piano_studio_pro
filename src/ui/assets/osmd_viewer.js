@@ -14,8 +14,8 @@ window.resizeTimer = null;
 window.showLoading = function(titleTxt, subTxt) {
     const ov = document.getElementById("loading-overlay");
     if (!ov) return;
-    document.getElementById("loading-title").innerText = titleTxt || "⏳ Nota Kağıdı Hesaplanıyor...";
-    document.getElementById("loading-sub").innerText = subTxt || "Lütfen bekleyin...";
+    document.getElementById("loading-title").innerText = titleTxt || "⏳ Rendering Sheet Music...";
+    document.getElementById("loading-sub").innerText = subTxt || "Please wait...";
     ov.style.display = "flex";
 };
 
@@ -307,9 +307,9 @@ document.addEventListener("DOMContentLoaded", function() {
 window.loadScoreBase64 = function(b64Xml, titleb64) {
     window.initOSMD();
     const banner = document.getElementById("status-banner");
-    const titleText = titleb64 ? window.decodeBase64UTF8(titleb64) : "Nota Kağıdı";
+    const titleText = titleb64 ? window.decodeBase64UTF8(titleb64) : "Sheet Music";
     if (!window.osmd) return;
-    window.showLoading("⏳ Nota Kağıdı Yükleniyor: " + titleText, "Notalar yerleştiriliyor...");
+    window.showLoading("⏳ Loading Sheet Music: " + titleText, "Arranging notes...");
     requestAnimationFrame(function() {
         setTimeout(function() {
             try {
@@ -318,17 +318,17 @@ window.loadScoreBase64 = function(b64Xml, titleb64) {
                     window.scoreLoaded = true;
                     window.lastTargetQL = 0.0;
                     window.currentCursorState = "target";
-                    banner.innerText = "🎼 " + titleText + "  |  💡 İpucu: İstediğiniz notaya tıklayarak oradan başlatabilir / sıçrayabilirsiniz";
+                    banner.innerText = "🎼 " + titleText + "  |  💡 Tip: Click any note to jump or start playback from there";
                     window.performSafeRender();
                 }).catch(function(err) {
                     window.hideLoading();
-                    banner.innerText = "❌ Notasyon Hatası: " + err;
-                    console.error("OSMD yükleme hatası:", err);
+                    banner.innerText = "❌ Notation Error: " + err;
+                    console.error("OSMD load error:", err);
                     document.title = "OSMD_ERROR:" + encodeURIComponent(String(err));
                 });
             } catch (e) {
                 window.hideLoading();
-                console.error("OSMD XML parse hatası:", e);
+                console.error("OSMD XML parse error:", e);
                 document.title = "OSMD_ERROR:" + encodeURIComponent(String(e));
             }
         }, 30);
@@ -339,8 +339,8 @@ window.setLayoutMode = function(isHorizontal) {
     window.currentHorizontal = Boolean(isHorizontal);
     if (!window.osmd || !window.scoreLoaded) return;
     window.runRenderWithOverlay(
-        "⏳ Görünüm Değiştiriliyor...",
-        "Oynatma duraklatıldı, nota düzeni yeniden hesaplanıyor...",
+        "⏳ Changing View Mode...",
+        "Playback paused, recalculating score layout...",
         function() { window.osmd.setOptions({ renderSingleHorizontalStaffline: window.currentHorizontal }); }
     );
 };
@@ -348,7 +348,7 @@ window.setLayoutMode = function(isHorizontal) {
 window.setZoomLevel = function(z) {
     window.currentZoom = z;
     if (!window.osmd || !window.scoreLoaded) return;
-    window.runRenderWithOverlay("⏳ Büyüklük Ayarlanıyor: %" + Math.round(z * 100), "Porteler yeniden ölçekleniyor...", null);
+    window.runRenderWithOverlay("⏳ Adjusting Zoom: " + Math.round(z * 100) + "%", "Rescaling staves...", null);
 };
 
 window.setFollowCursor = function(enabled) {

@@ -64,7 +64,7 @@ class SoundFxProfileController:
                 name = curr
         if not name or name == "Varsayılan":
             QMessageBox.information(
-                self.parent, "Bilgi", "Lütfen yeni bir efekt profili adı yazın (Örn: Büyük Katedral, Lo-Fi Piyano)."
+                self.parent, "Info", "Please enter a new FX profile name (e.g., Grand Cathedral, Lo-Fi Piano)."
             )
             self._clear_focus_cb()
             return
@@ -81,14 +81,14 @@ class SoundFxProfileController:
             self._save_settings_cb()
             rp.inp_new_fx_profile.clear()
         else:
-            QMessageBox.warning(self.parent, "Hata", f"Efekt profili kaydedilemedi: {safe_name}")
+            QMessageBox.warning(self.parent, "Error", f"Could not save FX profile: {safe_name}")
         self._clear_focus_cb()
 
     def delete_selected_fx_profile(self) -> None:
         rp = self.engine_view.routing_panel
         name = rp.cmb_fx_profile.currentText()
         if self.profile_repos["fx"].is_protected(name):
-            QMessageBox.warning(self.parent, "Uyarı", f"'{name}' yerleşik bir efekt profilidir ve silinemez.")
+            QMessageBox.warning(self.parent, "Warning", f"'{name}' is a built-in FX profile and cannot be deleted.")
             self._clear_focus_cb()
             return
         self.profile_repos["fx"].delete(name)

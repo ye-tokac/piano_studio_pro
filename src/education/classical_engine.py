@@ -3,6 +3,8 @@
 import bisect
 from typing import Dict, List, Optional, Set, Tuple
 
+from src.utils.i18n import t
+
 
 def split_step_user_and_auto(step: dict, hand_mode: str) -> Tuple[Set[int], Set[int]]:
     """Seçilen el metnine göre adımın kullanıcı ve otomatik el notalarını ayırır."""
@@ -189,16 +191,15 @@ def compute_ql_timeline_position(
 def format_performance_report(rep: Dict[str, object], streak: int, completed: int) -> str:
     """Performans karnesi diyaloğu için biçimlendirilmiş rapor metnini döner."""
     return (
-        f"🏆 GENEL PERFORMANS NOTU: {rep['grade']} (Skor: %{rep['overall']:.1f})\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"🎯 Nota Doğruluğu: %{rep['note_acc']:.1f}  "
-        f"(Doğru: {rep['correct_hits']} | Hatalı: {rep['wrong_hits']})\n\n"
-        f"⏱️ Ritim ve Zamanlama İstikrarı: %{rep['rhythm_score']:.1f}\n"
-        f"   • Ortalama Sapma: ±{rep['avg_abs_ms']:.1f} ms\n"
-        f"   • Tam Zamanında (≤45ms): {rep['perfect_count']} vuruş\n"
-        f"   • Erken Vuruşlar: {rep['early_count']}  |  Geç Vuruşlar: {rep['late_count']}\n\n"
-        f"💥 Dinamik (Velocity) Hassasiyeti: %{rep['dyn_score']:.1f}\n"
-        f"   • Ortalama Şiddet Farkı: ±{rep['avg_vel_err']:.1f} Velocity\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"🔥 Mevcut Seri (Streak): {streak}  |  Tamamlanan Tur: {completed}"
+        t("report.header", grade=rep["grade"], overall=rep["overall"])
+        + "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        + t("report.note_acc", acc=rep["note_acc"], correct=rep["correct_hits"], wrong=rep["wrong_hits"])
+        + t("report.rhythm", score=rep["rhythm_score"])
+        + t("report.avg_dev", ms=rep["avg_abs_ms"])
+        + t("report.perfect", count=rep["perfect_count"])
+        + t("report.early_late", early=rep["early_count"], late=rep["late_count"])
+        + t("report.dynamics", score=rep["dyn_score"])
+        + t("report.avg_vel", err=rep["avg_vel_err"])
+        + "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        + t("report.streak", streak=streak, completed=completed)
     )

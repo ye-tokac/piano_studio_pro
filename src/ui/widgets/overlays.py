@@ -6,6 +6,7 @@ from PyQt6.QtCore import QEasingCurve, QObject, QPoint, QPropertyAnimation, Qt, 
 from PyQt6.QtGui import QColor, QFont, QPainter
 from PyQt6.QtWidgets import QApplication, QFrame, QLabel, QProgressBar, QVBoxLayout, QWidget
 
+from src.utils.i18n import t
 from src.utils.logger import logger
 
 _PROGRESS_BAR_STYLE: str = (
@@ -32,7 +33,7 @@ class AsyncLoadingOverlay(QWidget):
         card_vl.setSpacing(10)
         card_vl.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.lbl_title = QLabel("⏳ Müzik Notasyonu Çözümleniyor...")
+        self.lbl_title = QLabel(t("chrome.loading_title"))
         self.lbl_title.setFont(QFont("Sans", 12, QFont.Weight.Bold))
         self.lbl_title.setStyleSheet("color: #48cae4; border: none; background: transparent;")
         self.lbl_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -45,7 +46,7 @@ class AsyncLoadingOverlay(QWidget):
         self.pbar.setStyleSheet(_PROGRESS_BAR_STYLE)
         card_vl.addWidget(self.pbar)
 
-        self.lbl_subtitle = QLabel("Ölçüler, armoni ve notalar arka planda işleniyor...")
+        self.lbl_subtitle = QLabel(t("chrome.loading_sub"))
         self.lbl_subtitle.setFont(QFont("Sans", 8))
         self.lbl_subtitle.setStyleSheet("color: #b0b0c4; border: none; background: transparent;")
         self.lbl_subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -56,9 +57,9 @@ class AsyncLoadingOverlay(QWidget):
     def paintEvent(self, _event: Any) -> None:
         QPainter(self).fillRect(self.rect(), QColor(14, 14, 20, 195))
 
-    def show_loading(self, title: str = "⏳ Notasyon Çözümleniyor...", subtitle: str = "Lütfen bekleyin, müzik verileri işleniyor...") -> None:
-        self.lbl_title.setText(title)
-        self.lbl_subtitle.setText(subtitle)
+    def show_loading(self, title: str = "", subtitle: str = "") -> None:
+        self.lbl_title.setText(title or t("chrome.loading_title"))
+        self.lbl_subtitle.setText(subtitle or t("chrome.loading_sub"))
         if parent_w := self.parentWidget():
             self.setGeometry(0, 0, parent_w.width(), parent_w.height())
             self.raise_()
@@ -97,7 +98,7 @@ class StudioStartupSplashScreen(QWidget):
         lbl_brand.setStyleSheet("color: #48cae4; letter-spacing: 1.5px;")
         card_vl.addWidget(lbl_brand)
 
-        lbl_sub = QLabel("Fiziksel Akustik Modelleme & Gerçek Zamanlı Müzik Çalışma İstasyonu")
+        lbl_sub = QLabel(t("chrome.splash_sub"))
         lbl_sub.setFont(QFont("Sans", 9))
         lbl_sub.setStyleSheet("color: #90e0ef;")
         card_vl.addWidget(lbl_sub)
@@ -111,7 +112,7 @@ class StudioStartupSplashScreen(QWidget):
         self.pbar.setStyleSheet(_PROGRESS_BAR_STYLE)
         card_vl.addWidget(self.pbar)
 
-        self.lbl_status = QLabel("⚡ Motor ve ses filtreleri başlatılıyor... (%10)")
+        self.lbl_status = QLabel(t("chrome.splash_init"))
         self.lbl_status.setFont(QFont("Sans", 9))
         self.lbl_status.setStyleSheet("color: #b8b8cc; font-weight: bold;")
         card_vl.addWidget(self.lbl_status)
@@ -172,6 +173,13 @@ class DockableSlidePanel(QObject):
     def toggle_pinned(self) -> None:
         self.set_pinned(not self.is_pinned)
 
+    def update_pin_button_text(self) -> None:
+        if self.is_pinned:
+            txt = t("common.hide_top") if self.orientation == "top" else t("common.hide_left")
+            self.pin_button.setText(t("common.unpin") if self.in_fullscreen else txt)
+        else:
+            self.pin_button.setText(t("common.pin"))
+
     def _dock_into_container(self) -> None:
         if self.dock_type == "splitter":
             self.dock_container.insertWidget(self.dock_index, self.target_widget)
@@ -194,13 +202,12 @@ class DockableSlidePanel(QObject):
         if pinned:
             self._dock_into_container()
             self.target_widget.setVisible(True)
-            txt = "▲ Gizle" if self.orientation == "top" else "◀ Gizle"
-            self.pin_button.setText("🔓 Serbest Bırak" if self.in_fullscreen else txt)
+            self.update_pin_button_text()
             self.pin_button.setVisible(self.in_fullscreen or not self.hide_pin_in_normal_mode)
         else:
             self.overlay_vl.addWidget(self.target_widget)
             self.target_widget.setVisible(True)
-            self.pin_button.setText("📌 Sabitle")
+            self.update_pin_button_text()
             self.pin_button.setVisible(True)
 
         if not self.in_fullscreen and callable(self.on_pin_changed):

@@ -87,7 +87,7 @@ class SfizzPedalboardBridge:
                 self.null_sink_module_id = res.stdout.strip()
                 return True
         except (OSError, subprocess.SubprocessError) as exc:
-            logger.info(f"PulseAudio null-sink oluşturulamadı: {exc}")
+            logger.info(f"Failed to create PulseAudio null-sink: {exc}")
         return False
 
     def _remove_null_sink(self) -> None:
@@ -95,7 +95,7 @@ class SfizzPedalboardBridge:
             try:
                 subprocess.run(["pactl", "unload-module", str(self.null_sink_module_id)], stderr=subprocess.DEVNULL)
             except (OSError, subprocess.SubprocessError) as exc:
-                logger.info(f"PulseAudio null-sink kaldırılamadı: {exc}")
+                logger.info(f"Failed to remove PulseAudio null-sink: {exc}")
             self.null_sink_module_id = None
 
     def _find_monitor_input_device(self) -> Optional[int]:
@@ -106,7 +106,7 @@ class SfizzPedalboardBridge:
                     if "pianostudiopro_sfz_fx" in name_l or self.SINK_NAME.lower() in name_l:
                         return idx
         except Exception as exc:
-            logger.info(f"Monitor giriş aygıtı araması başarısız: {exc}")
+            logger.info(f"Failed to search monitor input device: {exc}")
         return None
 
     def _pipe_worker_loop(self) -> None:
@@ -171,7 +171,7 @@ class SfizzPedalboardBridge:
             self.worker_thread.start()
             return True
         except (OSError, subprocess.SubprocessError) as exc:
-            logger.info(f"parec/pacat FX köprüsü başlatılamadı: {exc}")
+            logger.info(f"Failed to start parec/pacat FX bridge: {exc}")
             self.stop()
             return False
 
@@ -197,7 +197,7 @@ class SfizzPedalboardBridge:
             self.active = True
             return True
         except Exception as exc:
-            logger.info(f"Sounddevice FX köprüsü başlatılamadı: {exc}")
+            logger.info(f"Failed to start sounddevice FX bridge: {exc}")
             self.stream = None
             self.active = False
             return False
@@ -212,7 +212,7 @@ class SfizzPedalboardBridge:
             proc.terminate()
             proc.wait(timeout=0.3)
         except (OSError, subprocess.SubprocessError) as exc:
-            logger.info(f"Alt süreç sonlandırılırken uyarı: {exc}")
+            logger.info(f"Warning while terminating subprocess: {exc}")
 
     def stop(self) -> None:
         self.active = False
@@ -225,7 +225,7 @@ class SfizzPedalboardBridge:
                 self.stream.stop()
                 self.stream.close()
             except Exception as exc:
-                logger.info(f"Sounddevice FX akışı kapatılırken uyarı: {exc}")
+                logger.info(f"Warning while closing sounddevice FX stream: {exc}")
             self.stream = None
         self._drain_recorded_queue()
 

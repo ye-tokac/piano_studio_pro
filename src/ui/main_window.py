@@ -31,6 +31,7 @@ from src.ui.studio_assembler import (
     attach_views_and_configure_docks,
     build_studio_controllers,
     build_workspace_views,
+    retranslate_studio_views,
 )
 from src.ui.views.sidebar import SidebarView
 from src.ui.views.top_bar import TopBarView
@@ -45,6 +46,7 @@ from src.utils.constants import (
     PROFILES_DIR,
     RECORDINGS_DIR,
 )
+from src.utils.i18n import get_language, set_language as set_i18n_language, t
 from src.utils.logger import logger
 
 IS_LINUX = sys.platform.startswith("linux")
@@ -75,21 +77,24 @@ class PianoStudioPro(QMainWindow):
         self.settings_store = SettingsStore(CONFIG_DIR)
         self.profile_repos = build_default_profile_repositories(CONFIG_DIR)
         self.global_settings = self.settings_store.load()
+        active_lang = set_i18n_language(str(self.global_settings.get("language", "tr")))
+        self.global_settings["language"] = active_lang
+        self.setWindowTitle(t("app.title"))
 
-        self._update_splash(35, "🔊 Ses Motoru ve DSP Filtreleri Başlatılıyor...")
+        self._update_splash(35, t("chrome.splash_audio"))
         self._init_services()
         build_studio_controllers(self)
 
-        self._update_splash(55, "🖥️ Stüdyo Arayüzü ve Çalışma Alanları Kuruluyor...")
+        self._update_splash(55, t("chrome.splash_ui"))
         self._setup_ui()
 
-        self._update_splash(85, "🔌 Ses Çıkışları ve MIDI Bağlantıları Yapılandırılıyor...")
+        self._update_splash(85, t("chrome.splash_midi"))
         if self.start_hardware:
             saved_mode = self.global_settings.get("driver_mode", "multisample")
             if saved_mode == "custom_synth" or saved_mode not in ("multisample", "sfizz_builtin", "carla_external"):
                 saved_mode = "multisample"
             self.audio_ctrl.switch_driver_easy(saved_mode)
-        self._update_splash(98, "✨ Stüdyo Sahnesi Hazırlanıyor...")
+        self._update_splash(98, t("chrome.splash_stage"))
 
         app = QApplication.instance()
         if app is not None:
@@ -139,7 +144,11 @@ class PianoStudioPro(QMainWindow):
         main_layout.setContentsMargins(6, 6, 6, 6)
         main_layout.setSpacing(6)
 
-        self.top_bar = TopBarView(self.profile_ctrl.profiles, int(self.global_settings.get("ui_scale_pct", 100)))
+        self.top_bar = TopBarView(
+            self.profile_ctrl.profiles,
+            int(self.global_settings.get("ui_scale_pct", 100)),
+            initial_language=get_language(),
+        )
         main_layout.addWidget(self.top_bar)
 
         self.fs_shortcut = QShortcut(QKeySequence("F11"), self)
@@ -151,7 +160,7 @@ class PianoStudioPro(QMainWindow):
         self.piano_toggle_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
         self.piano_toggle_shortcut.activated.connect(self.chrome.toggle_piano_visibility)
 
-        self.piano_group = QGroupBox("88 Tuş Piyano (A0 - C8)")
+        self.piano_group = QGroupBox(t("app.piano_group"))
         self.piano_group.setMinimumHeight(125)
         self.piano_group.setMaximumHeight(380)
         p_layout = QVBoxLayout(self.piano_group)
@@ -194,6 +203,16 @@ class PianoStudioPro(QMainWindow):
 
     def save_global_settings(self) -> None:
         self.settings_store.save(self.global_settings)
+
+    def set_language(self, lang_code: str) -> None:
+        """Aktif uygulama dilini günceller, ayarlara kaydeder ve tüm arayüzü canlı yeniler."""
+        active_lang = set_i18n_language(lang_code)
+        self.global_settings["language"] = active_lang
+        self.save_global_settings()
+        retranslate_studio_views(self)
+        if hasattr(self, "top_bar") and self.top_bar is not None:
+            self.top_bar.set_language(active_lang)
+        self.clear_all_focus()
 
     def save_splitter_states(self) -> None:
         self.session_mgr.save_splitter_states(self.main_splitter, self.horizontal_main_splitter, self.education_view)
@@ -251,14 +270,14 @@ class PianoStudioPro(QMainWindow):
             elif prev_idx == 1:
                 self.edu_ctrl.clear_step_timers()
                 if self.edu_ctrl.edu_preview_playing and self.sequencer.is_playing():
-                    self.edu_pb_ctrl.toggle_pause_playback(auto_reason="Sekme değiştirildi")
+                    self.edu_pb_ctrl.toggle_pause_playback(auto_reason=t("chrome.tab_changed"))
                 elif self.edu_ctrl.edu_active and self.edu_ctrl.edu_flow_active and not self.edu_ctrl.edu_flow_paused:
-                    self.edu_pb_ctrl.toggle_pause_playback(auto_reason="Sekme değiştirildi")
+                    self.edu_pb_ctrl.toggle_pause_playback(auto_reason=t("chrome.tab_changed"))
                 elif self.edu_ctrl.edu_active:
                     self.edu_ctrl.release_all_auto_hand_notes()
                     self.input_ctrl.clean_all_hanging_voices()
             elif prev_idx == 0 and self.sequencer.is_playing() and not self.edu_ctrl.edu_preview_playing:
-                self.edu_pb_ctrl.toggle_pause_playback(auto_reason="Sekme değiştirildi")
+                self.edu_pb_ctrl.toggle_pause_playback(auto_reason=t("chrome.tab_changed"))
             self.edu_ctrl.release_all_auto_hand_notes()
             self.piano_widget.clear_education_highlights()
 
@@ -294,10 +313,10 @@ class PianoStudioPro(QMainWindow):
     def update_mode_indicator(self) -> None:
         btn = self.top_bar.btn_focus_mode
         if self.input_ctrl.is_typing_mode():
-            btn.setText("⌨️ YAZI MODU (Çalmak için ESC)")
+            btn.setText(t("app.typing_mode"))
             btn.setStyleSheet("background-color: #e76f51; color: #000; font-weight: bold;")
         else:
-            btn.setText("🎹 PİYANO MODU AKTİF")
+            btn.setText(t("app.piano_mode"))
             btn.setStyleSheet("background-color: #2a9d8f; color: #fff; font-weight: bold;")
 
     def eventFilter(self, obj: Any, event: Any) -> bool:
@@ -333,11 +352,7 @@ class PianoStudioPro(QMainWindow):
 
     def show_evdev_warning(self) -> None:
         if IS_LINUX:
-            QMessageBox.warning(
-                self,
-                "Evdev Yetki Uyarısı",
-                "Klavye donanımına erişilemedi.\n'input' grubuna ekleyin: sudo usermod -aG input $USER",
-            )
+            QMessageBox.warning(self, t("app.evdev_title"), t("app.evdev_body"))
 
     def closeEvent(self, event: Any) -> None:
         self.save_all_ui_state_to_settings()

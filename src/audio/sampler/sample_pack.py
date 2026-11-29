@@ -88,7 +88,7 @@ def scan_available_sample_packs(extra_paths: tuple[str, ...] = ()) -> list[dict[
                 "sample_rate": int(manifest.get("sample_rate", 44100)),
             })
         except (OSError, zipfile.BadZipFile, KeyError, json.JSONDecodeError) as exc:
-            logger.warn(f"Ses paketi manifesti okunamadı ({path}): {exc}")
+            logger.warn(f"Failed to read sample pack manifest ({path}): {exc}")
     packs.sort(key=lambda item: (item["name"].lower(), item["path"].lower()))
     return packs
 
@@ -204,12 +204,12 @@ class MultiSampleBank:
                 self._load_mechanics(zf)
             self.is_ready = True
             logger.info(
-                f"Multi-Sample paketi yüklendi: {self.name} "
-                f"({len(self.root_notes)} kök nota, {self.loaded_clips} klip)"
+                f"Multi-Sample pack loaded: {self.name} "
+                f"({len(self.root_notes)} root notes, {self.loaded_clips} clips)"
             )
         except Exception as exc:
             self.load_error = str(exc)
-            logger.error(f"Multi-Sample paketi yüklenirken hata ({self.pack_path}): {exc}")
+            logger.error(f"Error loading Multi-Sample pack ({self.pack_path}): {exc}")
 
     def _load_mechanics(self, zf: zipfile.ZipFile) -> None:
         """Paket içindeki gerçek pedal ve tuş bırakma (hammer release) örneklerini yükler."""

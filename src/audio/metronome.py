@@ -77,7 +77,7 @@ class MetronomeEngine:
             )
             self.stream.start()
         except Exception as exc:
-            logger.error(f"Metronom başlatılamadı: {exc}")
+            logger.error(f"Failed to start metronome: {exc}")
             self.stream = None
 
     def stop(self) -> None:
@@ -86,5 +86,5 @@ class MetronomeEngine:
                 self.stream.stop()
                 self.stream.close()
             except Exception as exc:
-                logger.warn(f"Metronom durdurma uyarısı: {exc}")
+                logger.warn(f"Metronome stop warning: {exc}")
             self.stream = None

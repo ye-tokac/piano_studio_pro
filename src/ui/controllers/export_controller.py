@@ -70,7 +70,7 @@ class ExportController:
             events = self._get_recorded_events_cb()
         if not events:
             return
-        out_wav, _ = QFileDialog.getSaveFileName(self.parent, "WAV Kaydet", "performans.wav", "WAV (*.wav)")
+        out_wav, _ = QFileDialog.getSaveFileName(self.parent, "Save WAV", "performance.wav", "WAV (*.wav)")
         if not out_wav:
             return
 
@@ -102,32 +102,32 @@ class ExportController:
                     self.custom_driver.fx_rack.process_stereo_inplace(mix_l, mix_r, reset=True)
                     sf.write(out_wav, np.column_stack((mix_l, mix_r)), sr_wav)
                 except Exception as exc:
-                    logger.warn(f"SFZ WAV Pedalboard post-process uyarısı: {exc}")
-                QMessageBox.information(self.parent, "Başarılı", f"SFZ + Pedalboard FX ile aktarıldı:\n{out_wav}")
+                    logger.warn(f"SFZ WAV Pedalboard post-process warning: {exc}")
+                QMessageBox.information(self.parent, "Success", f"Exported with SFZ + Pedalboard FX:\n{out_wav}")
                 return
 
-        self.performance_view.lbl_rec_status.setText("WAV işleniyor...")
+        self.performance_view.lbl_rec_status.setText("Rendering WAV...")
         QApplication.processEvents()
         if self.custom_driver.render_events_offline_to_wav(events, out_wav):
-            self.performance_view.lbl_rec_status.setText(f"Dışa aktarıldı: {os.path.basename(out_wav)}")
-            QMessageBox.information(self.parent, "Başarılı", f"Dosya oluşturuldu:\n{out_wav}")
+            self.performance_view.lbl_rec_status.setText(f"Exported: {os.path.basename(out_wav)}")
+            QMessageBox.information(self.parent, "Success", f"File created:\n{out_wav}")
 
     def _prompt_synth_export_options(self) -> Optional[Tuple[List[str], List[Tuple[str, int]]]]:
         dlg = QDialog(self.parent)
-        dlg.setWindowTitle("Multi-Sample Piyano WAV Dışa Aktarım")
+        dlg.setWindowTitle("Multi-Sample Piano WAV Export")
         layout = QFormLayout(dlg)
-        info = QLabel("Tüm efektler (Pedalboard/Reverb) kapalıdır; kayıt -72 dBFS eşiğinde kesilir.")
+        info = QLabel("All effects (Pedalboard/Reverb) are bypassed; samples are trimmed at the -72 dBFS threshold.")
         info.setWordWrap(True)
         layout.addRow(info)
 
         cmb_vel = QComboBox(dlg)
         vel_map = [
-            ("3 Tuş Sertliği (pp / mf / ff)", VELOCITY_LAYERS_TRIPLE),
-            ("Tek Tuş Sertliği (mf)", VELOCITY_LAYERS_SINGLE),
+            ("3 Velocity Layers (pp / mf / ff)", VELOCITY_LAYERS_TRIPLE),
+            ("Single Velocity Layer (mf)", VELOCITY_LAYERS_SINGLE),
         ]
         for label, _layers in vel_map:
             cmb_vel.addItem(label)
-        layout.addRow("Tuş Sertlikleri:", cmb_vel)
+        layout.addRow("Velocity Layers:", cmb_vel)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dlg)
         buttons.accepted.connect(dlg.accept)
@@ -141,15 +141,15 @@ class ExportController:
         if not self.custom_driver.has_pack:
             QMessageBox.warning(
                 self.parent,
-                "Ses Paketi Yok",
-                "88 tuş WAV dışa aktarımı için önce bir Multi-Sample ses paketi (.pspk) yüklenmelidir.",
+                "No Sound Pack",
+                "A Multi-Sample sound pack (.pspk) must be loaded first to export 88-key WAVs.",
             )
             return
         selection = self._prompt_synth_export_options()
         if selection is None:
             return
         modes, layers = selection
-        out_dir = QFileDialog.getExistingDirectory(self.parent, "Kayıt Klasörü Seçin", RECORDINGS_DIR)
+        out_dir = QFileDialog.getExistingDirectory(self.parent, "Select Export Folder", RECORDINGS_DIR)
         if not out_dir:
             return
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -157,14 +157,14 @@ class ExportController:
         base_params = self.custom_driver.sampler_params.copy()
         total_cnt = len(build_export_plan(modes, layers, base_params))
 
-        prog = QProgressDialog("Kuru WAV örnekleri işleniyor...", "İptal", 0, total_cnt, self.parent)
-        prog.setWindowTitle("Multi-Sample Piyano Dışa Aktarım")
+        prog = QProgressDialog("Rendering dry WAV samples...", "Cancel", 0, total_cnt, self.parent)
+        prog.setWindowTitle("Multi-Sample Piano Export")
         prog.setWindowModality(Qt.WindowModality.WindowModal)
         prog.setMinimumDuration(0)
 
         def on_progress(idx: int, _total: int, rel_name: str) -> bool:
             prog.setValue(idx - 1)
-            prog.setLabelText(f"Kaydediliyor ({idx}/{total_cnt}): {rel_name}")
+            prog.setLabelText(f"Exporting ({idx}/{total_cnt}): {rel_name}")
             QApplication.processEvents()
             return not prog.wasCanceled()
 
@@ -181,11 +181,11 @@ class ExportController:
             prog.setValue(total_cnt)
             QMessageBox.information(
                 self.parent,
-                "Tamamlandı",
-                f"{res['exported']}/{res['total']} kuru WAV kaydedildi:\n{target_dir}",
+                "Completed",
+                f"Saved {res['exported']}/{res['total']} dry WAV files:\n{target_dir}",
             )
         except Exception as exc:
-            QMessageBox.critical(self.parent, "Hata", f"Dışa aktarım başarısız: {exc}")
+            QMessageBox.critical(self.parent, "Error", f"Export failed: {exc}")
 
     def export_wav_live_carla(self) -> None:
         events = self._get_recorded_events_cb()
@@ -194,11 +194,11 @@ class ExportController:
             events = self._get_recorded_events_cb()
         if not events:
             return
-        out_wav, _ = QFileDialog.getSaveFileName(self.parent, "Canlı Çıkışı Kaydet", "canli_performans.wav", "WAV (*.wav)")
+        out_wav, _ = QFileDialog.getSaveFileName(self.parent, "Save Live Output", "live_performance.wav", "WAV (*.wav)")
         if not out_wav:
             return
         duration = events[-1]["time"] + 2.0
-        self.performance_view.lbl_rec_status.setText(f"Canlı kaydediliyor ({duration:.1f} sn)...")
+        self.performance_view.lbl_rec_status.setText(f"Recording live output ({duration:.1f}s)...")
         QApplication.processEvents()
 
         if self.custom_driver.active:
@@ -210,7 +210,7 @@ class ExportController:
                 self.custom_driver.recording_audio = False
                 if self.custom_driver.recorded_chunks:
                     sf.write(out_wav, np.concatenate(self.custom_driver.recorded_chunks, axis=0), self.custom_driver.sr)
-                    self.performance_view.lbl_rec_status.setText(f"Kaydedildi: {os.path.basename(out_wav)}")
+                    self.performance_view.lbl_rec_status.setText(f"Saved: {os.path.basename(out_wav)}")
 
             QTimer.singleShot(int(duration * 1000) + 300, finish_internal_live)
             return
@@ -229,8 +229,8 @@ class ExportController:
                     if len(data := np.fromfile(raw_file, dtype=np.float32)) > 0:
                         sf.write(out_wav, data.reshape(-1, 2), 44100)
                     os.remove(raw_file)
-                    self.performance_view.lbl_rec_status.setText(f"Kaydedildi: {os.path.basename(out_wav)}")
+                    self.performance_view.lbl_rec_status.setText(f"Saved: {os.path.basename(out_wav)}")
 
             QTimer.singleShot(int(duration * 1000) + 300, finish_parec)
         else:
-            QMessageBox.warning(self.parent, "Bilgi", "Linux 'parec' gerekir.")
+            QMessageBox.warning(self.parent, "Info", "Linux 'parec' is required.")

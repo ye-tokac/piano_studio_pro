@@ -16,6 +16,7 @@ from src.education.scale_chord_trainer import (
     format_notes_with_fingers,
 )
 from src.midi.piece_parser import PieceStepParser
+from src.utils.edu_options import combo_canonical, set_combo_canonical
 from src.utils.music_theory import CHORDS_DICT, NOTE_NAMES, SCALES_DICT, midi_to_spn
 
 
@@ -28,22 +29,22 @@ class ExerciseSetupRunner:
     def compute_scale_or_chord(self) -> Tuple[bool, List[int], str]:
         ev = self.edu.education_view
         return compute_scale_or_chord_notes(
-            ev.cmb_edu_mode.currentText(),
+            combo_canonical(ev.cmb_edu_mode),
             ev.cmb_edu_root.currentText(),
-            ev.cmb_edu_type.currentText(),
+            combo_canonical(ev.cmb_edu_type),
             ev.spn_edu_octave.value(),
-            ev.cmb_edu_dir.currentText(),
+            combo_canonical(ev.cmb_edu_dir),
         )
 
     def refresh_scale_chord_notation_preview(self) -> None:
         edu = self.edu
         ev = edu.education_view
-        if "Parça Çalışması" in ev.cmb_edu_mode.currentText() or not ev.notation_view:
+        if "Parça Çalışması" in combo_canonical(ev.cmb_edu_mode) or not ev.notation_view:
             return
         is_chord, seq, title = self.compute_scale_or_chord()
         ex_steps = build_scale_chord_musicxml_steps(seq, is_chord, include_arpeggio_preview=True)
         f_list = compute_scale_or_chord_Traversal_fingers(
-            seq, is_chord, ev.cmb_edu_root.currentText(), ev.cmb_edu_dir.currentText()
+            seq, is_chord, ev.cmb_edu_root.currentText(), combo_canonical(ev.cmb_edu_dir)
         )
         f_dict = {n: f_list[i] for i, n in enumerate(seq) if i < len(f_list)}
         edu.piano_widget.set_education_highlights(
@@ -100,7 +101,7 @@ class ExerciseSetupRunner:
         ev.lbl_edu_notes_list.setText(q.notes_list_text)
         ev.lbl_edu_prompt.setText(q.prompt_text)
         ev.pbar_edu_hold.setValue(0)
-        ev.pbar_edu_hold.setFormat("👂 Kulak Sınavı Aktif")
+        ev.pbar_edu_hold.setFormat("👂 Ear Quiz Active")
         edu.metrics_tracker.mark_step_ready()
         edu.piano_widget.set_education_highlights(
             guide={q.root_midi}, target=set(), correct=set(), wrong=set(), hold_progress={}, fingers={}
@@ -115,9 +116,9 @@ class ExerciseSetupRunner:
             ev.cmb_edu_root.blockSignals(True)
             ev.cmb_edu_root.setCurrentText(random.choice(NOTE_NAMES))
             ev.cmb_edu_root.blockSignals(False)
-            ev.cmb_edu_type.blockSignals(True)
-            ev.cmb_edu_type.setCurrentText(random.choice(list(CHORDS_DICT.keys() if is_chord else SCALES_DICT.keys())))
-            ev.cmb_edu_type.blockSignals(False)
+            set_combo_canonical(
+                ev.cmb_edu_type, random.choice(list(CHORDS_DICT.keys() if is_chord else SCALES_DICT.keys()))
+            )
 
         is_chord, seq, title = self.compute_scale_or_chord()
         edu.edu_expected_seq = seq
@@ -125,20 +126,20 @@ class ExerciseSetupRunner:
         edu.edu_note_hold_done.clear()
         edu.edu_chord_completed_waiting_release = False
         edu.edu_seq_fingers = compute_scale_or_chord_Traversal_fingers(
-            seq, is_chord, ev.cmb_edu_root.currentText(), ev.cmb_edu_dir.currentText()
+            seq, is_chord, ev.cmb_edu_root.currentText(), combo_canonical(ev.cmb_edu_dir)
         )
         edu.metrics_tracker.mark_step_ready()
 
         if is_chord:
             edu.edu_target_chord_set = set(seq)
-            edu.edu_current_title = f"🎹 Akor: {title}"
+            edu.edu_current_title = f"🎹 Chord: {title}"
             f_map = {n: edu.edu_seq_fingers[i] for i, n in enumerate(seq) if i < len(edu.edu_seq_fingers)}
             spn_str = format_notes_with_fingers(seq, f_map)
             ev.lbl_edu_title.setText(edu.edu_current_title)
-            ev.lbl_edu_notes_list.setText(f"Akor Notaları & Parmak No:  {spn_str}")
+            ev.lbl_edu_notes_list.setText(f"Chord Notes & Fingering:  {spn_str}")
             ev.pbar_edu_hold.setValue(0)
-            ev.pbar_edu_hold.setFormat(f"Akor: 0 / {len(seq)} Nota")
-            ev.lbl_edu_prompt.setText(f"👉 Akor Notalarına Basın: {spn_str}")
+            ev.pbar_edu_hold.setFormat(f"Chord: 0 / {len(seq)} Notes")
+            ev.lbl_edu_prompt.setText(f"👉 Press Chord Notes: {spn_str}")
             ev.lbl_edu_prompt.setStyleSheet("font-weight: bold; color: #ffd166; padding: 2px;")
             if ev.notation_view:
                 ex_steps = build_scale_chord_musicxml_steps(seq, is_chord=True)
@@ -150,7 +151,7 @@ class ExerciseSetupRunner:
             )
         else:
             edu.edu_seq_idx = 0
-            edu.edu_current_title = f"🎼 Gam: {title}"
+            edu.edu_current_title = f"🎼 Scale: {title}"
             ev.lbl_edu_title.setText(edu.edu_current_title)
             if ev.notation_view:
                 ex_steps = build_scale_chord_musicxml_steps(seq, is_chord=False)
@@ -177,9 +178,9 @@ class ExerciseSetupRunner:
         curr_f = edu.edu_seq_fingers[edu.edu_seq_idx] if edu.edu_seq_idx < len(edu.edu_seq_fingers) else 1
         pct = int((edu.edu_seq_idx / max(1, len(edu.edu_expected_seq))) * 100)
         ev.pbar_edu_hold.setValue(pct)
-        ev.pbar_edu_hold.setFormat(f"Gam: {edu.edu_seq_idx + 1} / {len(edu.edu_expected_seq)} (%{pct})")
+        ev.pbar_edu_hold.setFormat(f"Scale: {edu.edu_seq_idx + 1} / {len(edu.edu_expected_seq)} ({pct}%)")
         ev.lbl_edu_prompt.setText(
-            f"👉 Sıradaki Nota: {midi_to_spn(curr_target)} [Parmak: {curr_f}]  ({edu.edu_seq_idx + 1}/{len(edu.edu_expected_seq)})"
+            f"👉 Next Note: {midi_to_spn(curr_target)} [Finger: {curr_f}]  ({edu.edu_seq_idx + 1}/{len(edu.edu_expected_seq)})"
         )
         ev.lbl_edu_prompt.setStyleSheet("font-weight: bold; color: #ffd166; padding: 2px;")
         edu.piano_widget.set_education_highlights(

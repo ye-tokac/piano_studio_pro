@@ -96,7 +96,7 @@ def inject_fingerings_into_musicxml(xml_str: str, steps: List[dict]) -> str:
     try:
         root = ET.fromstring(xml_str)
     except ET.ParseError as exc:
-        logger.warn(f"Notasyon parmak enjeksiyonu atlandı (XML ayrıştırma): {exc}")
+        logger.warn(f"Skipped notation fingering injection (XML parse error): {exc}")
         return xml_str
 
     pitch_cursors: Dict[int, int] = {}
@@ -136,12 +136,12 @@ def get_or_build_cached_notation_xml(
             if cached:
                 return cached
         except OSError as exc:
-            logger.warn(f"Notasyon önbelleği okunamadı: {exc}")
+            logger.warn(f"Failed to read notation cache: {exc}")
 
     enriched = inject_fingerings_into_musicxml(xml_str, steps)
     try:
         with open(cache_path, "w", encoding="utf-8") as handle:
             handle.write(enriched)
     except OSError as exc:
-        logger.warn(f"Notasyon önbelleği yazılamadı: {exc}")
+        logger.warn(f"Failed to write notation cache: {exc}")
     return enriched

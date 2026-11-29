@@ -24,6 +24,9 @@ from PyQt6.QtWidgets import (
 )
 
 
+from src.utils.i18n import t
+
+
 class BaseKeyboardView(QWidget):
     """Genel PC klavye haritası, 3 pedal ayarları, nota toleransı ve veri yedekleme sekmesi."""
 
@@ -48,6 +51,8 @@ class BaseKeyboardView(QWidget):
     ) -> None:
         super().__init__(parent)
         self.pedal_ui_refs: Dict[str, Tuple] = {}
+        self._pedal_labels: list[Tuple[QLabel, QLabel, QLabel]] = []
+        self._pedals_cfg = pedals_cfg
 
         tab_layout = QVBoxLayout(self)
         tab_layout.setContentsMargins(4, 4, 4, 4)
@@ -59,48 +64,48 @@ class BaseKeyboardView(QWidget):
         kb_splitter.setStretchFactor(0, 1)
         kb_splitter.setStretchFactor(1, 1)
         tab_layout.addWidget(kb_splitter)
+        self.retranslate_ui()
 
     def _build_left_keymap_panel(self, pc_keyboard_active: bool) -> QWidget:
         left_w = QWidget()
         left_w.setMinimumWidth(260)
         left_vl = QVBoxLayout(left_w)
 
-        self.chk_pc_active = QCheckBox("Bilgisayar Klavyesini Aktif Et (Tuş Atamaları İçin)")
+        self.chk_pc_active = QCheckBox()
         self.chk_pc_active.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.chk_pc_active.setChecked(bool(pc_keyboard_active))
         self.chk_pc_active.stateChanged.connect(self.pc_active_changed.emit)
         left_vl.addWidget(self.chk_pc_active)
 
-        left_vl.addWidget(QLabel("Genel Klavye Haritası: Çift tıklayarak doğrudan değiştirebilirsiniz."))
+        self.lbl_keymap_hint = QLabel()
+        left_vl.addWidget(self.lbl_keymap_hint)
         self.tbl_base_map = QTableWidget(0, 2)
-        self.tbl_base_map.setHorizontalHeaderLabels(["Klavye Tuşu", "Temel Nota (SPN)"])
         self.tbl_base_map.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.tbl_base_map.itemChanged.connect(self.base_map_item_edited.emit)
         left_vl.addWidget(self.tbl_base_map)
 
         hl_ctrl = QHBoxLayout()
-        self.btn_base_pick_key = QPushButton("Tuş Yakala")
+        self.btn_base_pick_key = QPushButton()
         self.btn_base_pick_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_base_pick_key.clicked.connect(self.pick_base_key_requested.emit)
 
         self.inp_base_spn = QLineEdit()
-        self.inp_base_spn.setPlaceholderText("Nota yazın (Örn: C4)")
         self.inp_base_spn.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.inp_base_spn.returnPressed.connect(self.add_or_update_base_requested.emit)
 
-        btn_update_base = QPushButton("Ekle / Güncelle")
-        btn_update_base.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_update_base.clicked.connect(self.add_or_update_base_requested.emit)
+        self.btn_update_base = QPushButton()
+        self.btn_update_base.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_update_base.clicked.connect(self.add_or_update_base_requested.emit)
 
-        btn_del_base = QPushButton("Sil")
-        btn_del_base.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_del_base.clicked.connect(self.delete_base_requested.emit)
+        self.btn_del_base = QPushButton()
+        self.btn_del_base.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_del_base.clicked.connect(self.delete_base_requested.emit)
 
-        btn_reset_base = QPushButton("Varsayılana Sıfırla")
-        btn_reset_base.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_reset_base.clicked.connect(self.reset_base_requested.emit)
+        self.btn_reset_base = QPushButton()
+        self.btn_reset_base.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_reset_base.clicked.connect(self.reset_base_requested.emit)
 
-        for w in (self.btn_base_pick_key, self.inp_base_spn, btn_update_base, btn_del_base, btn_reset_base):
+        for w in (self.btn_base_pick_key, self.inp_base_spn, self.btn_update_base, self.btn_del_base, self.btn_reset_base):
             hl_ctrl.addWidget(w)
         left_vl.addLayout(hl_ctrl)
         return left_w
@@ -115,8 +120,8 @@ class BaseKeyboardView(QWidget):
         right_vl = QVBoxLayout(right_w)
         right_vl.setSpacing(10)
 
-        grp_pedals = QGroupBox("Üç Pedal Ayarları (Klavyeden Bağımsız Çalışır)")
-        vl_ped = QVBoxLayout(grp_pedals)
+        self.grp_pedals = QGroupBox()
+        vl_ped = QVBoxLayout(self.grp_pedals)
         pedal_titles = {
             "sustain": "1. Sustain (Damper - CC 64)",
             "sostenuto": "2. Sostenuto (CC 66)",
@@ -127,7 +132,7 @@ class BaseKeyboardView(QWidget):
             box = QGroupBox(title)
             hl = QHBoxLayout(box)
 
-            chk_act = QCheckBox("Aktif")
+            chk_act = QCheckBox()
             chk_act.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             chk_act.setChecked(bool(p_cfg["active"]))
             chk_act.stateChanged.connect(lambda _=0, pk=p_key: self.pedal_ui_changed.emit(pk))
@@ -138,10 +143,11 @@ class BaseKeyboardView(QWidget):
             cmb_mode.addItems(["hold", "toggle"])
             cmb_mode.setCurrentText(str(p_cfg["mode"]))
             cmb_mode.currentTextChanged.connect(lambda _="", pk=p_key: self.pedal_ui_changed.emit(pk))
-            hl.addWidget(QLabel("Mod:"))
+            lbl_mode = QLabel()
+            hl.addWidget(lbl_mode)
             hl.addWidget(cmb_mode)
 
-            btn_key = QPushButton(f"Tuş: {p_cfg['key']}")
+            btn_key = QPushButton()
             btn_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             btn_key.clicked.connect(lambda _=False, pk=p_key, b=btn_key: self.assign_pedal_key_requested.emit(pk, b))
             hl.addWidget(btn_key)
@@ -151,7 +157,8 @@ class BaseKeyboardView(QWidget):
             spn_on.setValue(int(p_cfg["val_on"]))
             spn_on.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
             spn_on.valueChanged.connect(lambda _=0, pk=p_key: self.pedal_ui_changed.emit(pk))
-            hl.addWidget(QLabel("Açık:"))
+            lbl_on = QLabel()
+            hl.addWidget(lbl_on)
             hl.addWidget(spn_on)
 
             spn_off = QSpinBox()
@@ -159,15 +166,17 @@ class BaseKeyboardView(QWidget):
             spn_off.setValue(int(p_cfg["val_off"]))
             spn_off.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
             spn_off.valueChanged.connect(lambda _=0, pk=p_key: self.pedal_ui_changed.emit(pk))
-            hl.addWidget(QLabel("Kapalı:"))
+            lbl_off = QLabel()
+            hl.addWidget(lbl_off)
             hl.addWidget(spn_off)
 
+            self._pedal_labels.append((lbl_mode, lbl_on, lbl_off))
             self.pedal_ui_refs[p_key] = (chk_act, cmb_mode, btn_key, spn_on, spn_off)
             vl_ped.addWidget(box)
-        right_vl.addWidget(grp_pedals)
+        right_vl.addWidget(self.grp_pedals)
 
-        grp_tol = QGroupBox("🎯 Eğitim & Şelale Nota Basma Toleransı")
-        vl_tol = QVBoxLayout(grp_tol)
+        self.grp_tol = QGroupBox()
+        vl_tol = QVBoxLayout(self.grp_tol)
         fl_tol = QFormLayout()
         self.spn_note_tolerance = QSpinBox()
         self.spn_note_tolerance.setRange(20, 1000)
@@ -175,48 +184,71 @@ class BaseKeyboardView(QWidget):
         self.spn_note_tolerance.setValue(int(note_tolerance_ms))
         self.spn_note_tolerance.setSuffix(" ms")
         self.spn_note_tolerance.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        self.spn_note_tolerance.setToolTip(
-            "Şelale ve eğitim modlarında doğru nota algılama zamanlama toleransı penceresi (ms)."
-        )
         self.spn_note_tolerance.valueChanged.connect(self.note_tolerance_changed.emit)
-        fl_tol.addRow("Zamanlama Toleransı:", self.spn_note_tolerance)
+        self.lbl_tol_row = QLabel()
+        fl_tol.addRow(self.lbl_tol_row, self.spn_note_tolerance)
         vl_tol.addLayout(fl_tol)
 
-        lbl_tol_info = QLabel(
-            "💡 Şelale (akış) ve Dinamik Notasyon / Parça Çalışması modlarında, notanın vuruş çizgisine varmadan önce veya sonra basıldığında doğru sayılacağı zamanlama tolerans penceresini belirler."
-        )
-        lbl_tol_info.setStyleSheet("color: #a0a0b0; font-size: 11px;")
-        lbl_tol_info.setWordWrap(True)
-        vl_tol.addWidget(lbl_tol_info)
-        right_vl.addWidget(grp_tol)
+        self.lbl_tol_info = QLabel()
+        self.lbl_tol_info.setStyleSheet("color: #a0a0b0; font-size: 11px;")
+        self.lbl_tol_info.setWordWrap(True)
+        vl_tol.addWidget(self.lbl_tol_info)
+        right_vl.addWidget(self.grp_tol)
 
-        grp_backup = QGroupBox("📦 Veri Yedekleme ve Profil Yönetimi (Diğerleri)")
-        vl_backup = QVBoxLayout(grp_backup)
-        lbl_bk_info = QLabel(
-            "Tüm profillerinizi, kütüphanedeki parçalarınızı, MIDI kayıtlarınızı ve stüdyo ayarlarınızı tek bir .zip arşivi olarak dışa aktarabilir veya geri yükleyebilirsiniz."
-        )
-        lbl_bk_info.setStyleSheet("color: #a0a0b0; font-size: 11px;")
-        lbl_bk_info.setWordWrap(True)
-        vl_backup.addWidget(lbl_bk_info)
+        self.grp_backup = QGroupBox()
+        vl_backup = QVBoxLayout(self.grp_backup)
+        self.lbl_bk_info = QLabel()
+        self.lbl_bk_info.setStyleSheet("color: #a0a0b0; font-size: 11px;")
+        self.lbl_bk_info.setWordWrap(True)
+        vl_backup.addWidget(self.lbl_bk_info)
 
         hl_backup = QHBoxLayout()
-        btn_export_zip = QPushButton("📤 Dışa Aktar (.zip)")
-        btn_export_zip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_export_zip.setToolTip("Tüm profillerinizi, parçalarınızı, kayıtlarınızı ve ayarlarınızı tek bir .zip dosyasında yedekler")
-        btn_export_zip.setStyleSheet("background-color: #2a9d8f; color: white; font-weight: bold; padding: 6px 14px;")
-        btn_export_zip.clicked.connect(self.export_zip_requested.emit)
+        self.btn_export_zip = QPushButton()
+        self.btn_export_zip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_export_zip.setStyleSheet("background-color: #2a9d8f; color: white; font-weight: bold; padding: 6px 14px;")
+        self.btn_export_zip.clicked.connect(self.export_zip_requested.emit)
 
-        btn_import_zip = QPushButton("📥 İçe Aktar (.zip)")
-        btn_import_zip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_import_zip.setToolTip("Daha önce yedeklediğiniz .zip arşivindeki tüm verileri geri yükler")
-        btn_import_zip.setStyleSheet("background-color: #0077b6; color: white; font-weight: bold; padding: 6px 14px;")
-        btn_import_zip.clicked.connect(self.import_zip_requested.emit)
+        self.btn_import_zip = QPushButton()
+        self.btn_import_zip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_import_zip.setStyleSheet("background-color: #0077b6; color: white; font-weight: bold; padding: 6px 14px;")
+        self.btn_import_zip.clicked.connect(self.import_zip_requested.emit)
 
-        hl_backup.addWidget(btn_export_zip)
-        hl_backup.addWidget(btn_import_zip)
+        hl_backup.addWidget(self.btn_export_zip)
+        hl_backup.addWidget(self.btn_import_zip)
         vl_backup.addLayout(hl_backup)
-        right_vl.addWidget(grp_backup)
+        right_vl.addWidget(self.grp_backup)
 
         right_vl.addStretch()
         right_scroll.setWidget(right_w)
         return right_scroll
+
+    def retranslate_ui(self) -> None:
+        """Klavye haritası, pedal ayarları, tolerans ve yedekleme sekmesi metinlerini günceller."""
+        self.chk_pc_active.setText(t("base_kb.enable_pc"))
+        self.lbl_keymap_hint.setText(t("base_kb.keymap_hint"))
+        self.tbl_base_map.setHorizontalHeaderLabels([t("base_kb.col_key"), t("base_kb.col_note")])
+        if not self.btn_base_pick_key.text() or self.btn_base_pick_key.text() in ("Tuş Yakala", "Capture Key"):
+            self.btn_base_pick_key.setText(t("base_kb.capture_key"))
+        self.inp_base_spn.setPlaceholderText(t("base_kb.ph_note"))
+        self.btn_update_base.setText(t("base_kb.add_update"))
+        self.btn_del_base.setText(t("common.delete"))
+        self.btn_reset_base.setText(t("base_kb.reset_default"))
+        self.grp_pedals.setTitle(t("base_kb.pedals_group"))
+        for (p_key, (chk_act, _cmb, btn_key, _on, _off)), (lm, lo, lf) in zip(
+            self.pedal_ui_refs.items(), self._pedal_labels
+        ):
+            chk_act.setText(t("common.active"))
+            lm.setText(t("base_kb.mode"))
+            lo.setText(t("base_kb.on"))
+            lf.setText(t("base_kb.off"))
+            btn_key.setText(t("common.key_prefix", key=self._pedals_cfg[p_key]["key"]))
+        self.grp_tol.setTitle(t("base_kb.tol_group"))
+        self.lbl_tol_row.setText(t("base_kb.tol_label"))
+        self.spn_note_tolerance.setToolTip(t("base_kb.tol_tooltip"))
+        self.lbl_tol_info.setText(t("base_kb.tol_info"))
+        self.grp_backup.setTitle(t("base_kb.backup_group"))
+        self.lbl_bk_info.setText(t("base_kb.backup_info"))
+        self.btn_export_zip.setText(t("base_kb.export_zip"))
+        self.btn_export_zip.setToolTip(t("base_kb.export_zip_tip"))
+        self.btn_import_zip.setText(t("base_kb.import_zip"))
+        self.btn_import_zip.setToolTip(t("base_kb.import_zip_tip"))

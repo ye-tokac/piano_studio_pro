@@ -10,6 +10,7 @@ from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, 
 from PyQt6.QtWidgets import QWidget
 
 from src.midi.velocity_curve import DEFAULT_Y_POINTS, LEVEL_NAMES, VelocityCurveModel
+from src.utils.i18n import t
 
 
 class VelocityCurveGraphWidget(QWidget):
@@ -164,7 +165,7 @@ class VelocityCurveGraphWidget(QWidget):
             painter.drawText(
                 QRectF(r.left() + 8, r.top() + 4, 175, 18),
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                f"🎯 Son Vuruş: {rx} → {ry}",
+                t("graphs.vel_last_hit", rx=rx, ry=ry),
             )
 
         for seg_i in range(6):
@@ -197,12 +198,12 @@ class VelocityCurveGraphWidget(QWidget):
         painter.drawText(
             QRectF(r.left(), 2, r.width(), 18),
             Qt.AlignmentFlag.AlignCenter,
-            "Giriş / Çıkış Eğrisi (🟡 Nokta: Konum | ♦ Elmas / Tekerlek: Eğim | Sağ Tık: Sıfırla)",
+            t("graphs.vel_header"),
         )
         painter.drawText(
             QRectF(r.left(), self.height() - 15, r.width(), 14),
             Qt.AlignmentFlag.AlignCenter,
-            "Donanım Giriş Şiddeti (Input Velocity 0 - 127)",
+            t("graphs.vel_x_axis"),
         )
 
     def paintEvent(self, _event: Any) -> None:

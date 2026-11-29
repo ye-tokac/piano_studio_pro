@@ -31,6 +31,7 @@ from src.ui.views.waterfall_view import WaterfallView
 from src.ui.widgets.overlays import AsyncLoadingOverlay, DockableSlidePanel
 from src.ui.window_chrome import WindowChromeManager
 from src.utils.constants import DEFAULT_PEDALBOARD_FX_PARAMS, DEFAULT_SAMPLER_PARAMS
+from src.utils.i18n import t
 
 
 def build_studio_controllers(win: Any) -> None:
@@ -234,10 +235,10 @@ def build_workspace_views(win: Any) -> None:
         note_tolerance_ms=win.kb_backup_ctrl.get_note_press_tolerance_ms(),
     )
 
-    win.tabs.addTab(win.profile_vel_view, "Şiddet (Velocity) & Profil Atamaları")
-    win.tabs.addTab(win.midi_calib_view, "🎹 MIDI Kalibrasyon & Eğri Grafiği")
-    win.tabs.addTab(win.engine_view, "🎹 Ses Motoru & Efekt Stüdyosu")
-    win.tabs.addTab(win.base_kb_view, "Klavye, Pedallar ve Diğerleri")
+    win.tabs.addTab(win.profile_vel_view, t("tabs.profile_vel"))
+    win.tabs.addTab(win.midi_calib_view, t("tabs.midi_calib"))
+    win.tabs.addTab(win.engine_view, t("tabs.engine_studio"))
+    win.tabs.addTab(win.base_kb_view, t("tabs.base_kb"))
 
     win.settings_scroll = QScrollArea()
     win.settings_scroll.setWidgetResizable(True)
@@ -320,3 +321,55 @@ def attach_views_and_configure_docks(win: Any, central: QWidget, main_layout: QV
         dockable_sidebar=win.dockable_sidebar, dockable_top_bar=win.dockable_top_bar,
     )
     wire_studio_signals(win)
+
+
+def retranslate_studio_views(win: Any) -> None:
+    """Tüm görünümlerin, ayar sekmelerinin ve kayar panel düğmelerinin metinlerini yeniler."""
+    win.setWindowTitle(t("app.title"))
+    if hasattr(win, "piano_group") and win.piano_group is not None:
+        win.piano_group.setTitle(t("app.piano_group"))
+    if hasattr(win, "tabs") and win.tabs is not None:
+        for idx, key in enumerate(("tabs.profile_vel", "tabs.midi_calib", "tabs.engine_studio", "tabs.base_kb")):
+            if idx < win.tabs.count():
+                win.tabs.setTabText(idx, t(key))
+    for attr in (
+        "top_bar",
+        "sidebar_view",
+        "performance_view",
+        "education_view",
+        "waterfall_view",
+        "profile_vel_view",
+        "midi_calib_view",
+        "engine_view",
+        "base_kb_view",
+        "chrome",
+    ):
+        view = getattr(win, attr, None)
+        if view is not None and hasattr(view, "retranslate_ui"):
+            view.retranslate_ui()
+    edu_view = getattr(win, "education_view", None)
+    notation_view = getattr(edu_view, "notation_view", None)
+    if notation_view is not None and hasattr(notation_view, "retranslate_ui"):
+        notation_view.retranslate_ui()
+    for dock in (
+        getattr(win, "dockable_sidebar", None),
+        getattr(win, "dockable_top_bar", None),
+        getattr(edu_view, "dockable_edu_left", None),
+        getattr(notation_view, "dockable_ctrl_bar", None),
+        getattr(getattr(win, "waterfall_view", None), "dockable_wf_controls", None),
+    ):
+        if dock is not None and hasattr(dock, "update_pin_button_text"):
+            dock.update_pin_button_text()
+    for cmb_lib in (
+        getattr(edu_view, "cmb_edu_library", None),
+        getattr(getattr(win, "waterfall_view", None), "cmb_wf_library", None),
+    ):
+        if cmb_lib is not None and cmb_lib.count() > 0:
+            cmb_lib.setItemText(0, t("library.pieces_placeholder"))
+    for cmb_ab in (
+        getattr(edu_view, "cmb_edu_ab_profile", None),
+        getattr(getattr(win, "waterfall_view", None), "cmb_wf_ab_profile", None),
+    ):
+        if cmb_ab is not None and cmb_ab.count() > 0:
+            cmb_ab.setItemText(0, t("library.custom_range"))
+    win.update_mode_indicator()

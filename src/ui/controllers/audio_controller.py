@@ -121,19 +121,19 @@ class AudioController:
             self.custom_driver.start()
             self._sync_pedals_cb()
             if self.custom_driver.has_pack:
-                badge.setText("🎹 Aktif: Multi-Sample Piyano (C++)")
+                badge.setText("🎹 Active: Multi-Sample Piano (C++)")
                 badge.setStyleSheet(
                     "background-color: #2a9d8f; color: #fff; padding: 4px 10px; border-radius: 4px; font-weight: bold;"
                 )
             else:
-                badge.setText("⏳ Multi-Sample (Paket Bekleniyor)")
+                badge.setText("⏳ Multi-Sample (Awaiting Pack)")
                 badge.setStyleSheet(
                     "background-color: #b45309; color: #fff; padding: 4px 10px; border-radius: 4px; font-weight: bold;"
                 )
         elif mode == "sfizz_builtin":
             sfz = rp.inp_sfz_path.text().strip()
             if not sfz or not os.path.exists(sfz):
-                path, _ = QFileDialog.getOpenFileName(self.parent, "SFZ Piyano Seç", "", "SFZ Dosyaları (*.sfz)")
+                path, _ = QFileDialog.getOpenFileName(self.parent, "Select SFZ Piano", "", "SFZ Files (*.sfz)")
                 if path:
                     rp.inp_sfz_path.setText(path)
                     self.global_settings["sfz_path"] = path
@@ -143,7 +143,7 @@ class AudioController:
                     self.switch_driver_easy("multisample")
                     return
             if not shutil.which("sfizz_jack"):
-                QMessageBox.warning(self.parent, "Kurulu Değil", "'sfizz_jack' bulunamadı. Multi-Sample motoruna dönülüyor.")
+                QMessageBox.warning(self.parent, "Not Installed", "'sfizz_jack' was not found. Falling back to the Multi-Sample engine.")
                 self.switch_driver_easy("multisample")
                 return
             target_label = rp.cmb_audio_target.currentText()
@@ -152,17 +152,17 @@ class AudioController:
             )
             try:
                 self.sfizz_manager.start(sfz, info)
-                badge.setText("🎼 SFZ Bağlanıyor...")
+                badge.setText("🎼 Connecting SFZ...")
                 badge.setStyleSheet(
                     "background-color: #d97706; color: #fff; padding: 4px 10px; border-radius: 4px; font-weight: bold;"
                 )
                 QTimer.singleShot(800, self._verify_and_autoconnect_sfizz)
             except Exception as exc:
-                QMessageBox.critical(self.parent, "Hata", f"sfizz başlatılamadı:\n{exc}")
+                QMessageBox.critical(self.parent, "Error", f"Failed to start sfizz:\n{exc}")
                 self.switch_driver_easy("multisample")
         elif mode == "carla_external":
             self._sync_pedals_cb()
-            badge.setText("🎛️ Aktif: Carla / Harici MIDI")
+            badge.setText("🎛️ Active: Carla / External MIDI")
             badge.setStyleSheet(
                 "background-color: #0077b6; color: #fff; padding: 4px 10px; border-radius: 4px; font-weight: bold;"
             )
@@ -193,7 +193,7 @@ class AudioController:
 
     def browse_sample_pack_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self.parent, "Multi-Sample Ses Paketi Seç", "", "Piano Studio Paketi (*.pspk);;Tüm Dosyalar (*)"
+            self.parent, "Select Multi-Sample Sound Pack", "", "Piano Studio Pack (*.pspk);;All Files (*)"
         )
         if path:
             abs_path = os.path.abspath(path)
@@ -211,7 +211,7 @@ class AudioController:
         status = self.custom_driver.get_pack_status()
         rp.update_pack_status(status)
         if ok and self.global_settings.get("driver_mode", "multisample") == "multisample":
-            self.top_bar.lbl_driver_badge.setText("🎹 Aktif: Multi-Sample Piyano (C++)")
+            self.top_bar.lbl_driver_badge.setText("🎹 Active: Multi-Sample Piano (C++)")
             self.top_bar.lbl_driver_badge.setStyleSheet(
                 "background-color: #2a9d8f; color: #fff; padding: 4px 10px; border-radius: 4px; font-weight: bold;"
             )
@@ -219,7 +219,7 @@ class AudioController:
         self._clear_focus_cb()
 
     def browse_sfz_file(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self.parent, "SFZ Seç", "", "SFZ Dosyaları (*.sfz)")
+        path, _ = QFileDialog.getOpenFileName(self.parent, "Select SFZ", "", "SFZ Files (*.sfz)")
         if path:
             self.engine_view.routing_panel.inp_sfz_path.setText(path)
             self.global_settings["sfz_path"] = path
@@ -234,7 +234,7 @@ class AudioController:
             target_label, {"pa_sink": None, "pw_left": None, "pw_right": None, "sd_dev": None}
         )
         if self.sfizz_manager.route_through_pedalboard_bridge(info):
-            self.top_bar.lbl_driver_badge.setText("🎼 Aktif: SFZ + 🎛️ Pedalboard FX")
+            self.top_bar.lbl_driver_badge.setText("🎼 Active: SFZ + 🎛️ Pedalboard FX")
 
     def _verify_and_autoconnect_sfizz(self) -> None:
         if self.sfizz_manager.process is None:
@@ -242,11 +242,11 @@ class AudioController:
         if not self.sfizz_manager.is_running():
             self.stop_sfizz_cleanly()
             err_detail = self.sfizz_manager.read_error_tail()
-            QMessageBox.critical(self.parent, "Hata", f"sfizz kapandı.\n\nDetay:\n{err_detail}")
+            QMessageBox.critical(self.parent, "Error", f"sfizz closed unexpectedly.\n\nDetails:\n{err_detail}")
             self.switch_driver_easy("multisample")
             return
         badge = self.top_bar.lbl_driver_badge
-        badge.setText("🎼 Aktif: SFZ + 🎛️ Pedalboard FX")
+        badge.setText("🎼 Active: SFZ + 🎛️ Pedalboard FX")
         badge.setStyleSheet(
             "background-color: #06d6a0; color: #000; padding: 4px 10px; border-radius: 4px; font-weight: bold;"
         )

@@ -24,6 +24,7 @@ from src.ui.widgets.fx_graphs import (
 )
 from src.ui.widgets.slider_factory import format_fx_value
 from src.utils.constants import DEFAULT_PEDALBOARD_FX_PARAMS
+from src.utils.i18n import t
 from src.utils.ui_specs import FX_RACK_GROUPS, FxSliderSpec
 
 
@@ -39,12 +40,15 @@ class FxRackPanel(QWidget):
         self._fx_params = fx_params
         self.fx_sliders: Dict[str, Tuple[QSlider, QLabel, str, float]] = {}
         self.fx_checkboxes: Dict[str, QCheckBox] = {}
+        self._fx_groups: list[QGroupBox] = []
+        self._fx_slider_labels: Dict[str, QLabel] = {}
 
         fx_vl = QVBoxLayout(self)
         fx_vl.addWidget(self._build_graphs_group())
 
         for group_title, sub_blocks in FX_RACK_GROUPS:
             grp = QGroupBox(group_title)
+            self._fx_groups.append(grp)
             vl_g = QVBoxLayout(grp)
             for checkboxes, sliders in sub_blocks:
                 for ck_key, ck_title in checkboxes:
@@ -57,10 +61,11 @@ class FxRackPanel(QWidget):
             fx_vl.addWidget(grp)
 
         fx_vl.addStretch()
+        self.retranslate_ui()
 
     def _build_graphs_group(self) -> QGroupBox:
-        grp_fx_graphs = QGroupBox("📊 İnteraktif Grafiksel Efekt Yönetimi (Sürükle: Ayarla | Sağ Tık: Sıfırla)")
-        vl_fxg = QVBoxLayout(grp_fx_graphs)
+        self.grp_fx_graphs = QGroupBox()
+        vl_fxg = QVBoxLayout(self.grp_fx_graphs)
 
         self.eq_graph_widget = InteractiveEQGraphWidget(self._fx_params)
         vl_fxg.addWidget(self.eq_graph_widget)
@@ -73,8 +78,8 @@ class FxRackPanel(QWidget):
             "reverb_wet_level",
             (0, 100),
             (0, 100),
-            "🏛️ Reverb (Salon / Wet)",
-            "Salon",
+            t("fx.reverb_pad"),
+            t("fx.reverb_room"),
             "Wet %",
             DEFAULT_PEDALBOARD_FX_PARAMS,
             QColor(72, 202, 228),
@@ -85,7 +90,7 @@ class FxRackPanel(QWidget):
             "delay_mix",
             (20, 2000),
             (0, 100),
-            "🌊 Eko (Süre / Mix)",
+            t("fx.delay_pad"),
             "ms",
             "Mix %",
             DEFAULT_PEDALBOARD_FX_PARAMS,
@@ -100,14 +105,14 @@ class FxRackPanel(QWidget):
             graph.params_changed.connect(self._sync_fx_graph_to_slider)
 
         hl_graphs_ctrl = QHBoxLayout()
-        btn_reset_graphs = QPushButton("🔄 Efekt Grafikleri & Tablolarını Varsayılana Sıfırla")
-        btn_reset_graphs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_reset_graphs.setStyleSheet("background-color: #2b2b36; color: #ffb703; font-weight: bold; padding: 6px;")
-        btn_reset_graphs.clicked.connect(self.reset_fx_requested.emit)
+        self.btn_reset_graphs = QPushButton()
+        self.btn_reset_graphs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_reset_graphs.setStyleSheet("background-color: #2b2b36; color: #ffb703; font-weight: bold; padding: 6px;")
+        self.btn_reset_graphs.clicked.connect(self.reset_fx_requested.emit)
         hl_graphs_ctrl.addStretch()
-        hl_graphs_ctrl.addWidget(btn_reset_graphs)
+        hl_graphs_ctrl.addWidget(self.btn_reset_graphs)
         vl_fxg.addLayout(hl_graphs_ctrl)
-        return grp_fx_graphs
+        return self.grp_fx_graphs
 
     def _sync_fx_graph_to_slider(self, key: str, val: int) -> None:
         if key in self.fx_sliders:
@@ -157,6 +162,22 @@ class FxRackPanel(QWidget):
         hl.addWidget(lbl_val)
         form_layout.addRow(lbl_title, hl)
         self.fx_sliders[key] = (sld, lbl_val, unit, scale)
+        self._fx_slider_labels[key] = lbl_title
+
+    def retranslate_ui(self) -> None:
+        """Pedalboard FX rafı başlık, onay kutusu ve sürgü etiketlerini aktif dile göre günceller."""
+        self.grp_fx_graphs.setTitle(t("fx.graphs_group"))
+        self.btn_reset_graphs.setText(t("fx.reset_graphs"))
+        self.reverb_xy_pad.title = t("fx.reverb_pad")
+        self.reverb_xy_pad.xlbl = t("fx.reverb_room")
+        self.delay_xy_pad.title = t("fx.delay_pad")
+        for idx, grp in enumerate(self._fx_groups):
+            grp.setTitle(t(f"fx.groups.{idx}"))
+        for key, chk in self.fx_checkboxes.items():
+            chk.setText(t(f"fx.checkboxes.{key}"))
+        for key, lbl in self._fx_slider_labels.items():
+            lbl.setText(t(f"fx.sliders.{key}"))
+        self.refresh_graphs()
 
     def apply_params_dict(self, params: Dict[str, int]) -> None:
         """Verilen FX parametre sözlüğünü tüm onay kutularına, sürgülere ve grafiklere uygular."""

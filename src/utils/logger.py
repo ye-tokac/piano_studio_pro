@@ -20,10 +20,10 @@ class SessionLogger:
             with open(self.log_path, "w", encoding="utf-8") as handle:
                 ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 handle.write(
-                    f"=== Piano Studio Pro Oturum Başlangıcı: {ts} ({sys.platform}) ===\n"
+                    f"=== Piano Studio Pro Session Start: {ts} ({sys.platform}) ===\n"
                 )
         except OSError as exc:
-            sys.stderr.write(f"[SessionLogger] Log dosyası başlatılamadı: {exc}\n")
+            sys.stderr.write(f"[SessionLogger] Failed to initialize log file: {exc}\n")
 
     def info(self, msg: str) -> None:
         self._write("INFO", msg)
@@ -40,7 +40,7 @@ class SessionLogger:
             with open(self.log_path, "a", encoding="utf-8") as handle:
                 handle.write(f"[{ts}] [{level}] {msg}\n")
         except OSError as exc:
-            sys.stderr.write(f"[SessionLogger] Log yazılamadı: {exc}\n")
+            sys.stderr.write(f"[SessionLogger] Failed to write log: {exc}\n")
 
 
 logger: SessionLogger = SessionLogger(LOG_FILE_PATH)
@@ -56,11 +56,11 @@ try:
             include_local_variables=True,
             release="piano-studio-pro@1.0.0",
         )
-        logger.info("Sentry hata izleme sistemi aktif edildi.")
+        logger.info("Sentry error tracking enabled.")
 except Exception as exc:
     sentry_sdk = None
     if SENTRY_DSN:
-        logger.warn(f"Sentry başlatılamadı: {exc}")
+        logger.warn(f"Failed to initialize Sentry: {exc}")
 
 
 def _safe_repr_value(val: Any, max_len: int = 180) -> str:
@@ -69,9 +69,9 @@ def _safe_repr_value(val: Any, max_len: int = 180) -> str:
         if hasattr(val, "shape") and hasattr(val, "dtype"):
             return f"<ndarray shape={val.shape} dtype={val.dtype}>"
         rendered = repr(val)
-        return (rendered[:max_len] + "...[kesildi]") if len(rendered) > max_len else rendered
+        return (rendered[:max_len] + "...[truncated]") if len(rendered) > max_len else rendered
     except Exception:
-        return "<repr hatası>"
+        return "<repr error>"
 
 
 def format_crash_with_locals(
@@ -80,9 +80,9 @@ def format_crash_with_locals(
     exc_tb: Optional[TracebackType],
 ) -> str:
     """Hata izini ve çağrı yığınındaki yerel değişkenleri biçimlendirir."""
-    lines = ["=== DETAYLI HATA VE DEĞİŞKEN RAPORU (CRASH DUMP) ==="]
+    lines = ["=== DETAILED ERROR AND VARIABLE REPORT (CRASH DUMP) ==="]
     lines.extend(traceback.format_exception(exc_type, exc_value, exc_tb))
-    lines.append("\n--- ÇÖKME ANINDAKİ YEREL DEĞİŞKENLER (LOCAL VARIABLES) ---")
+    lines.append("\n--- LOCAL VARIABLES AT CRASH ---")
     tb_curr = exc_tb
     frame_idx = 0
     while tb_curr is not None:
@@ -90,7 +90,7 @@ def format_crash_with_locals(
         func_name = frame.f_code.co_name
         file_name = os.path.basename(frame.f_code.co_filename)
         line_no = tb_curr.tb_lineno
-        lines.append(f"\n[Kare #{frame_idx}] {file_name}:{line_no} -> {func_name}()")
+        lines.append(f"\n[Frame #{frame_idx}] {file_name}:{line_no} -> {func_name}()")
         for key, value in list(frame.f_locals.items())[:25]:
             if key.startswith("__"):
                 continue
@@ -119,12 +119,12 @@ def _global_exception_hook(
         with open(crash_file, "w", encoding="utf-8") as handle:
             handle.write(detailed_report)
     except OSError as exc:
-        sys.stderr.write(f"[CrashInspector] Çökme raporu yazılamadı: {exc}\n")
+        sys.stderr.write(f"[CrashInspector] Failed to write crash report: {exc}\n")
     if sentry_sdk is not None and SENTRY_DSN:
         try:
             sentry_sdk.capture_exception((exc_type, exc_value, exc_tb))
         except Exception as exc:
-            sys.stderr.write(f"[CrashInspector] Sentry gönderimi başarısız: {exc}\n")
+            sys.stderr.write(f"[CrashInspector] Sentry submission failed: {exc}\n")
     sys.__excepthook__(exc_type, exc_value, exc_tb)
 
 

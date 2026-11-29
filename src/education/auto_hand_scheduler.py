@@ -44,7 +44,7 @@ class AutoHandScheduler:
         try:
             timer.stop()
         except RuntimeError as exc:
-            logger.warn(f"Eğitim zamanlayıcısı durdurulamadı ({context}): {exc}")
+            logger.warn(f"Failed to stop education timer ({context}): {exc}")
 
     def clear_step_timers(self) -> None:
         """Yalnızca adım geçiş / ipucu zamanlayıcılarını iptal eder."""

@@ -71,7 +71,7 @@ class CalibrationController:
     def save_new_calib_profile(self) -> None:
         name = self.view.inp_new_calib_profile.text().strip()
         if not name or name == "Varsayılan":
-            QMessageBox.information(self.parent, "Bilgi", "Lütfen yeni ve farklı bir kalibrasyon adı girin.")
+            QMessageBox.information(self.parent, "Info", "Please enter a new and distinct calibration profile name.")
             return
         self.view.calib_graph.export_to_profile_dict(self.calib_profile_data)
         self.current_calib_profile_name = name
@@ -85,7 +85,7 @@ class CalibrationController:
     def delete_calib_profile(self) -> None:
         name = self.view.cmb_calib_profile.currentText()
         if self.calib_repo.is_protected(name):
-            QMessageBox.warning(self.parent, "Uyarı", "'Varsayılan' profili silinemez.")
+            QMessageBox.warning(self.parent, "Warning", "The 'Varsayılan' profile cannot be deleted.")
             return
         if self.calib_repo.delete(name):
             if name in self.calib_profiles:
@@ -132,7 +132,7 @@ class CalibrationController:
         row_w = self.view.calibration_rows[level]
         self._set_capture_widgets_cb({row_w["listen_btn"], row_w["confirm_btn"]})
         self.view.lbl_calib_status.setText(
-            f"'{level}' için bekleniyor... Tuşa basın ve uygunsa Onayla'ya tıklayın (İptal: Boşluğa tıklayın)."
+            f"Waiting for '{level}'... Press the key and click Confirm if suitable (Cancel: Click empty space)."
         )
         self.view.lbl_calib_status.setStyleSheet("color: #e76f51; font-weight: bold;")
         for lv, widgets in self.view.calibration_rows.items():
@@ -152,7 +152,7 @@ class CalibrationController:
         for widgets in self.view.calibration_rows.values():
             widgets["listen_btn"].setEnabled(True)
             widgets["confirm_btn"].setEnabled(False)
-        self.view.lbl_calib_status.setText(f"'{level}' onaylandı ve eğriye uygulandı.")
+        self.view.lbl_calib_status.setText(f"'{level}' confirmed and applied to the curve.")
         self.view.lbl_calib_status.setStyleSheet("color: #06d6a0; font-weight: bold;")
         self._clear_focus_cb()
 
@@ -169,7 +169,7 @@ class CalibrationController:
             for widgets in self.view.calibration_rows.values():
                 widgets["listen_btn"].setEnabled(True)
                 widgets["confirm_btn"].setEnabled(False)
-            self.view.lbl_calib_status.setText("Dinleme modu devre dışı bırakıldı.")
+            self.view.lbl_calib_status.setText("Listening mode disabled.")
             self.view.lbl_calib_status.setStyleSheet("color: #8ecae6; font-weight: bold;")
         return True
 
@@ -177,5 +177,5 @@ class CalibrationController:
         self.view.calib_graph.export_to_profile_dict(self.calib_profile_data)
         self.save_calib_profile(self.current_calib_profile_name)
         self.build_velocity_map()
-        QMessageBox.information(self.parent, "Başarılı", f"'{self.current_calib_profile_name}' kalibrasyon eğrisi kaydedildi ve aktif edildi!")
+        QMessageBox.information(self.parent, "Success", f"Calibration curve '{self.current_calib_profile_name}' saved and activated!")
         self._clear_focus_cb()

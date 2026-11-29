@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
 )
 
 from src.utils.constants import DEFAULT_SAMPLER_PARAMS
+from src.utils.i18n import t
 from src.utils.ui_specs import SAMPLER_SLIDERS, SamplerSliderSpec
 
 
@@ -35,33 +36,32 @@ class SamplerSettingsPanel(QWidget):
         self.setMinimumWidth(420)
         self._sampler_params = sampler_params
         self.sampler_sliders: Dict[str, Tuple[QSlider, QLabel, str]] = {}
+        self._slider_title_labels: Dict[str, QLabel] = {}
 
         root_vl = QVBoxLayout(self)
 
-        grp_main = QGroupBox("🎹 Multi-Sample Piyano — Gerçek Zamanlı Ses & Zarf Ayarları")
-        fl_main = QFormLayout(grp_main)
+        self.grp_main = QGroupBox()
+        fl_main = QFormLayout(self.grp_main)
         for spec in SAMPLER_SLIDERS:
             self._add_slider(fl_main, spec)
 
         self._add_perspective_row(fl_main)
-        root_vl.addWidget(grp_main)
+        root_vl.addWidget(self.grp_main)
 
-        grp_info = QGroupBox("ℹ️ Gerçek Mekanik Sesler & Akustik Not")
-        vl_info = QVBoxLayout(grp_info)
-        lbl_info = QLabel(
-            "The bitKlavier Grand (Steinway D — CC BY 4.0) paketindeki gerçek pedal (pedalD/pedalU) "
-            "ve 88-tuş çekiç bırakma (hammer release) kayıtları otomatik olarak kullanılır."
-        )
-        lbl_info.setWordWrap(True)
-        lbl_info.setStyleSheet("color: #8ecae6; font-size: 12px;")
-        vl_info.addWidget(lbl_info)
+        self.grp_info = QGroupBox()
+        vl_info = QVBoxLayout(self.grp_info)
+        self.lbl_info = QLabel()
+        self.lbl_info.setWordWrap(True)
+        self.lbl_info.setStyleSheet("color: #8ecae6; font-size: 12px;")
+        vl_info.addWidget(self.lbl_info)
 
-        btn_reset = QPushButton("🔄 Multi-Sample Ayarlarını Varsayılana Sıfırla")
-        btn_reset.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_reset.clicked.connect(self.reset_sampler_requested.emit)
-        vl_info.addWidget(btn_reset)
-        root_vl.addWidget(grp_info)
+        self.btn_reset = QPushButton()
+        self.btn_reset.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_reset.clicked.connect(self.reset_sampler_requested.emit)
+        vl_info.addWidget(self.btn_reset)
+        root_vl.addWidget(self.grp_info)
         root_vl.addStretch()
+        self.retranslate_ui()
 
     def _add_slider(self, form: QFormLayout, spec: SamplerSliderSpec) -> None:
         key, title, min_v, max_v, unit = spec
@@ -94,31 +94,45 @@ class SamplerSettingsPanel(QWidget):
         hl.addWidget(lbl_val)
         form.addRow(lbl_title, hl)
         self.sampler_sliders[key] = (sld, lbl_val, unit)
+        self._slider_title_labels[key] = lbl_title
 
     def _add_perspective_row(self, form: QFormLayout) -> None:
         hl_persp = QHBoxLayout()
         hl_persp.setSpacing(6)
         self.cmb_stereo_perspective = QComboBox()
         self.cmb_stereo_perspective.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.cmb_stereo_perspective.addItems([
-            "🎟️ İzleyici Perspektifi (Orijinal Sahne Mikrofonu)",
-            "🎹 Piyanist Perspektifi (Sol ↔ Sağ Çevrilmiş)",
-        ])
+        self.cmb_stereo_perspective.addItems(["", ""])
         saved_persp = int(self._sampler_params.get("stereo_perspective", 0))
         self.cmb_stereo_perspective.setCurrentIndex(1 if saved_persp == 1 else 0)
         self.cmb_stereo_perspective.setProperty("default_val", 0)
         self.cmb_stereo_perspective.currentIndexChanged.connect(self.perspective_changed.emit)
         hl_persp.addWidget(self.cmb_stereo_perspective, 1)
 
-        btn_test_stage = QPushButton("🔊 Sahneyi Test Et (Bas ➔ Tiz)")
-        btn_test_stage.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_test_stage.setStyleSheet("background-color: #3a506b; color: white; font-weight: bold;")
-        btn_test_stage.clicked.connect(self.test_stereo_stage_requested.emit)
-        hl_persp.addWidget(btn_test_stage)
+        self.btn_test_stage = QPushButton()
+        self.btn_test_stage.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_test_stage.setStyleSheet("background-color: #3a506b; color: white; font-weight: bold;")
+        self.btn_test_stage.clicked.connect(self.test_stereo_stage_requested.emit)
+        hl_persp.addWidget(self.btn_test_stage)
 
-        lbl_title = QLabel("Dinleme Perspektifi (Sahne Yönü):")
-        lbl_title.setProperty("linked_control", self.cmb_stereo_perspective)
-        form.addRow(lbl_title, hl_persp)
+        self.lbl_perspective = QLabel()
+        self.lbl_perspective.setProperty("linked_control", self.cmb_stereo_perspective)
+        form.addRow(self.lbl_perspective, hl_persp)
+
+    def retranslate_ui(self) -> None:
+        """Multi-Sample ayar paneli metinlerini aktif dile göre günceller."""
+        self.grp_main.setTitle(t("sampler.main_group"))
+        self.grp_info.setTitle(t("sampler.info_group"))
+        self.lbl_info.setText(t("sampler.info_text"))
+        self.btn_reset.setText(t("sampler.reset"))
+        self.lbl_perspective.setText(t("sampler.perspective"))
+        self.cmb_stereo_perspective.setItemText(0, t("sampler.perspective_0"))
+        self.cmb_stereo_perspective.setItemText(1, t("sampler.perspective_1"))
+        self.btn_test_stage.setText(t("sampler.test_stage"))
+        for key, lbl in self._slider_title_labels.items():
+            lbl.setText(t(f"sampler.sliders.{key}"))
+        for key, (sld, _val_lbl, unit) in self.sampler_sliders.items():
+            def_val = int(DEFAULT_SAMPLER_PARAMS.get(key, 100))
+            sld.setToolTip(t("sampler.double_click_tip", val=def_val, unit=unit))
 
     def apply_params_dict(self, params: Dict[str, int]) -> None:
         """Verilen multi-sample parametre sözlüğünü tüm sürgü ve kontrollere uygular."""

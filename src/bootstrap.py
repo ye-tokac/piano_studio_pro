@@ -93,7 +93,7 @@ def find_or_install_uv(base_dir: str) -> str:
     if uv_bin:
         return uv_bin
 
-    print("[*] 'uv' paket yöneticisi bulunamadı. Otomatik olarak indiriliyor...")
+    print("[*] 'uv' package manager not found. Downloading automatically...")
     try:
         if IS_WINDOWS:
             ps_cmd = "irm https://astral.sh/uv/install.ps1 | iex"
@@ -106,7 +106,7 @@ def find_or_install_uv(base_dir: str) -> str:
                 install_script = response.read()
             subprocess.run(["sh"], input=install_script, check=True)
     except Exception as exc:
-        print(f"[!] KRİTİK HATA: 'uv' otomatik kurulamadı: {exc}")
+        print(f"[!] CRITICAL ERROR: Could not install 'uv' automatically: {exc}")
         sys.exit(1)
 
     exe_name = "uv.exe" if IS_WINDOWS else "uv"
@@ -156,7 +156,7 @@ def ensure_uv_virtualenv(base_dir: str) -> None:
     uv_bin = find_or_install_uv(base_dir)
 
     if not os.path.exists(venv_python):
-        print(f"[*] 'uv' ile sanal ortam oluşturuluyor: {venv_dir} ...")
+        print(f"[*] Creating virtual environment with 'uv': {venv_dir} ...")
         subprocess.check_call([uv_bin, "venv", venv_dir])
 
     hw_pkg = "evdev" if IS_LINUX else "pynput"
@@ -165,9 +165,9 @@ def ensure_uv_virtualenv(base_dir: str) -> None:
         f"soundfile, numpy, mido, music21, pedalboard, {hw_pkg}"
     )
     if subprocess.call([venv_python, "-c", check_expr], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
-        print("[*] Eksik kütüphaneler (PyQt6-WebEngine, music21, pedalboard vb.) 'uv' ile sanal ortama kuruluyor...")
+        print("[*] Installing missing packages (PyQt6-WebEngine, music21, pedalboard, etc.) into virtual environment with 'uv'...")
         subprocess.check_call([uv_bin, "pip", "install", "--python", venv_python] + REQUIRED_PACKAGES)
-        print("[+] Kurulum tamamlandı!")
+        print("[+] Installation complete!")
 
     if os.environ.get("PIANO_VENV_ACTIVE") == "1":
         sys.exit(1)

@@ -15,6 +15,8 @@
 - `src/bootstrap.py`: Çapraz platform 'uv'/venv ortam başlatıcısı ve QtWebEngine yapılandırması.
 
 **1. Yardımcılar, Sabitler ve UI Şemaları (`src/utils/`)**
+- `src/utils/edu_options.py`: Eğitim modu seçicileri için kanonik anahtar ↔ i18n eşlemeleri ve QComboBox yardımcıları.
+- `src/utils/i18n.py`: Uygulama genelinde kullanılan PyQt6-bağımsız çoklu dil (i18n) yöneticisi.
 - `src/utils/logger.py`: Oturum loglama, Sentry entegrasyonu ve detaylı çökme raporu araçları.
 - `src/utils/music_theory.py`: Bilimsel perde notasyonu (SPN), gamlar, aralıklar ve canlı akor tespiti.
 
@@ -126,6 +128,41 @@
 - `ensure_uv_virtualenv(base_dir: str) -> None`
 
 ## 1. Yardımcılar, Sabitler ve UI Şemaları (`src/utils/`)
+
+### `src/utils/edu_options.py`
+> Eğitim modu seçicileri için kanonik anahtar ↔ i18n eşlemeleri ve QComboBox yardımcıları.
+
+**Public Functions:**
+- `translate_theory_name(canonical: str) -> str`
+- `populate_combo_options(cmb: Any, options: Sequence[OptionSpec], keep_canonical: str = '') -> None`
+- `populate_theory_combo(cmb: Any, canonical_names: Sequence[str], keep_canonical: str = '') -> None`
+- `retranslate_combo_items(cmb: Any, options: Sequence[OptionSpec]) -> None`
+- `retranslate_theory_combo(cmb: Any) -> None`
+- `combo_canonical(cmb: Any) -> str`
+- `set_combo_canonical(cmb: Any, canonical: str, *, block_signals: bool = True) -> bool`
+
+### `src/utils/i18n.py`
+> Uygulama genelinde kullanılan PyQt6-bağımsız çoklu dil (i18n) yöneticisi.
+
+#### `class I18nManager`
+*JSON tabanlı dil kataloglarını yükler, çevirileri çözer ve dil değişimlerini yayınlar.*
+- **Methods:**
+  - `__init__(locales_dir: pathlib.Path | str = LOCALES_DIR, default_language: str = DEFAULT_LANGUAGE, supported_languages: dict[str, str] | None = None) -> None`
+  - `reload() -> None`
+  - `available_languages() -> dict[str, str]`
+  - `get_language() -> str`
+  - `set_language(lang_code: str) -> str`
+  - `subscribe(callback: Callable[[str], None]) -> None`
+  - `unsubscribe(callback: Callable[[str], None]) -> None`
+  - `t(key: str, **kwargs: Any) -> str`
+
+**Public Functions:**
+- `t(key: str, **kwargs: Any) -> str`
+- `set_language(lang_code: str) -> str`
+- `get_language() -> str`
+- `available_languages() -> dict[str, str]`
+- `subscribe_language_change(callback: Callable[[str], None]) -> None`
+- `unsubscribe_language_change(callback: Callable[[str], None]) -> None`
 
 ### `src/utils/logger.py`
 > Oturum loglama, Sentry entegrasyonu ve detaylı çökme raporu araçları.
@@ -629,6 +666,7 @@
   - `set_cursor_state(state: str) -> None`
   - `adjust_zoom(delta: float) -> None`
   - `toggle_follow_cursor(checked: bool) -> None`
+  - `retranslate_ui() -> None`
   - `center_cursor() -> None`
   - `set_ab_loop_highlight(enabled: bool, ql_a: float, ql_b: float, label_a: str = 'A', label_b: str = 'B') -> None`
 
@@ -640,7 +678,7 @@
 - **Methods:**
   - `__init__(parent: Optional[QWidget] = None) -> None`
   - `paintEvent(_event: Any) -> None`
-  - `show_loading(title: str = '⏳ Notasyon Çözümleniyor...', subtitle: str = 'Lütfen bekleyin, müzik verileri işleniyor...') -> None`
+  - `show_loading(title: str = '', subtitle: str = '') -> None`
   - `hide_loading() -> None`
 
 #### `class StudioStartupSplashScreen(QWidget)`
@@ -655,6 +693,7 @@
 - **Methods:**
   - `__init__(target_widget: QWidget, dock_container: Any, dock_type: str, dock_index: int, overlay_parent: QWidget, orientation: str, pin_button: Any, initial_pinned: bool = True, hide_pin_in_normal_mode: bool = True) -> None`
   - `toggle_pinned() -> None`
+  - `update_pin_button_text() -> None`
   - `set_pinned(pinned: bool) -> None`
   - `slide_in() -> None`
   - `slide_out() -> None`
@@ -748,6 +787,7 @@
 - **Signals:** `ab_profile_selected()`, `ab_profile_save_requested()`, `ab_profile_delete_requested()`, `ab_controls_changed()`
 - **Methods:**
   - `__init__(current_step_provider: Callable[[], int], parent: QWidget = None) -> None`
+  - `retranslate_ui() -> None`
 
 ### `src/ui/views/base_keyboard_view.py`
 > Temel bilgisayar klavyesi haritası, üç pedal ayarı, nota toleransı ve ZIP yedekleme görünümü.
@@ -757,6 +797,7 @@
 - **Signals:** `pc_active_changed(int)`, `base_map_item_edited(QTableWidgetItem)`, `pick_base_key_requested()`, `add_or_update_base_requested()`, `delete_base_requested()`, `reset_base_requested()`, `pedal_ui_changed(str)`, `assign_pedal_key_requested(str, QPushButton)`, `note_tolerance_changed(int)`, `export_zip_requested()`, `import_zip_requested()`
 - **Methods:**
   - `__init__(pc_keyboard_active: bool, pedals_cfg: Dict[str, Dict], note_tolerance_ms: int, parent: QWidget = None) -> None`
+  - `retranslate_ui() -> None`
 
 ### `src/ui/views/education_view.py`
 > Klasik eğitim, dinamik notasyon, A-B döngüsü ve kulak eğitimi görünümü.
@@ -767,6 +808,7 @@
 - **Methods:**
   - `__init__(current_step_provider: Callable[[], int] = lambda: 0, parent: QWidget = None) -> None`
   - `set_form_row_visible(field_widget: QWidget, visible: bool) -> None`
+  - `retranslate_ui() -> None`
 
 ### `src/ui/views/engine_routing_panel.py`
 > Ses motoru seçimi, çıkış hedefi, Multi-Sample ses paketi ve FX profil yönetim sol paneli.
@@ -778,6 +820,7 @@
   - `__init__(sample_pack_path: str, pack_status: Dict[str, Any], sfz_path: str, midi_ports: List[str], fx_profiles: List[str], active_fx_profile: str, parent: QWidget = None) -> None`
   - `set_available_sample_packs(packs: List[Dict[str, Any]], active_path: str = '') -> None`
   - `update_pack_status(status: Dict[str, Any]) -> None`
+  - `retranslate_ui() -> None`
 
 ### `src/ui/views/engine_studio_view.py`
 > Ses Motoru & Efekt Stüdyosu sekmesi (sol yönlendirme + sağ Multi-Sample/FX alt sekmeleri).
@@ -786,6 +829,7 @@
 *Ses motoru yönlendirme, Multi-Sample ayarları ve Pedalboard FX rafını birleştirir.*
 - **Methods:**
   - `__init__(sample_pack_path: str, pack_status: Dict[str, Any], sfz_path: str, midi_ports: List[str], fx_profiles: List[str], active_fx_profile: str, sampler_params: Dict[str, int], fx_params: Dict[str, int], parent: QWidget = None) -> None`
+  - `retranslate_ui() -> None`
 
 ### `src/ui/views/fx_rack_panel.py`
 > Spotify Pedalboard efekt grafikleri ve bildirimsel sürgü/anahtar rafı paneli.
@@ -795,6 +839,7 @@
 - **Signals:** `fx_param_changed(str, int)`, `reset_fx_requested()`
 - **Methods:**
   - `__init__(fx_params: Dict[str, int], parent: QWidget = None) -> None`
+  - `retranslate_ui() -> None`
   - `apply_params_dict(params: Dict[str, int]) -> None`
   - `refresh_graphs() -> None`
 
@@ -806,6 +851,7 @@
 - **Signals:** `calib_profile_changed(str)`, `save_calib_profile_requested()`, `delete_calib_profile_requested()`, `midi_in_port_changed(str)`, `refresh_midi_in_requested()`, `start_listening_requested(str)`, `confirm_listening_requested(str)`, `apply_calibration_requested()`, `curve_interacted()`, `preset_requested(str)`
 - **Methods:**
   - `__init__(calib_profiles: List[str], current_calib_profile: str, calib_profile_data: Dict, parent: QWidget = None) -> None`
+  - `retranslate_ui() -> None`
 
 ### `src/ui/views/performance_view.py`
 > Performans, metronom ve SMF kayıt/çalma görünümü.
@@ -815,6 +861,7 @@
 - **Signals:** `profile_params_changed()`, `bpm_changed(int)`, `signature_changed(str)`, `metronome_toggled(bool)`, `recording_toggled(bool)`, `open_external_file_requested()`, `recording_selection_changed()`, `play_requested()`, `pause_requested()`, `stop_requested()`, `tempo_pct_changed(int)`, `rename_recording_requested()`, `delete_recording_requested()`, `export_wav_smart_requested()`, `export_wav_live_requested()`
 - **Methods:**
   - `__init__(parent: QWidget = None) -> None`
+  - `retranslate_ui() -> None`
 
 ### `src/ui/views/profile_velocity_view.py`
 > Şiddet (Velocity) kuralları ve profile özel tuş/akor ataması sekme görünümü.
@@ -824,6 +871,7 @@
 - **Signals:** `pc_vel_item_edited(QTableWidgetItem)`, `add_pc_vel_requested()`, `del_pc_vel_requested()`, `midi_offset_item_edited(QTableWidgetItem)`, `add_midi_offset_requested()`, `del_midi_offset_requested()`, `custom_map_item_edited(QTableWidgetItem)`, `pick_custom_key_requested()`, `add_custom_map_requested()`, `del_custom_map_requested()`
 - **Methods:**
   - `__init__(parent: QWidget = None) -> None`
+  - `retranslate_ui() -> None`
 
 ### `src/ui/views/sampler_settings_panel.py`
 > Multi-Sample piyano motoru gerçek zamanlı ton, zarf ve stereo perspektif ayar paneli.
@@ -833,6 +881,7 @@
 - **Signals:** `param_changed(str, int)`, `perspective_changed(int)`, `test_stereo_stage_requested()`, `reset_sampler_requested()`
 - **Methods:**
   - `__init__(sampler_params: Dict[str, int], parent: QWidget = None) -> None`
+  - `retranslate_ui() -> None`
   - `apply_params_dict(params: Dict[str, int]) -> None`
 
 ### `src/ui/views/sidebar.py`
@@ -843,15 +892,18 @@
 - **Signals:** `workspace_selected(int)`
 - **Methods:**
   - `__init__(parent: QWidget = None) -> None`
+  - `retranslate_ui() -> None`
 
 ### `src/ui/views/top_bar.py`
 > Üst durum, sahne profili, ölçek ve 3 pedal göstergesi çubuğu.
 
 #### `class TopBarView(QWidget)`
 *Sahne profil seçimi, arayüz ölçeği, son nota/akor ve 3 pedal göstergesi.*
-- **Signals:** `profile_changed(str)`, `save_profile_requested()`, `delete_profile_requested()`, `reset_default_requested()`, `open_profiles_folder_requested()`, `scale_delta_requested(int)`, `scale_value_changed(int)`
+- **Signals:** `profile_changed(str)`, `save_profile_requested()`, `delete_profile_requested()`, `reset_default_requested()`, `open_profiles_folder_requested()`, `scale_delta_requested(int)`, `scale_value_changed(int)`, `language_changed(str)`
 - **Methods:**
-  - `__init__(profiles: List[str], initial_scale_pct: int = 100, parent: QWidget = None) -> None`
+  - `__init__(profiles: List[str], initial_scale_pct: int = 100, initial_language: str = 'tr', parent: QWidget = None) -> None`
+  - `retranslate_ui() -> None`
+  - `set_language(lang_code: str) -> None`
 
 ### `src/ui/views/waterfall_toolbar.py`
 > Şelale (Waterfall) ekranının üst araç çubuğu, A-B döngü satırı ve ilerleme çubuğu.
@@ -861,6 +913,7 @@
 - **Signals:** `load_piece_requested()`, `library_piece_selected(int)`, `load_recording_requested()`, `start_pause_requested()`, `stop_reset_requested()`, `mode_or_hand_changed(int)`, `lookahead_changed(int)`, `tempo_changed(int)`, `report_requested()`, `piano_toggle_requested()`, `fullscreen_toggle_requested()`, `ab_controls_changed()`, `ab_profile_selected()`, `ab_profile_save_requested()`, `ab_profile_delete_requested()`
 - **Methods:**
   - `__init__(current_step_provider: Callable[[], int], parent: QWidget = None) -> None`
+  - `retranslate_ui() -> None`
 
 ### `src/ui/views/waterfall_view.py`
 > Şelale (Waterfall) akış ve ritim pratiği görünümü (sıfır ters bağımlılık).
@@ -881,6 +934,7 @@
   - `load_piece_data(piece_data: Optional[dict]) -> None`
   - `toggle_start_pause() -> None`
   - `stop_and_reset() -> None`
+  - `retranslate_ui() -> None`
   - `seek_by_delta(delta_sec: float) -> None`
   - `on_user_note_event(midi_note: int, pressed: bool, user_vel: int = 85) -> None`
   - `on_user_pedal_event(_p_type: str, is_down: bool) -> None`
@@ -1212,6 +1266,7 @@
   - `__init__(splash_ref: Any = None, start_hardware: bool = True) -> None`
   - `is_user_holding_note(midi_note: int) -> bool`
   - `save_global_settings() -> None`
+  - `set_language(lang_code: str) -> None`
   - `save_splitter_states() -> None`
   - `save_all_ui_state_to_settings() -> None`
   - `restore_saved_session_state() -> None`
@@ -1252,6 +1307,7 @@
 - `build_studio_controllers(win: Any) -> None`
 - `build_workspace_views(win: Any) -> None`
 - `attach_views_and_configure_docks(win: Any, central: QWidget, main_layout: QVBoxLayout) -> None`
+- `retranslate_studio_views(win: Any) -> None`
 
 ### `src/ui/window_chrome.py`
 > Pencere çerçevesi: tam ekran, klavye gizleme, kenar kaydırma, UI ölçekleme ve çift tık sıfırlama.
@@ -1267,4 +1323,5 @@
   - `apply_ui_scale(pct: int) -> None`
   - `toggle_canvas_fullscreen() -> None`
   - `toggle_piano_visibility() -> None`
+  - `retranslate_ui() -> None`
   - `handle_edge_hover(lp: QPoint) -> None`

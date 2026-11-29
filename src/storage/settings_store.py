@@ -29,7 +29,7 @@ class SettingsStore:
             if isinstance(saved, dict):
                 self._merge_saved_settings(settings, saved)
         except (OSError, json.JSONDecodeError) as exc:
-            logger.warn(f"Genel ayarlar okunamadı, varsayılanlar kullanılacak: {exc}")
+            logger.warn(f"Failed to read global settings, using defaults: {exc}")
         return settings
 
     @staticmethod
@@ -54,5 +54,5 @@ class SettingsStore:
                 json.dump(settings, handle, indent=4, ensure_ascii=False)
             return True
         except OSError as exc:
-            logger.warn(f"Genel ayarlar kaydedilemedi: {exc}")
+            logger.warn(f"Failed to save global settings: {exc}")
             return False

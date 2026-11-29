@@ -13,6 +13,7 @@ from src.education.waterfall_types import (
     build_waterfall_note_bars,
     make_hit_record,
 )
+from src.utils.i18n import t
 from src.utils.music_theory import midi_to_spn
 
 
@@ -150,7 +151,7 @@ class WaterfallEngine:
                             for n in sorted(u_notes)
                         )
                         ped_hint = f" + 🦶 {', '.join(p.upper() for p in step_pedals_raw)}" if step_pedals_raw else ""
-                        actions.status_text = f"🟡 Beklenen (Adım {self.step_idx + 1}/{len(steps)}): {spn_s}{ped_hint}"
+                        actions.status_text = t("wf_engine.expected", step=self.step_idx + 1, total=len(steps), notes=spn_s, pedal=ped_hint)
                         actions.mark_step_ready = True
                         actions.piano_highlights = {
                             "guide": set(),
@@ -337,7 +338,7 @@ class WaterfallEngine:
                         pk for pk in self.waiting_target_pedals if not pedal_states.get(pk, False)
                     ]
                     if missing_pedals:
-                        actions.status_text = f"🦶 Devam etmek için pedala da basın: {', '.join(pk.upper() for pk in missing_pedals)}"
+                        actions.status_text = t("wf_engine.need_pedal", pedals=", ".join(pk.upper() for pk in missing_pedals))
                     else:
                         self.clear_waiting_state()
                         self.step_idx += 1
@@ -373,7 +374,7 @@ class WaterfallEngine:
             else:
                 self.wrong_user_notes.add(midi_note)
                 actions.piano_wrong_add = midi_note
-                actions.status_text = f"❌ Hatalı Nota: {midi_to_spn(midi_note)}"
+                actions.status_text = t("wf_engine.wrong_note", note=midi_to_spn(midi_note))
                 actions.hit_record = make_hit_record(False, user_vel, 85)
         return actions
 
@@ -393,5 +394,5 @@ class WaterfallEngine:
                 self.clear_waiting_state()
                 self.step_idx += 1
                 actions.reset_tick_clock = True
-                actions.status_text = "✅ Pedal ve Nota Tamamlandı!"
+                actions.status_text = t("wf_engine.step_done")
         return actions

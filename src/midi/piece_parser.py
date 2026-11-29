@@ -32,10 +32,10 @@ class PieceStepParser:
     MIDI_PC_TO_STEP_ALTER = MIDI_PC_TO_STEP_ALTER
     DYN_VEL_MAP = DYN_VEL_MAP
     MIDI_WARN_TEXT = (
-        "⚠️ MIDI Kaydı Uyarısı: MIDI dosyaları doğrudan sağ/sol el (staff) ayrımı barındırmaz ve "
-        "insan çalımındaki milisaniyelik farklar nedeniyle akorları %100 kesinlikle ayırt edemeyebilir "
-        "(45 ms kuantizasyon penceresi ve İz / Kanal / Orta Do [C4] ayrımı uygulanmaktadır). "
-        "Kesin el ayrımı ve orijinal nota kağıdı dizgisi için MusicXML (.xml / .mxl) önerilir."
+        "⚠️ MIDI Recording Warning: MIDI files do not directly store right/left hand (staff) separation and "
+        "may not distinguish chords with 100% accuracy due to millisecond timing differences in human playing "
+        "(45 ms quantization window and Track / Channel / Middle C [C4] separation are applied). "
+        "For exact hand separation and original sheet music engraving, MusicXML (.xml / .mxl) is recommended."
     )
     _strip_ns = staticmethod(strip_xml_ns)
     read_raw_musicxml_string = staticmethod(read_raw_musicxml_string)
@@ -60,7 +60,7 @@ class PieceStepParser:
     @classmethod
     def parse_file(cls, filepath: str, quantize_ms: int = 45) -> dict[str, Any]:
         if not filepath or not os.path.exists(filepath):
-            raise FileNotFoundError(f"Dosya bulunamadı: {filepath}")
+            raise FileNotFoundError(f"File not found: {filepath}")
         cache_path = cls._get_cache_path(filepath, quantize_ms)
         if cache_path and os.path.exists(cache_path):
             try:
@@ -69,7 +69,7 @@ class PieceStepParser:
                 if isinstance(cached, dict) and "steps" in cached and "events" in cached:
                     return cached
             except (OSError, pickle.PickleError, EOFError) as exc:
-                logger.info(f"Parça önbelleği okunamadı, yeniden çözümleniyor: {exc}")
+                logger.info(f"Failed to read piece cache, re-parsing: {exc}")
 
         ext = os.path.splitext(filepath)[1].lower()
         if ext in (".xml", ".musicxml", ".mxl"):
@@ -77,14 +77,14 @@ class PieceStepParser:
         elif ext in (".mid", ".midi"):
             res = cls.parse_midi(filepath, quantize_sec=quantize_ms / 1000.0)
         else:
-            raise ValueError(f"Desteklenmeyen dosya formatı: {ext}")
+            raise ValueError(f"Unsupported file format: {ext}")
 
         if cache_path and res:
             try:
                 with open(cache_path, "wb") as f:
                     pickle.dump(res, f, protocol=pickle.HIGHEST_PROTOCOL)
             except (OSError, pickle.PickleError) as exc:
-                logger.info(f"Parça önbelleği yazılamadı: {exc}")
+                logger.info(f"Failed to write piece cache: {exc}")
         return res
 
     @classmethod
@@ -97,7 +97,7 @@ class PieceStepParser:
             try:
                 score = score.toSoundingPitch()
             except Exception as exc:
-                logger.info(f"toSoundingPitch atlandı: {exc}")
+                logger.info(f"Skipped toSoundingPitch: {exc}")
 
         flat_score = score.flatten()
         ql_to_sec = build_m21_tempo_converter(flat_score)
@@ -120,7 +120,7 @@ class PieceStepParser:
         try:
             cc_events = extract_xml_pedal_cc_with_m21_map(ET.fromstring(raw_xml_str.encode("utf-8")), measure_ql_map, ql_to_sec)
         except ET.ParseError as exc:
-            logger.warn(f"XML pedal ağacı çözümlenemedi: {exc}")
+            logger.warn(f"Failed to parse XML pedal tree: {exc}")
 
         return cls._build_steps_and_events(os.path.basename(filepath), raw_notes, cc_events, False, 0.015, raw_xml_str)
 

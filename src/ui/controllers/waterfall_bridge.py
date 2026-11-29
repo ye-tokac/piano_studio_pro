@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import QMessageBox, QWidget
 
 from src.education.classical_engine import format_performance_report
 from src.education.waterfall_types import WaterfallActions
+from src.utils.i18n import t
 
 
 class WaterfallActionBridge:
@@ -49,7 +50,7 @@ class WaterfallActionBridge:
                         correct=pedal_states.get(pk, False),
                         wrong=False,
                         progress=0.0,
-                        extra_text="Bas",
+                        extra_text=t("library.press_pedal"),
                     )
                 else:
                     pw.reset_edu()
@@ -111,12 +112,14 @@ class WaterfallActionBridge:
     def on_waterfall_piece_completed(self) -> None:
         rep = self.edu_ctrl.metrics_tracker.build_summary_dict()
         if self.waterfall_view is not None:
-            self.waterfall_view.lbl_status.setText(f"🎉 Tamamlandı! Not: {rep['grade']} | Doğruluk: %{rep['note_acc']:.0f}")
+            self.waterfall_view.lbl_status.setText(
+                t("library.completed_wf", grade=rep["grade"], acc=rep["note_acc"])
+            )
 
     def show_performance_report_dialog(self) -> None:
         rep = self.edu_ctrl.metrics_tracker.build_summary_dict()
         msg = format_performance_report(
             rep, self.edu_ctrl.edu_stats["streak"], self.edu_ctrl.edu_stats["completed"]
         )
-        QMessageBox.information(self.parent, "📊 Gerçek Zamanlama ve Dinamik Karnesi", msg)
+        QMessageBox.information(self.parent, t("library.report_title"), msg)
         self._clear_focus_cb()

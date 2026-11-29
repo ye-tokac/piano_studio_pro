@@ -5,6 +5,8 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
+from src.utils.i18n import t
+
 
 class PerformanceMetricsTracker:
     """Gerçek Zamanlama (ms) ve Dinamik (Velocity) Karnesi Hesaplayıcısı."""
@@ -42,7 +44,7 @@ class PerformanceMetricsTracker:
     ) -> str:
         if not is_correct:
             self.wrong_hits += 1
-            return "❌ Hatalı Nota"
+            return t("report.wrong_note")
 
         self.correct_hits += 1
         target_vel = max(1, min(127, int(target_vel or 85)))
@@ -57,21 +59,21 @@ class PerformanceMetricsTracker:
         abs_dt = abs(timing_delta_ms)
         if abs_dt <= 45.0:
             self.perfect_count += 1
-            t_tag = "🎯 Tam Zamanında"
+            t_tag = t("report.on_time")
         elif timing_delta_ms < -45.0:
             self.early_count += 1
-            t_tag = f"⚡ Erken ({int(timing_delta_ms)}ms)"
+            t_tag = t("report.early_ms", ms=int(timing_delta_ms))
         else:
             self.late_count += 1
-            t_tag = f"🐢 Geç (+{int(timing_delta_ms)}ms)"
+            t_tag = t("report.late_ms", ms=int(timing_delta_ms))
 
         vel_diff = user_vel - target_vel
         if abs(vel_diff) <= 14:
-            v_tag = f"💥 Dengeli ({user_vel}/{target_vel})"
+            v_tag = t("report.balanced_vel", u=user_vel, t=target_vel)
         elif vel_diff > 14:
-            v_tag = f"🔊 Sert (+{vel_diff} Vel)"
+            v_tag = t("report.hard_vel", diff=vel_diff)
         else:
-            v_tag = f"🔉 Yumuşak ({vel_diff} Vel)"
+            v_tag = t("report.soft_vel", diff=vel_diff)
 
         return f"{t_tag}  |  {v_tag}"
 
@@ -101,15 +103,15 @@ class PerformanceMetricsTracker:
 
         overall = 0.50 * note_acc + 0.30 * rhythm_score + 0.20 * dyn_score
         if overall >= 94:
-            grade = "S (Kusursuz)"
+            grade = t("report.grade_s")
         elif overall >= 85:
-            grade = "A (Çok İyi)"
+            grade = t("report.grade_a")
         elif overall >= 72:
-            grade = "B (İyi)"
+            grade = t("report.grade_b")
         elif overall >= 58:
-            grade = "C (Geliştirilmeli)"
+            grade = t("report.grade_c")
         else:
-            grade = "D (Pratik Gerekli)"
+            grade = t("report.grade_d")
 
         return {
             "total_attempts": total_attempts,

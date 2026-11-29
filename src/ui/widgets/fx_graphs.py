@@ -4,6 +4,8 @@ import numpy as np
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import QWidget
+
+from src.utils.i18n import t
 from src.utils.constants import DEFAULT_PEDALBOARD_FX_PARAMS
 
 
@@ -186,7 +188,11 @@ class InteractiveCompressorGraphWidget(_DragSurfaceWidget):
         painter.drawEllipse(knee, 6.0, 6.0)
         painter.setPen(QColor(220, 220, 235))
         painter.setFont(QFont("Sans", 7, QFont.Weight.Bold))
-        painter.drawText(QRectF(r.left() + 5, r.top() + 3, r.width() - 10, 26), Qt.AlignmentFlag.AlignLeft, f"Eşik: {int(thresh)} dB\nOran: {ratio:.1f}:1")
+        painter.drawText(
+            QRectF(r.left() + 5, r.top() + 3, r.width() - 10, 26),
+            Qt.AlignmentFlag.AlignLeft,
+            t("graphs.comp_label", thresh=int(thresh), ratio=ratio),
+        )
 
     def _apply_pos(self, pos: QPointF) -> None:
         nx, ny = _norm_pos(pos, self._rect())

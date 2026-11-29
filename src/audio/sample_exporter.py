@@ -76,7 +76,7 @@ def build_mode_mech_overrides(
                 raw = float(params.get(key, DEFAULT_MECHANICAL_LEVELS[key]))
                 overrides[key] = raw if abs(raw) > 0.01 else DEFAULT_MECHANICAL_LEVELS[key]
         return overrides
-    raise ValueError(f"Desteklenmeyen dışa aktarım modu: {mode}")
+    raise ValueError(f"Unsupported export mode: {mode}")
 
 
 def trim_audio_at_threshold(
@@ -217,7 +217,7 @@ def build_export_plan(
                 for midi_note in range(21, 109)
             )
         else:
-            raise ValueError(f"Desteklenmeyen dışa aktarım modu: {mode}")
+            raise ValueError(f"Unsupported export mode: {mode}")
     return plan
 
 

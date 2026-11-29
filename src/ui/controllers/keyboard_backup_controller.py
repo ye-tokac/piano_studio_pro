@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import QFileDialog, QMessageBox, QPushButton, QTableWidgetI
 
 from src.storage.backup_service import export_user_data_archive, import_user_data_archive
 from src.utils.constants import CONFIG_DIR, DEFAULT_BASE_KEYMAP
+from src.utils.i18n import t
 from src.utils.logger import logger
 from src.utils.music_theory import midi_to_spn, spn_to_midi
 
@@ -91,12 +92,12 @@ class KeyboardBackupController:
             return
         self.input_ctrl.cancel_active_listening_modes()
         self.input_ctrl.active_capture_widgets = {btn}
-        btn.setText("Basın...")
+        btn.setText(t("common.press_key"))
 
         def captured(k: str) -> None:
             self.input_ctrl.active_capture_widgets.clear()
             self.global_settings["pedals"][p_key]["key"] = k
-            btn.setText(f"Tuş: {k}")
+            btn.setText(t("common.key_prefix", key=k))
             self._save_settings_cb()
 
         self.input_ctrl.waiting_for_key_callback = captured
@@ -137,7 +138,7 @@ class KeyboardBackupController:
             return
         self.input_ctrl.cancel_active_listening_modes()
         self.input_ctrl.active_capture_widgets = {btn}
-        btn.setText("Basın...")
+        btn.setText(t("common.press_key"))
 
         def captured(k: str) -> None:
             self.input_ctrl.active_capture_widgets.clear()
@@ -148,7 +149,7 @@ class KeyboardBackupController:
     def add_or_update_base_keymap(self) -> None:
         bkv = self.base_kb_view
         k = bkv.btn_base_pick_key.text()
-        if "asın" in k or "akala" in k:
+        if k in ("Basın...", "Tuş Yakala", t("common.press_key"), t("base_kb.capture_key")):
             return
         if (midi_val := spn_to_midi(bkv.inp_base_spn.text().strip())) is not None:
             self.global_settings["base_keymap"][k] = midi_val
@@ -156,7 +157,7 @@ class KeyboardBackupController:
             self.refresh_base_keymap_table()
             bkv.inp_base_spn.clear()
         else:
-            QMessageBox.warning(self.parent, "Geçersiz Nota", "Lütfen geçerli bir SPN notası girin (Örn: C4, D#3).")
+            QMessageBox.warning(self.parent, "Invalid Note", "Please enter a valid SPN note (e.g., C4, D#3).")
         self._clear_focus_cb()
 
     def delete_base_keymap(self) -> None:
@@ -175,9 +176,9 @@ class KeyboardBackupController:
 
     def export_user_data_zip(self) -> None:
         self._save_all_ui_state_cb()
-        default_name = f"PianoStudioPro_Yedek_{datetime.datetime.now().strftime('%Y-%m-%d_%H-%M')}.zip"
+        default_name = f"PianoStudioPro_Backup_{datetime.datetime.now().strftime('%Y-%m-%d_%H-%M')}.zip"
         out_zip, _ = QFileDialog.getSaveFileName(
-            self.parent, "Tüm Kullanıcı Verilerini Yedekle (.zip)", default_name, "ZIP Arşivi (*.zip)"
+            self.parent, "Back Up All User Data (.zip)", default_name, "ZIP Archive (*.zip)"
         )
         if not out_zip:
             self._clear_focus_cb()
@@ -188,25 +189,25 @@ class KeyboardBackupController:
             export_user_data_archive(CONFIG_DIR, out_zip)
             QMessageBox.information(
                 self.parent,
-                "Yedekleme Başarılı",
-                f"Tüm profiller, kayıtlar, parçalar ve ayarlar başarıyla yedeklendi:\n{out_zip}",
+                "Backup Successful",
+                f"All profiles, recordings, pieces, and settings were backed up successfully:\n{out_zip}",
             )
         except Exception as exc:
-            logger.error(f"Yedekleme hatası: {exc}")
-            QMessageBox.critical(self.parent, "Yedekleme Hatası", f"Yedek dosyası oluşturulamadı:\n{exc}")
+            logger.error(f"Backup error: {exc}")
+            QMessageBox.critical(self.parent, "Backup Error", f"Could not create backup file:\n{exc}")
         self._clear_focus_cb()
 
     def import_user_data_zip(self) -> None:
         in_zip, _ = QFileDialog.getOpenFileName(
-            self.parent, "Yedeklenmiş Kullanıcı Verilerini İçe Aktar (.zip)", "", "ZIP Arşivi (*.zip)"
+            self.parent, "Import Backed-Up User Data (.zip)", "", "ZIP Archive (*.zip)"
         )
         if not in_zip or not os.path.exists(in_zip):
             self._clear_focus_cb()
             return
         ans = QMessageBox.question(
             self.parent,
-            "Verileri İçe Aktar",
-            "Seçilen yedek arşivindeki profiller, kayıtlar, parçalar ve ayarlar mevcut verilerinizin üzerine aktarılacak.\nDevam etmek istiyor musunuz?",
+            "Import Data",
+            "Profiles, recordings, pieces, and settings from the selected backup archive will overwrite your current data.\nDo you want to continue?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if ans != QMessageBox.StandardButton.Yes:
@@ -229,11 +230,11 @@ class KeyboardBackupController:
 
             self._on_zip_imported_cb()
             QMessageBox.information(
-                self.parent, "İçe Aktarma Tamamlandı", "Yedek verileri başarıyla geri yüklendi ve stüdyoya uygulandı."
+                self.parent, "Import Complete", "Backup data was successfully restored and applied to the studio."
             )
         except Exception as exc:
-            logger.error(f"İçe aktarma hatası: {exc}")
-            QMessageBox.critical(self.parent, "İçe Aktarma Hatası", f"Yedek arşivi geri yüklenemedi:\n{exc}")
+            logger.error(f"Import error: {exc}")
+            QMessageBox.critical(self.parent, "Import Error", f"Could not restore backup archive:\n{exc}")
         self._clear_focus_cb()
 
     @staticmethod

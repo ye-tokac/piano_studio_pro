@@ -49,12 +49,12 @@ def generate_ear_question(
             root_midi=root_midi,
             notes=notes,
             is_simultaneous=False,
-            title=f"👂 Kulak Eğitimi: Aralık Bulma (Kök: {root_spn})",
+            title=f"👂 Ear Training: Interval Recognition (Root: {root_spn})",
             notes_list_text=(
-                f"🔵 Başlangıç Notası: {root_spn}  |  "
-                f"❓ İkinci notayı duyduğunuz sese göre piyanoda bulun!"
+                f"🔵 Starting Note: {root_spn}  |  "
+                f"❓ Find the second note on the piano by ear!"
             ),
-            prompt_text=f"👉 Önce kök notaya ({root_spn}), ardından duyduğunuz 2. notaya basın.",
+            prompt_text=f"👉 Press the root note ({root_spn}) first, then the 2nd note you heard.",
         )
 
     if "Akor Tanıma" in mode_txt:
@@ -66,12 +66,12 @@ def generate_ear_question(
             root_midi=root_midi,
             notes=notes,
             is_simultaneous=True,
-            title=f"👂 Kulak Eğitimi: Akor Tanıma (Kök: {root_spn})",
+            title=f"👂 Ear Training: Chord Recognition (Root: {root_spn})",
             notes_list_text=(
-                f"🔵 Akor Kök Notası: {root_spn} ({len(notes)} sesli akor)  |  "
-                f"❓ Duyduğunuz akorun tüm seslerine basın!"
+                f"🔵 Chord Root Note: {root_spn} ({len(notes)}-note chord)  |  "
+                f"❓ Play all notes of the chord you heard!"
             ),
-            prompt_text=f"👉 Duyduğunuz {len(notes)} notalı akoru piyanoda basın (Kök: {root_spn}).",
+            prompt_text=f"👉 Play the {len(notes)}-note chord you heard on the piano (Root: {root_spn}).",
         )
 
     scale_ivs = [0, 2, 4, 5, 7, 9, 11]
@@ -84,12 +84,12 @@ def generate_ear_question(
         root_midi=root_midi,
         notes=notes,
         is_simultaneous=False,
-        title=f"👂 Kulak Eğitimi: 4 Notalı Melodi (Başlangıç: {root_spn})",
+        title=f"👂 Ear Training: 4-Note Melody (Start: {root_spn})",
         notes_list_text=(
-            f"🔵 İlk Nota: {root_spn}  |  "
-            f"❓ Toplam {mel_len} notalık melodiyi sırasıyla çalın!"
+            f"🔵 First Note: {root_spn}  |  "
+            f"❓ Play the {mel_len}-note melody in order!"
         ),
-        prompt_text=f"👉 1/{mel_len}: İlk nota {root_spn} ile başlayın.",
+        prompt_text=f"👉 1/{mel_len}: Start with the first note {root_spn}.",
     )
 
 

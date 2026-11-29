@@ -19,6 +19,9 @@ from PyQt6.QtWidgets import (
 )
 
 
+from src.utils.i18n import t
+
+
 class EngineRoutingPanel(QWidget):
     """Ses motoru sürücü seçimi, çıkış aygıtı, .pspk paketi, SFZ ve FX profil barları."""
 
@@ -50,17 +53,19 @@ class EngineRoutingPanel(QWidget):
         self.setMinimumWidth(290)
         left_vl = QVBoxLayout(self)
 
+        self._last_pack_status: Dict[str, Any] = dict(pack_status)
         left_vl.addWidget(self._build_engine_group(sfz_path, midi_ports))
         left_vl.addWidget(self._build_pack_group(sample_pack_path, pack_status))
         left_vl.addWidget(self._build_fx_profile_group(fx_profiles, active_fx_profile))
         left_vl.addStretch()
+        self.retranslate_ui()
 
     def _build_engine_group(self, sfz_path: str, midi_ports: List[str]) -> QGroupBox:
-        grp_engine = QGroupBox("Ses Motoru & Çıkış Konfigürasyonu")
-        vl_eng = QVBoxLayout(grp_engine)
-        self.rb_drv_sampler = QRadioButton("🎹 1. Stüdyo Multi-Sample Motoru (C++)")
-        self.rb_drv_sfizz = QRadioButton("🎼 2. SFZ Motoru (sfizz + Pedalboard)")
-        self.rb_drv_carla = QRadioButton("🎛️ 3. Carla / Harici MIDI (Sessiz)")
+        self.grp_engine = QGroupBox()
+        vl_eng = QVBoxLayout(self.grp_engine)
+        self.rb_drv_sampler = QRadioButton()
+        self.rb_drv_sfizz = QRadioButton()
+        self.rb_drv_carla = QRadioButton()
         for rb, m_code in (
             (self.rb_drv_sampler, "multisample"),
             (self.rb_drv_sfizz, "sfizz_builtin"),
@@ -75,37 +80,41 @@ class EngineRoutingPanel(QWidget):
         self.cmb_audio_target = QComboBox()
         self.cmb_audio_target.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.cmb_audio_target.currentTextChanged.connect(lambda _: self.audio_target_changed.emit())
-        btn_refresh_aud = QPushButton("🔄 Yenile")
-        btn_refresh_aud.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_refresh_aud.clicked.connect(self.refresh_audio_targets_requested.emit)
+        self.btn_refresh_aud = QPushButton()
+        self.btn_refresh_aud.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_refresh_aud.clicked.connect(self.refresh_audio_targets_requested.emit)
         hl_aud.addWidget(self.cmb_audio_target, 1)
-        hl_aud.addWidget(btn_refresh_aud)
-        fl_sub.addRow("Ses Çıkışı:", hl_aud)
+        hl_aud.addWidget(self.btn_refresh_aud)
+        self.lbl_audio_out = QLabel()
+        fl_sub.addRow(self.lbl_audio_out, hl_aud)
 
         hl_sfz = QHBoxLayout()
         self.inp_sfz_path = QLineEdit(sfz_path)
         self.inp_sfz_path.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        btn_browse_sfz = QPushButton("SFZ Seç...")
-        btn_browse_sfz.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_browse_sfz.clicked.connect(self.browse_sfz_requested.emit)
+        self.btn_browse_sfz = QPushButton()
+        self.btn_browse_sfz.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_browse_sfz.clicked.connect(self.browse_sfz_requested.emit)
         hl_sfz.addWidget(self.inp_sfz_path)
-        hl_sfz.addWidget(btn_browse_sfz)
-        fl_sub.addRow("SFZ Dosyası:", hl_sfz)
+        hl_sfz.addWidget(self.btn_browse_sfz)
+        self.lbl_sfz_file = QLabel()
+        fl_sub.addRow(self.lbl_sfz_file, hl_sfz)
 
         self.cmb_midi_port = QComboBox()
         self.cmb_midi_port.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.cmb_midi_port.addItems(midi_ports)
         self.cmb_midi_port.currentTextChanged.connect(self.midi_out_port_changed.emit)
-        fl_sub.addRow("Harici Çıkış:", self.cmb_midi_port)
+        self.lbl_ext_out = QLabel()
+        fl_sub.addRow(self.lbl_ext_out, self.cmb_midi_port)
         vl_eng.addLayout(fl_sub)
-        return grp_engine
+        return self.grp_engine
 
     def _build_pack_group(self, sample_pack_path: str, pack_status: Dict[str, Any]) -> QGroupBox:
-        grp_pack = QGroupBox("📦 Multi-Sample Ses Paketi (.pspk)")
-        vl_pk = QVBoxLayout(grp_pack)
+        self.grp_pack = QGroupBox()
+        vl_pk = QVBoxLayout(self.grp_pack)
 
         hl_sel = QHBoxLayout()
-        hl_sel.addWidget(QLabel("Kütüphane:"))
+        self.lbl_pack_library = QLabel()
+        hl_sel.addWidget(self.lbl_pack_library)
         self.cmb_sample_pack = QComboBox()
         self.cmb_sample_pack.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.cmb_sample_pack.currentIndexChanged.connect(self._on_pack_combo_changed)
@@ -116,11 +125,11 @@ class EngineRoutingPanel(QWidget):
         self.inp_pack_path = QLineEdit(sample_pack_path or str(pack_status.get("path", "")))
         self.inp_pack_path.setPlaceholderText("data/piano_multisample_pack.pspk")
         self.inp_pack_path.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        btn_browse = QPushButton("Paket Seç...")
-        btn_browse.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_browse.clicked.connect(self.browse_sample_pack_requested.emit)
+        self.btn_browse_pack = QPushButton()
+        self.btn_browse_pack.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_browse_pack.clicked.connect(self.browse_sample_pack_requested.emit)
         hl_path.addWidget(self.inp_pack_path, 1)
-        hl_path.addWidget(btn_browse)
+        hl_path.addWidget(self.btn_browse_pack)
         vl_pk.addLayout(hl_path)
 
         self.lbl_pack_status = QLabel()
@@ -137,19 +146,19 @@ class EngineRoutingPanel(QWidget):
         self.update_pack_status(pack_status)
 
         hl_btns = QHBoxLayout()
-        btn_reload = QPushButton("🔄 Paketi Yeniden Yükle")
-        btn_reload.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_reload.setStyleSheet("background-color: #1d3557; color: #a8dadc; font-weight: bold;")
-        btn_reload.clicked.connect(self.reload_sample_pack_requested.emit)
-        hl_btns.addWidget(btn_reload)
+        self.btn_reload_pack = QPushButton()
+        self.btn_reload_pack.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_reload_pack.setStyleSheet("background-color: #1d3557; color: #a8dadc; font-weight: bold;")
+        self.btn_reload_pack.clicked.connect(self.reload_sample_pack_requested.emit)
+        hl_btns.addWidget(self.btn_reload_pack)
         vl_pk.addLayout(hl_btns)
 
-        btn_export_88 = QPushButton("🎙️ Tüm 88 Tuşu Tek Tek WAV Kaydet")
-        btn_export_88.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_export_88.setStyleSheet("background-color: #264653; color: #ffd166; font-weight: bold; padding: 5px;")
-        btn_export_88.clicked.connect(self.export_88_wav_requested.emit)
-        vl_pk.addWidget(btn_export_88)
-        return grp_pack
+        self.btn_export_88 = QPushButton()
+        self.btn_export_88.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_export_88.setStyleSheet("background-color: #264653; color: #ffd166; font-weight: bold; padding: 5px;")
+        self.btn_export_88.clicked.connect(self.export_88_wav_requested.emit)
+        vl_pk.addWidget(self.btn_export_88)
+        return self.grp_pack
 
     def _on_pack_combo_changed(self, idx: int) -> None:
         if idx < 0:
@@ -180,37 +189,38 @@ class EngineRoutingPanel(QWidget):
 
     def update_pack_status(self, status: Dict[str, Any]) -> None:
         """Ses paketi durum ve doğrudan kütüphane atıf etiketlerini günceller."""
+        self._last_pack_status = dict(status)
         if status.get("loaded") or status.get("total_clips", 0) > 0:
-            name = status.get("name") or "Multi-Sample Paketi"
+            name = status.get("name") or t("engine.pack_default_name")
             roots = int(status.get("root_notes", 0))
             layers = int(status.get("velocity_layers", 0))
             lic = status.get("license", "")
             lic_txt = f" | {lic}" if lic else ""
             state_icon = "✅" if status.get("ready") else "⏳"
-            self.lbl_pack_status.setText(f"{state_icon} {name} ({roots} kök nota × {layers} katman{lic_txt})")
+            self.lbl_pack_status.setText(
+                t("engine.pack_status", icon=state_icon, name=name, roots=roots, layers=layers, lic=lic_txt)
+            )
             self.lbl_pack_status.setStyleSheet("color: #06d6a0; font-size: 11px; font-weight: bold;")
             attrib = str(status.get("attribution", "") or "").strip()
             if attrib:
-                self.lbl_pack_attribution.setText(f"📜 Atıf & Lisans: {attrib}")
+                self.lbl_pack_attribution.setText(t("engine.pack_attrib", attrib=attrib))
                 self.lbl_pack_attribution.setVisible(True)
             elif lic:
-                self.lbl_pack_attribution.setText(f"📜 Lisans: {lic}")
+                self.lbl_pack_attribution.setText(t("engine.pack_license", lic=lic))
                 self.lbl_pack_attribution.setVisible(True)
             else:
                 self.lbl_pack_attribution.setVisible(False)
         else:
-            self.lbl_pack_status.setText(
-                "⏳ Ses paketi bekleniyor (data/piano_multisample_pack.pspk). "
-                "Hazır olduğunuzda tools/fetch_bitklavier.py veya tools/build_sample_pack.py ile oluşturabilirsiniz."
-            )
+            self.lbl_pack_status.setText(t("engine.pack_waiting"))
             self.lbl_pack_status.setStyleSheet("color: #ffd166; font-size: 11px;")
             self.lbl_pack_attribution.setVisible(False)
 
     def _build_fx_profile_group(self, fx_profiles: List[str], active_fxp: str) -> QGroupBox:
-        grp_fx_prof = QGroupBox("🎛️ Pedalboard Efekt (FX) Profilleri (Ortak)")
-        vl_fxp = QVBoxLayout(grp_fx_prof)
+        self.grp_fx_prof = QGroupBox()
+        vl_fxp = QVBoxLayout(self.grp_fx_prof)
         hl_fxp1 = QHBoxLayout()
-        hl_fxp1.addWidget(QLabel("FX Profili:"))
+        self.lbl_fx_profile = QLabel()
+        hl_fxp1.addWidget(self.lbl_fx_profile)
         self.cmb_fx_profile = QComboBox()
         self.cmb_fx_profile.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.cmb_fx_profile.addItems(fx_profiles)
@@ -222,23 +232,46 @@ class EngineRoutingPanel(QWidget):
 
         hl_fxp2 = QHBoxLayout()
         self.inp_new_fx_profile = QLineEdit()
-        self.inp_new_fx_profile.setPlaceholderText("Yeni efekt profili adı...")
         self.inp_new_fx_profile.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.inp_new_fx_profile.returnPressed.connect(self.save_fx_profile_requested.emit)
-        btn_save_fxp = QPushButton("💾 Kaydet")
-        btn_save_fxp.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_save_fxp.setStyleSheet("background-color: #0077b6; color: white; font-weight: bold;")
-        btn_save_fxp.clicked.connect(self.save_fx_profile_requested.emit)
-        btn_del_fxp = QPushButton("🗑️ Sil")
-        btn_del_fxp.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_del_fxp.clicked.connect(self.delete_fx_profile_requested.emit)
+        self.btn_save_fxp = QPushButton()
+        self.btn_save_fxp.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_save_fxp.setStyleSheet("background-color: #0077b6; color: white; font-weight: bold;")
+        self.btn_save_fxp.clicked.connect(self.save_fx_profile_requested.emit)
+        self.btn_del_fxp = QPushButton()
+        self.btn_del_fxp.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_del_fxp.clicked.connect(self.delete_fx_profile_requested.emit)
         hl_fxp2.addWidget(self.inp_new_fx_profile, 1)
-        hl_fxp2.addWidget(btn_save_fxp)
-        hl_fxp2.addWidget(btn_del_fxp)
+        hl_fxp2.addWidget(self.btn_save_fxp)
+        hl_fxp2.addWidget(self.btn_del_fxp)
         vl_fxp.addLayout(hl_fxp2)
 
-        btn_reset_fx = QPushButton("🔄 Tüm Pedalboard Efektlerini Sıfırla")
-        btn_reset_fx.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn_reset_fx.clicked.connect(self.reset_fx_requested.emit)
-        vl_fxp.addWidget(btn_reset_fx)
-        return grp_fx_prof
+        self.btn_reset_fx = QPushButton()
+        self.btn_reset_fx.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_reset_fx.clicked.connect(self.reset_fx_requested.emit)
+        vl_fxp.addWidget(self.btn_reset_fx)
+        return self.grp_fx_prof
+
+    def retranslate_ui(self) -> None:
+        """Ses motoru yönlendirme panelindeki tüm metinleri aktif dile göre günceller."""
+        self.grp_engine.setTitle(t("engine.routing_group"))
+        self.rb_drv_sampler.setText(t("engine.drv_sampler"))
+        self.rb_drv_sfizz.setText(t("engine.drv_sfizz"))
+        self.rb_drv_carla.setText(t("engine.drv_carla"))
+        self.lbl_audio_out.setText(t("engine.audio_out"))
+        self.btn_refresh_aud.setText(t("common.refresh"))
+        self.lbl_sfz_file.setText(t("engine.sfz_file"))
+        self.btn_browse_sfz.setText(t("engine.browse_sfz"))
+        self.lbl_ext_out.setText(t("engine.ext_out"))
+        self.grp_pack.setTitle(t("engine.pack_group"))
+        self.lbl_pack_library.setText(t("engine.library"))
+        self.btn_browse_pack.setText(t("engine.browse_pack"))
+        self.btn_reload_pack.setText(t("engine.reload_pack"))
+        self.btn_export_88.setText(t("engine.export_88"))
+        self.grp_fx_prof.setTitle(t("engine.fx_prof_group"))
+        self.lbl_fx_profile.setText(t("engine.fx_profile"))
+        self.inp_new_fx_profile.setPlaceholderText(t("engine.new_fx_placeholder"))
+        self.btn_save_fxp.setText(t("common.save"))
+        self.btn_del_fxp.setText(t("common.delete_icon"))
+        self.btn_reset_fx.setText(t("engine.reset_all_fx"))
+        self.update_pack_status(self._last_pack_status)

@@ -11,6 +11,7 @@ from src.education.ab_loop_manager import ABLoopState
 from src.education.waterfall_engine import WaterfallEngine
 from src.education.waterfall_types import WaterfallActions, WaterfallConfig
 from src.ui.views.waterfall_toolbar import WaterfallToolbarWidget
+from src.utils.i18n import t
 from src.ui.widgets.overlays import DockableSlidePanel
 from src.ui.widgets.piano_keyboard import Piano88Widget
 from src.ui.widgets.waterfall_canvas import WaterfallCanvasWidget
@@ -222,31 +223,31 @@ class WaterfallView(QWidget):
         note_bars, pedal_spans, total_sec, total_st = self.engine.load_piece_data(piece_data)
         if not piece_data or not piece_data.get("events"):
             self.canvas.set_visual_data([], [], 1.0)
-            self.lbl_status.setText("🎼 Parça bekleniyor...")
+            self.lbl_status.setText(t("waterfall.waiting_piece"))
             return
         self.spn_wf_loop_a.setMaximum(total_st)
         self.spn_wf_loop_b.setMaximum(total_st)
         self.spn_wf_loop_a.setValue(1)
         self.spn_wf_loop_b.setValue(total_st)
         self.canvas.set_visual_data(note_bars, pedal_spans, total_sec)
-        self.lbl_status.setText(f"🎮 Yüklendi: {piece_data['title']} ({len(piece_data.get('steps', []))} Adım)")
+        self.lbl_status.setText(t("library.loaded_wf", title=piece_data["title"], steps=len(piece_data.get("steps", []))))
         self._update_progress_ui()
 
     def toggle_start_pause(self) -> None:
         if not self.engine.piece_data or not self.engine.piece_data.get("steps"):
-            QMessageBox.information(self, "Bilgi", "Önce '📂 Parça Yükle' veya '🎵 Seçili Kayıt' ile bir parça yükleyin.")
+            QMessageBox.information(self, t("common.info"), t("waterfall.load_piece_warning"))
             self.clear_focus_requested.emit()
             return
         if self.engine.is_running and not self.engine.is_paused:
             self.engine.is_paused = True
             self.timer.stop()
             self.clean_voices_requested.emit()
-            self.btn_start_pause.setText("▶ Devam Et")
-            self.lbl_status.setText(f"⏸ Duraklatıldı ({self.engine.current_sec:.1f} sn)")
+            self.btn_start_pause.setText(t("waterfall.resume"))
+            self.lbl_status.setText(f"⏸ {self.engine.current_sec:.1f} s")
         else:
             self.engine.prepare_resume_if_ended()
             self.last_tick_perf = time.perf_counter()
-            self.btn_start_pause.setText("⏸ Duraklat")
+            self.btn_start_pause.setText(t("waterfall.pause"))
             self.timer.start()
         self.clear_focus_requested.emit()
 
@@ -254,11 +255,15 @@ class WaterfallView(QWidget):
         self.timer.stop()
         actions = self.engine.stop_and_reset()
         self._sync_canvas_state()
-        self.btn_start_pause.setText("▶ Başlat")
+        self.btn_start_pause.setText(t("waterfall.start"))
         self._dispatch_actions(actions)
         self._update_progress_ui()
         self.canvas.update()
         self.clear_focus_requested.emit()
+
+    def retranslate_ui(self) -> None:
+        """Şelale görünümü araç çubuğunu aktif dile göre yeniler."""
+        self.toolbar.retranslate_ui()
 
     def seek_by_delta(self, delta_sec: float) -> None:
         if not self.engine.piece_data:
@@ -272,7 +277,9 @@ class WaterfallView(QWidget):
     def _update_progress_ui(self) -> None:
         pct_1000 = int(np.clip((self.engine.current_sec / max(0.1, self.engine.total_sec)) * 1000, 0, 1000))
         self.pbar_timeline.setValue(pct_1000)
-        self.pbar_timeline.setFormat(f"{self.engine.current_sec:.1f} / {self.engine.total_sec:.1f} sn (%{pct_1000 // 10})")
+        self.pbar_timeline.setFormat(
+            t("library.timeline_fmt", cur=self.engine.current_sec, tot=self.engine.total_sec, pct=pct_1000 // 10)
+        )
 
     def _tick(self) -> None:
         if not self.engine.is_running or self.engine.is_paused or not self.engine.piece_data:
@@ -287,7 +294,7 @@ class WaterfallView(QWidget):
         self.canvas.update()
         if actions.completed_piece:
             self.timer.stop()
-            self.btn_start_pause.setText("▶ Başlat")
+            self.btn_start_pause.setText(t("waterfall.start"))
             self.piece_completed.emit()
 
     def on_user_note_event(self, midi_note: int, pressed: bool, user_vel: int = 85) -> None:

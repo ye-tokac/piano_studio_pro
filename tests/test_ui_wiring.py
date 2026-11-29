@@ -313,6 +313,52 @@ class TestUiWiringHeadless(unittest.TestCase):
             self.win.switch_workspace_mode(0)
         mock_clear_timers.assert_called_once()
 
+    def test_live_language_switch_retranslates_views(self) -> None:
+        win = self.win
+        try:
+            en_idx = win.top_bar.cmb_language.findData("en")
+            self.assertGreaterEqual(en_idx, 0)
+            win.top_bar.cmb_language.setCurrentIndex(en_idx)
+            self.app.processEvents()
+
+            self.assertEqual(win.global_settings["language"], "en")
+            self.assertIn("Studio & Acoustic Piano", win.windowTitle())
+            self.assertEqual(win.piano_group.title(), "88-Key Piano (A0 - C8)")
+            self.assertIn("Free Play", win.sidebar_view.sidebar_buttons[0].text())
+            self.assertIn("Velocity", win.tabs.tabText(0))
+            self.assertIn("Built-in Metronome", win.performance_view.grp_metro.title())
+            self.assertIn("Load Piece", win.waterfall_view.toolbar.btn_load.text())
+            self.assertIn("Sound Engine", win.engine_view.routing_panel.grp_engine.title())
+            self.assertIn("Enable Computer Keyboard", win.base_kb_view.chk_pc_active.text())
+            self.assertIn("Training Settings", win.education_view.grp_edu_cfg.title())
+
+            # Faz 2: eğitim seçicileri İngilizce görünür ama kanonik itemData korunur
+            ev = win.education_view
+            self.assertIn("Piece Practice", ev.cmb_edu_mode.itemText(0))
+            self.assertEqual(ev.cmb_edu_mode.itemData(0), "Parça Çalışması: Beklemeli (Adım Adım)")
+            self.assertIn("Both Hands", ev.cmb_edu_hand.itemText(0))
+            self.assertIn("Pedal Guide", ev.cmb_edu_pedal.itemText(0))
+            self.assertIn("Major", ev.cmb_edu_type.itemText(0))
+            self.assertIn("Sheet Music", ev.notation_view.lbl_engine.text())
+            self.assertIn("Page View", ev.notation_view.cmb_layout_mode.itemText(0))
+            self.assertIn("Cursor Follow", ev.notation_view.btn_follow_cursor.text())
+            self.assertIn("Piece Library", ev.cmb_edu_library.itemText(0))
+            self.assertIn("Room", win.engine_view.fx_panel.reverb_xy_pad.xlbl)
+
+            # İngilizce moddayken Gam -> Akor geçişi de kanonik itemData ile sorunsuz çalışmalı
+            ev.cmb_edu_mode.setCurrentIndex(3)  # Akor Çalışması
+            self.app.processEvents()
+            self.assertIn("Major Triad", ev.cmb_edu_type.itemText(0))
+            self.assertEqual(ev.cmb_edu_type.itemData(0), "Majör Üçlü (Maj)")
+            self.assertIn("Root Position", ev.cmb_edu_dir.itemText(0))
+            ev.cmb_edu_mode.setCurrentIndex(0)
+            self.app.processEvents()
+        finally:
+            win.set_language("tr")
+            self.app.processEvents()
+        self.assertIn("Stüdyo & Akustik Piyano", win.windowTitle())
+        self.assertIn("Serbest Çalım", win.sidebar_view.sidebar_buttons[0].text())
+
 
 if __name__ == "__main__":
     unittest.main()

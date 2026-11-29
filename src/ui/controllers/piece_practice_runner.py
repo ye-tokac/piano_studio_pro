@@ -11,6 +11,8 @@ from src.education.classical_engine import (
     split_step_user_and_auto,
 )
 from src.education.scale_chord_trainer import format_notes_with_fingers
+from src.utils.edu_options import combo_canonical
+from src.utils.i18n import t
 from src.utils.music_theory import midi_to_spn
 
 
@@ -22,11 +24,11 @@ class PiecePracticeRunner:
 
     def show_waiting_for_piece_ui(self) -> None:
         ev = self.edu.education_view
-        ev.lbl_edu_title.setText("📂 Parça Bekleniyor...")
-        ev.lbl_edu_notes_list.setText("Lütfen '📂 Parça Yükle' veya '🎵 Seçili Kayıt' butonuyla bir parça seçin.")
+        ev.lbl_edu_title.setText("📂 Waiting for Piece...")
+        ev.lbl_edu_notes_list.setText("Please select a piece using '📂 Load Piece' or '🎵 Selected Recording'.")
         ev.pbar_edu_hold.setValue(0)
-        ev.pbar_edu_hold.setFormat("Parça Yok")
-        ev.lbl_edu_prompt.setText("Beklenen: Parça Yüklenmedi")
+        ev.pbar_edu_hold.setFormat("No Piece")
+        ev.lbl_edu_prompt.setText("Expected: No Piece Loaded")
         self.edu.piano_widget.clear_education_highlights()
         self.edu.perf_ctrl.reset_all_pedal_edu_visuals()
 
@@ -50,7 +52,7 @@ class PiecePracticeRunner:
             start_offset_sec = float(steps[edu.piece_step_idx].get("time", 0.0))
         edu.edu_flow_paused = False
         edu.edu_flow_offset_sec = start_offset_sec
-        ev.btn_edu_pause.setText("⏸️ Duraklat")
+        ev.btn_edu_pause.setText("⏸️ Pause")
         edu.edu_flow_start_time = time.perf_counter() - (start_offset_sec / speed_ratio)
         edu.edu_flow_last_step_idx = -1
         edu.edu_flow_active = True
@@ -59,8 +61,8 @@ class PiecePracticeRunner:
         edu.perf_ctrl.reset_all_pedal_edu_visuals()
         if ev.notation_view:
             ev.notation_view.sync_to_ql(steps[edu.piece_step_idx].get("ql", 0.0), state="flowing", force=True)
-        ev.lbl_edu_title.setText(f"🌊 Akıcı Eşlik: {edu.piece_data['title']}")
-        ev.lbl_edu_prompt.setText("👉 Nota kağıdındaki imleci ve sarı tuşları takip ederek eşlik edin!")
+        ev.lbl_edu_title.setText(f"🌊 Flowing Accompaniment: {edu.piece_data['title']}")
+        ev.lbl_edu_prompt.setText("👉 Follow the notation cursor and yellow keys to play along!")
         ev.lbl_edu_prompt.setStyleSheet("font-weight: bold; color: #06d6a0; padding: 2px;")
         edu.edu_hold_timer.start()
 
@@ -87,8 +89,8 @@ class PiecePracticeRunner:
                 edu.edu_stats["completed"] += 1
                 edu.update_edu_score_label()
                 bumped = edu.apply_auto_speed_trainer_bump()
-                spd_msg = f" (🚀 Yeni Hız: %{bumped})" if bumped else ""
-                ev.lbl_edu_prompt.setText(f"🔁 A-B Döngüsü Tamamlandı! Başa (Adım {idx_a + 1}) sarılıyor...{spd_msg}")
+                spd_msg = f" (🚀 New Speed: {bumped}%)" if bumped else ""
+                ev.lbl_edu_prompt.setText(f"🔁 A-B Loop Completed! Rewinding to start (Step {idx_a + 1})...{spd_msg}")
                 edu.piece_step_idx = idx_a
                 edu.schedule_step_timer(260, lambda: self.prepare_current_piece_step(trigger_auto=True))
                 return
@@ -99,9 +101,9 @@ class PiecePracticeRunner:
             bumped = edu.apply_auto_speed_trainer_bump()
             rep = edu.metrics_tracker.build_summary_dict()
             ev.pbar_edu_hold.setValue(100)
-            ev.pbar_edu_hold.setFormat(f"🎉 Not: {rep['grade']} (%{rep['note_acc']:.0f})")
-            spd_msg = f" | 🚀 Hız: %{bumped}" if bumped else ""
-            ev.lbl_edu_prompt.setText(f"🎉 Parça Tamamlandı! Karne Notu: {rep['grade']}{spd_msg}")
+            ev.pbar_edu_hold.setFormat(f"🎉 Grade: {rep['grade']} ({rep['note_acc']:.0f}%)")
+            spd_msg = f" | 🚀 Speed: {bumped}%" if bumped else ""
+            ev.lbl_edu_prompt.setText(f"🎉 Piece Completed! Grade: {rep['grade']}{spd_msg}")
             ev.lbl_edu_prompt.setStyleSheet("font-weight: bold; color: #06d6a0; padding: 2px;")
             edu.piece_step_idx = 0
             edu.perf_ctrl.reset_all_pedal_edu_visuals()
@@ -112,19 +114,19 @@ class PiecePracticeRunner:
         if ev.notation_view:
             ev.notation_view.sync_to_ql(curr_step.get("ql", 0.0), state="target", force=edu.piece_step_idx == 0)
 
-        hand_mode = ev.cmb_edu_hand.currentText()
+        hand_mode = combo_canonical(ev.cmb_edu_hand)
         user_notes, auto_notes = split_step_user_and_auto(curr_step, hand_mode)
         step_pedals_raw = curr_step.get("pedals", {})
-        if "Otomatik Pedal" in ev.cmb_edu_pedal.currentText() and trigger_auto:
+        if "Otomatik Pedal" in combo_canonical(ev.cmb_edu_pedal) and trigger_auto:
             edu.trigger_auto_step_pedals(step_pedals_raw, curr_step.get("pedal_vals", {}))
 
         if not user_notes:
             if auto_notes:
                 edu.trigger_auto_hand_notes(auto_notes, curr_step.get("durs", {}), curr_step.get("vels", {}), speed_ratio)
                 auto_spn = " + ".join(midi_to_spn(n) for n in sorted(auto_notes))
-                ev.lbl_edu_title.setText(f"🎼 {edu.piece_data['title']}  (Adım {edu.piece_step_idx + 1}/{len(steps)})")
-                ev.lbl_edu_notes_list.setText(f"🤖 Karşı El Otomatik Çalıyor: {auto_spn}")
-                ev.lbl_edu_prompt.setText(f"🤖 Otomatik El: {auto_spn}")
+                ev.lbl_edu_title.setText(f"🎼 {edu.piece_data['title']}  (Step {edu.piece_step_idx + 1}/{len(steps)})")
+                ev.lbl_edu_notes_list.setText(f"🤖 Other Hand Auto-Playing: {auto_spn}")
+                ev.lbl_edu_prompt.setText(f"🤖 Auto Hand: {auto_spn}")
                 edu.piano_widget.set_education_highlights(guide=auto_notes, target=set(), correct=set(), wrong=set(), hold_progress={})
             raw_gap = max(0.10, steps[edu.piece_step_idx + 1]["time"] - curr_step["time"]) if (edu.piece_step_idx + 1 < len(steps)) else 0.35
             edu.piece_step_idx += 1
@@ -144,7 +146,7 @@ class PiecePracticeRunner:
                     correct=edu.input_ctrl.pedal_states.get(p_key, False),
                     wrong=False,
                     progress=0.0,
-                    extra_text="Bas",
+                    extra_text=t("library.press_pedal"),
                 )
             else:
                 w.reset_edu()
@@ -158,14 +160,14 @@ class PiecePracticeRunner:
 
         step_pct = int((edu.piece_step_idx / max(1, len(steps))) * 100)
         ev.pbar_edu_hold.setValue(step_pct)
-        ev.pbar_edu_hold.setFormat(f"Adım {edu.piece_step_idx + 1} / {len(steps)} (%{step_pct})")
+        ev.pbar_edu_hold.setFormat(f"Step {edu.piece_step_idx + 1} / {len(steps)} ({step_pct}%)")
         step_fingers = curr_step.get("fingers", {})
         edu.metrics_tracker.mark_step_ready()
-        ev.lbl_edu_title.setText(f"🎼 {edu.piece_data['title']}  (Adım {edu.piece_step_idx + 1} / {len(steps)})")
+        ev.lbl_edu_title.setText(f"🎼 {edu.piece_data['title']}  (Step {edu.piece_step_idx + 1} / {len(steps)})")
         target_spn = format_notes_with_fingers(sorted(user_notes), step_fingers)
-        next_spn = " + ".join(midi_to_spn(n) for n in sorted(next_guide)) if next_guide else "Son Adım"
-        ev.lbl_edu_notes_list.setText(f"🟡 Şimdi Basılacak: {target_spn}   |   🟢 Sonraki Hazırlık (Soluk Yeşil): {next_spn}")
-        ev.lbl_edu_prompt.setText(f"👉 Şimdi Basın: {target_spn}")
+        next_spn = " + ".join(midi_to_spn(n) for n in sorted(next_guide)) if next_guide else "Last Step"
+        ev.lbl_edu_notes_list.setText(f"🟡 Play Now: {target_spn}   |   🟢 Next Up (Pale Green): {next_spn}")
+        ev.lbl_edu_prompt.setText(f"👉 Play Now: {target_spn}")
         ev.lbl_edu_prompt.setStyleSheet("font-weight: bold; color: #ffd166; padding: 2px;")
         edu.piano_widget.set_education_highlights(
             guide=set(),
@@ -203,23 +205,23 @@ class PiecePracticeRunner:
             edu.update_edu_score_label()
             edu.apply_auto_speed_trainer_bump()
             ev.pbar_edu_hold.setValue(100)
-            ev.pbar_edu_hold.setFormat("🎉 Tamamlandı! (%100)")
+            ev.pbar_edu_hold.setFormat("🎉 Completed! (100%)")
             self.start_flowing_accompaniment(reset_pos=True)
             return
 
-        hand_mode = ev.cmb_edu_hand.currentText()
+        hand_mode = combo_canonical(ev.cmb_edu_hand)
         curr_idx, active_targets, next_guide = compute_flowing_frame(steps, piece_now, hand_mode)
         edu.piece_step_idx = curr_idx
         edu.edu_target_chord_set = set(active_targets)
 
         overall_pct = int(min(100.0, (piece_now / max(0.1, total_dur)) * 100))
         ev.pbar_edu_hold.setValue(overall_pct)
-        ev.pbar_edu_hold.setFormat(f"🌊 Akış: %{overall_pct} ({curr_idx + 1}/{len(steps)})")
+        ev.pbar_edu_hold.setFormat(f"🌊 Flow: {overall_pct}% ({curr_idx + 1}/{len(steps)})")
 
         if curr_idx != edu.edu_flow_last_step_idx:
             prev_idx = edu.edu_flow_last_step_idx
             edu.edu_flow_last_step_idx = curr_idx
-            pedal_mode_txt = ev.cmb_edu_pedal.currentText()
+            pedal_mode_txt = combo_canonical(ev.cmb_edu_pedal)
             start_scan = max(0, prev_idx + 1) if (0 <= prev_idx < curr_idx) else curr_idx
             for s_i in range(start_scan, curr_idx + 1):
                 st_auto = steps[s_i]
@@ -234,16 +236,16 @@ class PiecePracticeRunner:
                                 correct=edu.input_ctrl.pedal_states.get(pk, False),
                                 wrong=False,
                                 progress=0.0,
-                                extra_text="Bas",
+                                extra_text=t("library.press_pedal"),
                             )
                         else:
                             pw.reset_edu()
                 _, auto_n = split_step_user_and_auto(st_auto, hand_mode)
                 if auto_n:
                     edu.trigger_auto_hand_notes(auto_n, st_auto.get("durs", {}), st_auto.get("vels", {}), speed_ratio)
-            now_str = " + ".join(midi_to_spn(n) for n in sorted(active_targets)) if active_targets else "Es"
-            nxt_str = " + ".join(midi_to_spn(n) for n in sorted(next_guide)) if next_guide else "Son"
-            ev.lbl_edu_notes_list.setText(f"🟡 Şimdi: {now_str}   |   🟢 Sıradaki: {nxt_str}")
+            now_str = " + ".join(midi_to_spn(n) for n in sorted(active_targets)) if active_targets else "Rest"
+            nxt_str = " + ".join(midi_to_spn(n) for n in sorted(next_guide)) if next_guide else "End"
+            ev.lbl_edu_notes_list.setText(f"🟡 Now: {now_str}   |   🟢 Next: {nxt_str}")
             if ev.notation_view:
                 ev.notation_view.sync_to_ql(steps[curr_idx].get("ql", 0.0), state="flowing")
 

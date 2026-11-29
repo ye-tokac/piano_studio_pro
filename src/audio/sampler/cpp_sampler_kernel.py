@@ -25,7 +25,7 @@ def get_native_samplerate(device: Any = None) -> int:
         if sr in (44100, 48000, 88200, 96000):
             return sr
     except Exception as exc:
-        logger.info(f"Ses aygıtı örneklem hızı okunamadı, varsayılan kullanılacak: {exc}")
+        logger.info(f"Failed to read audio device sample rate, using default: {exc}")
     return 48000 if IS_LINUX else 44100
 
 
@@ -109,9 +109,9 @@ def get_or_compile_sampler_cpp() -> Optional[ctypes.CDLL]:
         if os.path.exists(so_path):
             _GLOBAL_SAMPLER_LIB = ctypes.CDLL(so_path)
             _bind_sampler_signatures(_GLOBAL_SAMPLER_LIB)
-            logger.info("Saf C++ Stereo Multi-Sample Oynatıcı (4-nokta Hermite) yüklendi.")
+            logger.info("Pure C++ Stereo Multi-Sample Player (4-point Hermite) loaded.")
     except Exception as exc:
-        logger.warn(f"C++ Multi-Sample DSP derlenemedi, NumPy yedeği kullanılacak: {exc}")
+        logger.warn(f"Failed to compile C++ Multi-Sample DSP, using NumPy fallback: {exc}")
         _GLOBAL_SAMPLER_LIB = None
     return _GLOBAL_SAMPLER_LIB
 

@@ -21,6 +21,7 @@ from src.midi.recorder import (
     write_smf_to_disk,
 )
 from src.utils.constants import PIECES_DIR, RECORDINGS_DIR
+from src.utils.i18n import t
 from src.utils.logger import logger
 
 
@@ -100,12 +101,12 @@ class PerformanceController:
             self.metronome.bpm = pv.spn_bpm.value()
             self.metronome.start()
             self.metro_ui_timer.start(40)
-            pv.btn_metro_toggle.setText("Metronomu Durdur")
+            pv.btn_metro_toggle.setText(t("ctrl.metro_stop"))
         else:
             self.metro_ui_timer.stop()
             self.metronome.stop()
-            pv.btn_metro_toggle.setText("Metronomu Başlat")
-            pv.lbl_metro_beat.setText("Vuruş: -")
+            pv.btn_metro_toggle.setText(t("perf.metro_start"))
+            pv.lbl_metro_beat.setText(t("perf.beat_empty"))
         self._clear_focus_cb()
 
     def on_bpm_changed(self, val: int) -> None:
@@ -118,7 +119,7 @@ class PerformanceController:
     def poll_metronome_beat(self) -> None:
         if self.metronome.stream is not None:
             self.performance_view.lbl_metro_beat.setText(
-                f"Vuruş: {self.metronome.current_beat} / {self.metronome.beats_per_bar}"
+                t("ctrl.metro_beat", beat=self.metronome.current_beat, total=self.metronome.beats_per_bar)
             )
 
     # --- Oynatma Pedal Barları & İmleç Takibi ---
@@ -166,7 +167,7 @@ class PerformanceController:
             if self.edu_ctrl is not None and self.edu_ctrl.edu_preview_playing:
                 pct = int(((curr_idx + 1) / max(1, total_pts)) * 100)
                 self.education_view.pbar_edu_hold.setValue(pct)
-                self.education_view.pbar_edu_hold.setFormat(f"🔊 Dinleniyor: {curr_idx + 1}/{total_pts} (%{pct})")
+                self.education_view.pbar_edu_hold.setFormat(f"🔊 Previewing: {curr_idx + 1}/{total_pts} ({pct}%)")
 
         if self.top_bar is not None:
             for p_key, w in self.top_bar.lbl_pedals.items():
@@ -182,9 +183,9 @@ class PerformanceController:
     def open_external_file_in_performance(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self.parent,
-            "MIDI veya MusicXML Dosyası Aç",
+            "Open MIDI or MusicXML File",
             PIECES_DIR,
-            "Desteklenen Dosyalar (*.mid *.midi *.xml *.musicxml *.mxl)",
+            "Supported Files (*.mid *.midi *.xml *.musicxml *.mxl)",
         )
         if not path:
             self._clear_focus_cb()
@@ -197,7 +198,7 @@ class PerformanceController:
             try:
                 shutil.copy2(path, dst)
             except OSError as exc:
-                logger.warn(f"Harici dosya kopyalanamadı, kaynak yol kullanılıyor: {exc}")
+                logger.warn(f"Could not copy external file, using source path: {exc}")
                 dst = path
         self.refresh_recordings_list_ui(select_filename=os.path.basename(dst))
         self.on_recording_selected_from_list()
@@ -228,20 +229,20 @@ class PerformanceController:
             return
 
         fname = os.path.basename(fpath)
-        self.performance_view.lbl_rec_status.setText(f"⏳ Çözümleniyor: {fname}...")
+        self.performance_view.lbl_rec_status.setText(f"⏳ Parsing: {fname}...")
         if self._rec_loader_thread is not None:
             try:
                 self._rec_loader_thread.piece_ready.disconnect()
                 self._rec_loader_thread.piece_error.disconnect()
             except (RuntimeError, TypeError) as exc:
-                logger.info(f"Kayıt yükleyici sinyal ayrımı atlandı: {exc}")
+                logger.info(f"Recording loader signal disconnect skipped: {exc}")
             if self._rec_loader_thread.isRunning():
                 try:
                     self._rec_loader_thread.cancel()
                     self._rec_loader_thread.quit()
                     self._rec_loader_thread.wait(100)
                 except RuntimeError as exc:
-                    logger.info(f"Kayıt yükleyici iş parçacığı durdurma uyarısı: {exc}")
+                    logger.info(f"Recording loader thread stop warning: {exc}")
 
         self._rec_load_token += 1
         current_token = self._rec_load_token
@@ -251,13 +252,13 @@ class PerformanceController:
             if self._rec_load_token != tok:
                 return
             self.recorded_events = parsed.get("events", [])
-            self.performance_view.lbl_rec_status.setText(f"Hazır: {os.path.basename(p)} ({len(self.recorded_events)} olay)")
+            self.performance_view.lbl_rec_status.setText(f"Ready: {os.path.basename(p)} ({len(self.recorded_events)} events)")
 
         def on_fail(err: str, p: str = fpath, tok: int = current_token) -> None:
             if self._rec_load_token != tok:
                 return
-            logger.error(f"Dosya Okuma Hatası: {err}")
-            self.performance_view.lbl_rec_status.setText(f"Okuma hatası: {os.path.basename(p)}")
+            logger.error(f"File Read Error: {err}")
+            self.performance_view.lbl_rec_status.setText(f"Read error: {os.path.basename(p)}")
 
         thread.piece_ready.connect(on_done)
         thread.piece_error.connect(on_fail)
@@ -277,7 +278,7 @@ class PerformanceController:
             pv.inp_rec_name.clear()
             self.refresh_recordings_list_ui(select_filename=safe_fname)
         except Exception as exc:
-            QMessageBox.warning(self.parent, "Hata", f"Hata: {exc}")
+            QMessageBox.warning(self.parent, "Error", f"Error: {exc}")
         self._clear_focus_cb()
 
     def delete_selected_recording(self) -> None:
@@ -289,7 +290,7 @@ class PerformanceController:
         if delete_recording_file(fpath):
             self.recorded_events.clear()
             self.refresh_recordings_list_ui()
-            pv.lbl_rec_status.setText("Dosya silindi.")
+            pv.lbl_rec_status.setText("File deleted.")
         self._clear_focus_cb()
 
     def write_smf_to_disk(self, filepath: str) -> None:
@@ -308,28 +309,28 @@ class PerformanceController:
                         {"time": 0.0, "type": "cc", "cc": p_cfg["cc"], "val": p_cfg["val_on"] if is_on else p_cfg["val_off"]}
                     )
             self.is_recording = True
-            pv.btn_rec.setText("■ Kaydı Bitir")
-            pv.lbl_rec_status.setText("🔴 SMF Formatında Kayıt alınıyor...")
+            pv.btn_rec.setText("■ Stop Recording")
+            pv.lbl_rec_status.setText("🔴 Recording in SMF format...")
         else:
             self.is_recording = False
-            pv.btn_rec.setText("● Yeni Kayıt")
+            pv.btn_rec.setText("● New Recording")
             if any(e["type"] == "note_on" for e in self.recorded_events):
                 end_time = time.perf_counter() - self.record_start_time
                 for n in range(21, 109):
                     if n in self.piano_widget.active_notes:
                         self.recorded_events.append({"time": end_time, "type": "note_off", "note": n, "vel": 0})
                 custom_title = pv.inp_rec_name.text().strip()
-                raw = custom_title if custom_title else f"Kayit_{datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}"
+                raw = custom_title if custom_title else f"Recording_{datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}"
                 safe_fname = "".join(c for c in raw if c.isalnum() or c in (" ", "_", "-")).strip() + ".mid"
                 try:
                     self.write_smf_to_disk(os.path.join(RECORDINGS_DIR, safe_fname))
                     pv.inp_rec_name.clear()
                     self.refresh_recordings_list_ui(select_filename=safe_fname)
-                    pv.lbl_rec_status.setText(f"SMF Olarak Kaydedildi: {safe_fname}")
+                    pv.lbl_rec_status.setText(f"Saved as SMF: {safe_fname}")
                 except Exception as exc:
-                    logger.error(f"SMF Yazma Hatası: {exc}")
+                    logger.error(f"SMF Write Error: {exc}")
             else:
-                pv.lbl_rec_status.setText("Kayıt iptal edildi.")
+                pv.lbl_rec_status.setText("Recording cancelled.")
         self._clear_focus_cb()
 
     def play_recorded(self) -> None:
@@ -343,8 +344,8 @@ class PerformanceController:
         pct = int(speed_ratio * 100)
         self.perf_playback_paused = False
         self.perf_playback_offset_sec = 0.0
-        self.performance_view.btn_pause_perf.setText("⏸ Duraklat")
-        self.performance_view.lbl_rec_status.setText(f"▶ Oynatılıyor (Tempo: %{pct})...")
+        self.performance_view.btn_pause_perf.setText("⏸ Pause")
+        self.performance_view.lbl_rec_status.setText(f"▶ Playing (Tempo: {pct}%)...")
         self.start_pedal_bars_for_playback(self.recorded_events, speed_ratio, start_offset=0.0)
         self.sequencer.start_playback(self.recorded_events, speed_ratio=speed_ratio, start_offset=0.0)
         self._clear_focus_cb()
@@ -358,11 +359,11 @@ class PerformanceController:
         self.perf_playback_paused = False
         self.perf_playback_offset_sec = 0.0
         if self.education_view is not None:
-            self.education_view.btn_edu_preview.setText("🔊 Örnek Dinle")
-            self.education_view.btn_edu_pause.setText("⏸️ Duraklat")
+            self.education_view.btn_edu_preview.setText("🔊 Preview")
+            self.education_view.btn_edu_pause.setText("⏸️ Pause")
         if self.performance_view is not None:
-            self.performance_view.btn_pause_perf.setText("⏸ Duraklat")
-            self.performance_view.lbl_rec_status.setText("■ Durduruldu.")
+            self.performance_view.btn_pause_perf.setText("⏸ Pause")
+            self.performance_view.lbl_rec_status.setText("■ Stopped.")
         self._clean_hanging_voices_cb()
         self.reset_all_pedal_edu_visuals()
         self._clear_focus_cb()
@@ -377,13 +378,13 @@ class PerformanceController:
         self.perf_playback_paused = False
         self.perf_playback_offset_sec = 0.0
         if self.performance_view is not None:
-            self.performance_view.btn_pause_perf.setText("⏸ Duraklat")
-            self.performance_view.lbl_rec_status.setText("Oynatma tamamlandı.")
+            self.performance_view.btn_pause_perf.setText("⏸ Pause")
+            self.performance_view.lbl_rec_status.setText("Playback finished.")
         if self.edu_ctrl is not None and self.edu_ctrl.edu_preview_playing:
             self.edu_ctrl.edu_preview_playing = False
             self.edu_ctrl.edu_preview_paused = False
             self.edu_ctrl.edu_preview_offset_sec = 0.0
             self.edu_ctrl.piece_step_idx = 0
             if self.education_view is not None:
-                self.education_view.btn_edu_preview.setText("🔊 Örnek Dinle")
-                self.education_view.btn_edu_pause.setText("⏸️ Duraklat")
+                self.education_view.btn_edu_preview.setText("🔊 Preview")
+                self.education_view.btn_edu_pause.setText("⏸️ Pause")

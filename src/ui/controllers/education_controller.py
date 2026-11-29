@@ -11,6 +11,14 @@ from src.education.metrics import PerformanceMetricsTracker
 from src.ui.controllers.education_input_evaluator import EducationInputEvaluator
 from src.ui.controllers.exercise_setup_runner import ExerciseSetupRunner
 from src.ui.controllers.piece_practice_runner import PiecePracticeRunner
+from src.utils.edu_options import (
+    EDU_CHORD_DIR_OPTIONS,
+    EDU_SCALE_DIR_OPTIONS,
+    combo_canonical,
+    populate_combo_options,
+    populate_theory_combo,
+)
+from src.utils.i18n import t
 from src.utils.music_theory import CHORDS_DICT, SCALES_DICT
 
 
@@ -116,8 +124,8 @@ class EducationController:
         self.edu_preview_playing = False
         self.edu_preview_paused = False
         if self.education_view is not None:
-            self.education_view.btn_edu_preview.setText("🔊 Örnek Dinle")
-            self.education_view.btn_edu_pause.setText("⏸️ Duraklat")
+            self.education_view.btn_edu_preview.setText("🔊 Preview")
+            self.education_view.btn_edu_pause.setText("⏸️ Pause")
 
     def schedule_step_timer(self, delay_ms: int, callback: Callable[[], None]) -> None:
         self.auto_hand_scheduler.schedule_step_callback(delay_ms, callback)
@@ -190,7 +198,7 @@ class EducationController:
     def _recalculate_active_step_tempo(self) -> None:
         if not self.edu_active:
             return
-        mode_txt = self.education_view.cmb_edu_mode.currentText()
+        mode_txt = combo_canonical(self.education_view.cmb_edu_mode)
         if "Parça Çalışması: Akıcı Eşlik" in mode_txt:
             self.start_flowing_accompaniment(reset_pos=False)
         elif "Parça Çalışması: Beklemeli" in mode_txt:
@@ -216,7 +224,7 @@ class EducationController:
     def reset_edu_stats(self) -> None:
         self.edu_stats = {"completed": 0, "errors": 0, "streak": 0}
         self.metrics_tracker.reset()
-        self.education_view.lbl_edu_metrics.setText("⏱️ Ritim: --- | 💥 Dinamik: ---")
+        self.education_view.lbl_edu_metrics.setText("⏱️ Rhythm: --- | 💥 Dynamics: ---")
         self.update_edu_score_label()
         self._clear_focus_cb()
 
@@ -259,22 +267,10 @@ class EducationController:
             ev.lbl_midi_warning.setVisible(False)
             if ev.notation_view:
                 ev.notation_view.set_ab_loop_highlight(False, 0.0, 0.0)
-            for cmb, items in (
-                (ev.cmb_edu_type, list(CHORDS_DICT.keys()) if is_chord else list(SCALES_DICT.keys())),
-                (
-                    ev.cmb_edu_dir,
-                    ["Kök Durumu (Root Position)", "1. Çevrim (1st Inversion)", "2. Çevrim (2nd Inversion)"]
-                    if is_chord
-                    else ["Çıkıcı ve İnici (Tam)", "Yalnızca Çıkıcı (Ascending)", "Yalnızca İnici (Descending)"],
-                ),
-            ):
-                prev = cmb.currentText()
-                cmb.blockSignals(True)
-                cmb.clear()
-                cmb.addItems(items)
-                if prev in items:
-                    cmb.setCurrentText(prev)
-                cmb.blockSignals(False)
+            populate_theory_combo(
+                ev.cmb_edu_type, list(CHORDS_DICT.keys()) if is_chord else list(SCALES_DICT.keys())
+            )
+            populate_combo_options(ev.cmb_edu_dir, EDU_CHORD_DIR_OPTIONS if is_chord else EDU_SCALE_DIR_OPTIONS)
             if not self.edu_active and not is_ear:
                 self.refresh_scale_chord_notation_preview()
         else:
@@ -297,9 +293,9 @@ class EducationController:
         self.edu_active = checked
         if checked:
             self._stop_preview_cleanly()
-            ev.btn_edu_toggle.setText("⏹️ Eğitimi Durdur")
+            ev.btn_edu_toggle.setText(t("ctrl.edu_stop"))
             ev.btn_edu_toggle.setStyleSheet("background-color: #06d6a0; color: #000; font-weight: bold;")
-            self.setup_edu_exercise(force_new_random="Rastgele" in ev.cmb_edu_mode.currentText())
+            self.setup_edu_exercise(force_new_random="Rastgele" in combo_canonical(ev.cmb_edu_mode))
         else:
             self.edu_flow_active = False
             self.edu_flow_paused = False
@@ -310,14 +306,14 @@ class EducationController:
                 self.sequencer.stop_playback(reset_pause=True)
             self.clean_all_hanging_voices()
             self.perf_ctrl.reset_all_pedal_edu_visuals()
-            ev.btn_edu_toggle.setText("🎓 Eğitimi Başlat")
+            ev.btn_edu_toggle.setText(t("edu.start"))
             ev.btn_edu_toggle.setStyleSheet("font-weight: bold;")
-            ev.btn_edu_pause.setText("⏸️ Duraklat")
-            ev.lbl_edu_title.setText("Eğitim Modu Kapalı")
+            ev.btn_edu_pause.setText(t("edu.pause"))
+            ev.lbl_edu_title.setText("Education Mode Off")
             ev.pbar_edu_hold.setValue(0)
-            ev.pbar_edu_hold.setFormat("Kapalı")
-            ev.lbl_edu_prompt.setText("Beklenen: ---")
-            if "Parça Çalışması" not in ev.cmb_edu_mode.currentText():
+            ev.pbar_edu_hold.setFormat("Off")
+            ev.lbl_edu_prompt.setText("Expected: ---")
+            if "Parça Çalışması" not in combo_canonical(ev.cmb_edu_mode):
                 _, seq, _ = self.compute_scale_or_chord()
                 self.piano_widget.set_education_highlights(guide=set(), target=set(), correct=set(seq), wrong=set(), hold_progress={})
             else:
@@ -345,7 +341,7 @@ class EducationController:
         self.clear_step_timers()
         self.perf_ctrl.reset_all_pedal_edu_visuals()
         self.edu_step_target_pedals.clear()
-        mode_txt = self.education_view.cmb_edu_mode.currentText()
+        mode_txt = combo_canonical(self.education_view.cmb_edu_mode)
 
         if "Kulak Eğitimi" in mode_txt:
             self.sequencer.stop_playback(reset_pause=True)
@@ -387,7 +383,7 @@ class EducationController:
         self.piece_runner.tick_flowing_accompaniment()
 
     def _tick_education_hold_timer(self) -> None:
-        if self.edu_active and "Akıcı Eşlik" in self.education_view.cmb_edu_mode.currentText() and self.edu_flow_active:
+        if self.edu_active and "Akıcı Eşlik" in combo_canonical(self.education_view.cmb_edu_mode) and self.edu_flow_active:
             self.piece_runner.tick_flowing_accompaniment()
 
     def process_education_pedal_input(self, p_type: str, is_down: bool, val: int) -> None:
