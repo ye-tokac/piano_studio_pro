@@ -96,17 +96,19 @@ class PerformanceController:
 
     # --- Metronome ---
     def toggle_metronome(self, checked: bool) -> None:
-        pv = self.performance_view
+        tb = self.top_bar
+        if tb is None:
+            return
         if checked:
-            self.metronome.bpm = pv.spn_bpm.value()
+            self.metronome.bpm = tb.spn_bpm.value()
             self.metronome.start()
             self.metro_ui_timer.start(40)
-            pv.btn_metro_toggle.setText(t("ctrl.metro_stop"))
+            tb.btn_metro_toggle.setText(t("top_bar.metro_stop"))
         else:
             self.metro_ui_timer.stop()
             self.metronome.stop()
-            pv.btn_metro_toggle.setText(t("perf.metro_start"))
-            pv.lbl_metro_beat.setText(t("perf.beat_empty"))
+            tb.btn_metro_toggle.setText(t("top_bar.metro_start"))
+            tb.lbl_metro_beat.setText(t("top_bar.metro_beat_empty"))
         self._clear_focus_cb()
 
     def on_bpm_changed(self, val: int) -> None:
@@ -117,9 +119,9 @@ class PerformanceController:
         self._clear_focus_cb()
 
     def poll_metronome_beat(self) -> None:
-        if self.metronome.stream is not None:
-            self.performance_view.lbl_metro_beat.setText(
-                t("ctrl.metro_beat", beat=self.metronome.current_beat, total=self.metronome.beats_per_bar)
+        if self.metronome.stream is not None and self.top_bar is not None:
+            self.top_bar.lbl_metro_beat.setText(
+                t("top_bar.metro_beat", beat=self.metronome.current_beat, total=self.metronome.beats_per_bar)
             )
 
     # --- Playback Pedal Bars & Cursor Tracking ---

@@ -1,8 +1,7 @@
-"""Performance, metronome, and SMF recording/playback view."""
+"""Performance and SMF recording/playback view."""
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QComboBox,
     QFormLayout,
     QFrame,
     QGroupBox,
@@ -23,12 +22,9 @@ from src.utils.i18n import t
 
 
 class PerformanceView(QWidget):
-    """Free-play parameters, built-in metronome, and SMF recording library view."""
+    """Free-play parameters and SMF recording library view."""
 
     profile_params_changed = pyqtSignal()
-    bpm_changed = pyqtSignal(int)
-    signature_changed = pyqtSignal(str)
-    metronome_toggled = pyqtSignal(bool)
     recording_toggled = pyqtSignal(bool)
     open_external_file_requested = pyqtSignal()
     recording_selection_changed = pyqtSignal()
@@ -89,34 +85,6 @@ class PerformanceView(QWidget):
         self.lbl_humanize = QLabel()
         fl_play.addRow(self.lbl_humanize, self.spn_humanize)
         left_col.addWidget(self.grp_play)
-
-        self.grp_metro = QGroupBox()
-        fl_metro = QFormLayout(self.grp_metro)
-        self.spn_bpm = QSpinBox()
-        self.spn_bpm.setRange(30, 300)
-        self.spn_bpm.setValue(120)
-        self.spn_bpm.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        self.spn_bpm.valueChanged.connect(self.bpm_changed.emit)
-        self.lbl_bpm = QLabel()
-        fl_metro.addRow(self.lbl_bpm, self.spn_bpm)
-
-        self.cmb_signature = QComboBox()
-        self.cmb_signature.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.cmb_signature.addItems(["4/4", "3/4", "2/4", "6/8", "5/4", "7/8"])
-        self.cmb_signature.currentTextChanged.connect(self.signature_changed.emit)
-        self.lbl_signature = QLabel()
-        fl_metro.addRow(self.lbl_signature, self.cmb_signature)
-
-        self.btn_metro_toggle = QPushButton()
-        self.btn_metro_toggle.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_metro_toggle.setCheckable(True)
-        self.btn_metro_toggle.clicked.connect(self.metronome_toggled.emit)
-        fl_metro.addRow(self.btn_metro_toggle)
-
-        self.lbl_metro_beat = QLabel()
-        self.lbl_metro_beat.setStyleSheet("font-weight: bold; color: #06d6a0;")
-        fl_metro.addRow(self.lbl_metro_beat)
-        left_col.addWidget(self.grp_metro)
         left_col.addStretch()
         left_scroll.setWidget(left_widget)
 
@@ -216,13 +184,6 @@ class PerformanceView(QWidget):
         self.lbl_transpose.setText(t("perf.transpose"))
         self.lbl_def_vel.setText(t("perf.default_vel"))
         self.lbl_humanize.setText(t("perf.humanize"))
-        self.grp_metro.setTitle(t("perf.metro_group"))
-        self.lbl_bpm.setText(t("perf.bpm"))
-        self.lbl_signature.setText(t("perf.signature"))
-        if not self.btn_metro_toggle.isChecked():
-            self.btn_metro_toggle.setText(t("perf.metro_start"))
-        if "-" in self.lbl_metro_beat.text() or not self.lbl_metro_beat.text():
-            self.lbl_metro_beat.setText(t("perf.beat_empty"))
         self.grp_rec.setTitle(t("perf.rec_group"))
         self.inp_rec_name.setPlaceholderText(t("perf.rec_name_placeholder"))
         if not self.btn_rec.isChecked():

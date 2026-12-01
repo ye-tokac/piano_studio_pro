@@ -18,6 +18,9 @@ def _wire_top_and_sidebar(win: Any) -> None:
     tb.delete_profile_requested.connect(win.profile_ctrl.delete_current_scene_profile)
     tb.reset_default_requested.connect(win.profile_ctrl.reset_current_if_default)
     tb.open_profiles_folder_requested.connect(win.profile_ctrl.open_profiles_folder)
+    tb.bpm_changed.connect(win.perf_ctrl.on_bpm_changed)
+    tb.signature_changed.connect(win.perf_ctrl.on_sig_changed)
+    tb.metronome_toggled.connect(win.perf_ctrl.toggle_metronome)
     tb.scale_delta_requested.connect(win.chrome.adjust_ui_scale)
     tb.scale_value_changed.connect(win.chrome.apply_ui_scale)
     tb.language_changed.connect(win.set_language)
@@ -35,9 +38,6 @@ def _wire_top_and_sidebar(win: Any) -> None:
 def _wire_performance_and_engine(win: Any) -> None:
     pv = win.performance_view
     pv.profile_params_changed.connect(win.profile_ctrl.update_profile_from_ui)
-    pv.bpm_changed.connect(win.perf_ctrl.on_bpm_changed)
-    pv.signature_changed.connect(win.perf_ctrl.on_sig_changed)
-    pv.metronome_toggled.connect(win.perf_ctrl.toggle_metronome)
     pv.recording_toggled.connect(win.perf_ctrl.toggle_recording)
     pv.open_external_file_requested.connect(win.perf_ctrl.open_external_file_in_performance)
     pv.recording_selection_changed.connect(win.perf_ctrl.on_recording_selected_from_list)

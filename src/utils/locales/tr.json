@@ -37,7 +37,13 @@
   },
   "top_bar": {
     "scene": "🎛️ Sahne:",
+    "add_scene_tooltip": "Mevcut ayarları yeni sahne olarak kaydet",
     "new_scene_placeholder": "Yeni sahne adı...",
+    "metro_start": "🥁 Metronom",
+    "metro_stop": "■ Durdur",
+    "metro_tooltip": "Metronomu Başlat / Durdur",
+    "metro_beat_empty": "-/-",
+    "metro_beat": "{beat}/{total}",
     "scale": "🔎 Ölçek:",
     "last_note_empty": "Son: --- | Vel: ---",
     "live_chord_empty": "🎶 Akor: ---"

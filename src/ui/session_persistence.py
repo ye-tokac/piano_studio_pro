@@ -44,6 +44,7 @@ class SessionPersistenceManager:
         workspace_stack: Any,
         tabs: Any,
         current_profile_name: str,
+        top_bar: Any,
         performance_view: Any,
         education_view: Any,
         base_kb_view: Any,
@@ -55,8 +56,9 @@ class SessionPersistenceManager:
             gs["active_workspace_idx"] = int(workspace_stack.currentIndex())
             gs["active_settings_tab_idx"] = int(tabs.currentIndex())
             gs["active_profile_name"] = current_profile_name
-            gs["perf_bpm"] = int(performance_view.spn_bpm.value())
-            gs["perf_signature"] = performance_view.cmb_signature.currentText()
+            if top_bar is not None:
+                gs["perf_bpm"] = int(top_bar.spn_bpm.value())
+                gs["perf_signature"] = top_bar.cmb_signature.currentText()
             if item := performance_view.lst_recordings.currentItem():
                 gs["last_selected_recording"] = item.data(Qt.ItemDataRole.UserRole) or ""
 
@@ -114,10 +116,10 @@ class SessionPersistenceManager:
             if saved_prof in profiles:
                 top_bar.cmb_profile.setCurrentText(saved_prof)
 
-            performance_view.spn_bpm.setValue(int(gs.get("perf_bpm", 120)))
+            top_bar.spn_bpm.setValue(int(gs.get("perf_bpm", 120)))
             sig_txt = gs.get("perf_signature", "4/4")
-            if performance_view.cmb_signature.findText(sig_txt) >= 0:
-                performance_view.cmb_signature.setCurrentText(sig_txt)
+            if top_bar.cmb_signature.findText(sig_txt) >= 0:
+                top_bar.cmb_signature.setCurrentText(sig_txt)
 
             last_rec = gs.get("last_selected_recording", "")
             if last_rec:

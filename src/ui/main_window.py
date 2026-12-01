@@ -222,6 +222,7 @@ class PianoStudioPro(QMainWindow):
             workspace_stack=self.workspace_stack,
             tabs=self.tabs,
             current_profile_name=self.profile_ctrl.current_profile_name,
+            top_bar=self.top_bar,
             performance_view=self.performance_view,
             education_view=self.education_view,
             base_kb_view=self.base_kb_view,

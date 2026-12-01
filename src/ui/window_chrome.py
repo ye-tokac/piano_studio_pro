@@ -97,12 +97,12 @@ class WindowChromeManager:
 
         explicit_defaults = {
             self.top_bar.spn_ui_scale if self.top_bar else None: 100,
+            self.top_bar.spn_bpm if self.top_bar else None: 120,
+            self.top_bar.cmb_signature if self.top_bar else None: "4/4",
             self.performance_view.spn_octave if self.performance_view else None: DEFAULT_PROFILE["octave"],
             self.performance_view.spn_transpose if self.performance_view else None: DEFAULT_PROFILE["transpose"],
             self.performance_view.spn_def_vel if self.performance_view else None: DEFAULT_PROFILE["default_velocity"],
             self.performance_view.spn_humanize if self.performance_view else None: DEFAULT_PROFILE["humanize"],
-            self.performance_view.spn_bpm if self.performance_view else None: 120,
-            self.performance_view.cmb_signature if self.performance_view else None: "4/4",
             self.performance_view.spn_perf_tempo_pct if self.performance_view else None: 100,
             self.education_view.spn_edu_tempo_pct if self.education_view else None: 100,
             self.education_view.cmb_edu_root if self.education_view else None: "C",

@@ -326,7 +326,7 @@ class TestUiWiringHeadless(unittest.TestCase):
             self.assertEqual(win.piano_group.title(), "88-Key Piano (A0 - C8)")
             self.assertIn("Free Play", win.sidebar_view.sidebar_buttons[0].text())
             self.assertIn("Velocity", win.tabs.tabText(0))
-            self.assertIn("Built-in Metronome", win.performance_view.grp_metro.title())
+            self.assertIn("Metronome", win.top_bar.btn_metro_toggle.text())
             self.assertIn("Load Piece", win.waterfall_view.toolbar.btn_load.text())
             self.assertIn("Sound Engine", win.engine_view.routing_panel.grp_engine.title())
             self.assertIn("Enable Computer Keyboard", win.base_kb_view.chk_pc_active.text())
@@ -358,6 +358,52 @@ class TestUiWiringHeadless(unittest.TestCase):
             self.app.processEvents()
         self.assertIn("Stüdyo & Akustik Piyano", win.windowTitle())
         self.assertIn("Serbest Çalım", win.sidebar_view.sidebar_buttons[0].text())
+
+    def test_top_bar_scene_add_popup_and_metronome_wiring(self) -> None:
+        win = self.win
+        tb = win.top_bar
+        pv = win.performance_view
+
+        # Metronome controls must be removed from Free Play and hosted in TopBarView
+        self.assertFalse(hasattr(pv, "grp_metro"))
+        self.assertFalse(hasattr(pv, "spn_bpm"))
+        self.assertFalse(hasattr(pv, "cmb_signature"))
+        self.assertFalse(hasattr(pv, "btn_metro_toggle"))
+
+        self.assertEqual(tb.btn_add_prof.text(), "+")
+        self.assertIsNotNone(tb.scene_add_popup)
+
+        from unittest.mock import patch
+
+        emitted: list[bool] = []
+        cb = lambda: emitted.append(True)
+        tb.save_profile_requested.connect(cb)
+        try:
+            with patch("src.ui.controllers.profile_controller.QMessageBox.information"):
+                tb.inp_new_profile.setText("")
+                tb._submit_new_scene()
+                self.app.processEvents()
+        finally:
+            tb.save_profile_requested.disconnect(cb)
+        self.assertEqual(len(emitted), 1)
+        self.assertFalse(tb.scene_add_popup.isVisible())
+
+        orig_bpm = tb.spn_bpm.value()
+        orig_sig = tb.cmb_signature.currentText()
+        try:
+            tb.spn_bpm.setValue(144)
+            tb.cmb_signature.setCurrentText("6/8")
+            self.app.processEvents()
+            self.assertEqual(win.metronome.bpm, 144)
+            self.assertEqual(win.metronome.beats_per_bar, 6)
+
+            win.save_all_ui_state_to_settings()
+            self.assertEqual(win.global_settings["perf_bpm"], 144)
+            self.assertEqual(win.global_settings["perf_signature"], "6/8")
+        finally:
+            tb.spn_bpm.setValue(orig_bpm)
+            tb.cmb_signature.setCurrentText(orig_sig)
+            self.app.processEvents()
 
 
 if __name__ == "__main__":

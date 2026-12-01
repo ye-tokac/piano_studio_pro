@@ -37,7 +37,13 @@
   },
   "top_bar": {
     "scene": "🎛️ Scene:",
+    "add_scene_tooltip": "Save current settings as a new scene",
     "new_scene_placeholder": "New scene name...",
+    "metro_start": "🥁 Metronome",
+    "metro_stop": "■ Stop",
+    "metro_tooltip": "Start / Stop Metronome",
+    "metro_beat_empty": "-/-",
+    "metro_beat": "{beat}/{total}",
     "scale": "🔎 Scale:",
     "last_note_empty": "Last: --- | Vel: ---",
     "live_chord_empty": "🎶 Chord: ---"

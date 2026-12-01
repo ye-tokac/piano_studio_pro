@@ -78,11 +78,11 @@
 - `src/ui/views/engine_studio_view.py`: Audio Engine & Effects Studio tab (left routing + right Multi-Sample/FX sub-tabs).
 - `src/ui/views/fx_rack_panel.py`: Spotify Pedalboard effect graphs and declarative slider/switch rack panel.
 - `src/ui/views/midi_calibration_view.py`: Hardware MIDI input, 5-level calibration, and interactive velocity curve view.
-- `src/ui/views/performance_view.py`: Performance, metronome, and SMF recording/playback view.
+- `src/ui/views/performance_view.py`: Performance and SMF recording/playback view.
 - `src/ui/views/profile_velocity_view.py`: Velocity rules and per-profile custom key/chord mapping tab view.
 - `src/ui/views/sampler_settings_panel.py`: Multi-Sample piano engine real-time tone, envelope, and stereo perspective settings panel.
 - `src/ui/views/sidebar.py`: Left workspace mode navigation menu (Sidebar).
-- `src/ui/views/top_bar.py`: Top status, scene profile, UI scale, and 3-pedal indicator bar.
+- `src/ui/views/top_bar.py`: Top status, scene profile, metronome, UI scale, and 3-pedal indicator bar.
 - `src/ui/views/waterfall_toolbar.py`: Top toolbar, A-B loop bar, and timeline progress bar for the Waterfall view.
 - `src/ui/views/waterfall_view.py`: Waterfall flow and rhythm practice view (zero reverse dependencies).
 
@@ -854,11 +854,11 @@
   - `retranslate_ui() -> None`
 
 ### `src/ui/views/performance_view.py`
-> Performance, metronome, and SMF recording/playback view.
+> Performance and SMF recording/playback view.
 
 #### `class PerformanceView(QWidget)`
-*Free-play parameters, built-in metronome, and SMF recording library view.*
-- **Signals:** `profile_params_changed()`, `bpm_changed(int)`, `signature_changed(str)`, `metronome_toggled(bool)`, `recording_toggled(bool)`, `open_external_file_requested()`, `recording_selection_changed()`, `play_requested()`, `pause_requested()`, `stop_requested()`, `tempo_pct_changed(int)`, `rename_recording_requested()`, `delete_recording_requested()`, `export_wav_smart_requested()`, `export_wav_live_requested()`
+*Free-play parameters and SMF recording library view.*
+- **Signals:** `profile_params_changed()`, `recording_toggled(bool)`, `open_external_file_requested()`, `recording_selection_changed()`, `play_requested()`, `pause_requested()`, `stop_requested()`, `tempo_pct_changed(int)`, `rename_recording_requested()`, `delete_recording_requested()`, `export_wav_smart_requested()`, `export_wav_live_requested()`
 - **Methods:**
   - `__init__(parent: QWidget = None) -> None`
   - `retranslate_ui() -> None`
@@ -895,11 +895,11 @@
   - `retranslate_ui() -> None`
 
 ### `src/ui/views/top_bar.py`
-> Top status, scene profile, UI scale, and 3-pedal indicator bar.
+> Top status, scene profile, metronome, UI scale, and 3-pedal indicator bar.
 
 #### `class TopBarView(QWidget)`
-*Scene profile selector, UI scale, last note/chord readout, and 3 pedal indicators.*
-- **Signals:** `profile_changed(str)`, `save_profile_requested()`, `delete_profile_requested()`, `reset_default_requested()`, `open_profiles_folder_requested()`, `scale_delta_requested(int)`, `scale_value_changed(int)`, `language_changed(str)`
+*Scene profile selector, metronome, UI scale, last note/chord readout, and 3 pedal indicators.*
+- **Signals:** `profile_changed(str)`, `save_profile_requested()`, `delete_profile_requested()`, `reset_default_requested()`, `open_profiles_folder_requested()`, `bpm_changed(int)`, `signature_changed(str)`, `metronome_toggled(bool)`, `scale_delta_requested(int)`, `scale_value_changed(int)`, `language_changed(str)`
 - **Methods:**
   - `__init__(profiles: List[str], initial_scale_pct: int = 100, initial_language: str = 'tr', parent: QWidget = None) -> None`
   - `retranslate_ui() -> None`
@@ -1291,7 +1291,7 @@
 - **Methods:**
   - `__init__(global_settings: Dict[str, Any], save_settings_cb: Callable[[], None]) -> None`
   - `save_splitter_states(main_splitter: Any, horizontal_main_splitter: Any, education_view: Any) -> None`
-  - `save_ui_state(*, workspace_stack: Any, tabs: Any, current_profile_name: str, performance_view: Any, education_view: Any, base_kb_view: Any, waterfall_view: Any, chrome: Any) -> None`
+  - `save_ui_state(*, workspace_stack: Any, tabs: Any, current_profile_name: str, top_bar: Any, performance_view: Any, education_view: Any, base_kb_view: Any, waterfall_view: Any, chrome: Any) -> None`
   - `restore_session_state(*, profiles: list, top_bar: Any, performance_view: Any, education_view: Any, base_kb_view: Any, waterfall_view: Any, sidebar_view: Any, tabs: Any, get_note_tolerance_ms_cb: Callable[[], int], apply_ab_state_cb: Callable[[ABLoopState], None], on_edu_mode_changed_cb: Callable[[str], None], load_piece_async_cb: Callable[[str], None], refresh_scale_preview_cb: Callable[[], None], switch_workspace_cb: Callable[[int], None]) -> None`
 
 ### `src/ui/signal_wiring.py`
