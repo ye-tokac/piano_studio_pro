@@ -1,4 +1,4 @@
-"""SFZ Motoru (sfizz_jack) sesini yakalayıp Pedalboard efekt zincirinden geçiren köprü."""
+"""Bridge that captures SFZ Engine (sfizz_jack) audio and routes it through the Pedalboard effect chain."""
 
 from collections import deque
 import os
@@ -17,9 +17,10 @@ from src.utils.logger import logger
 
 class SfizzPedalboardBridge:
     """
-    SFZ Motoru (sfizz_jack) aktifken PipeWire/PulseAudio sanal ses lavabosu (null-sink)
-    veya JACK portları üzerinden sfizz sesini 100% izole yakalayıp Spotify Pedalboard
-    efekt zincirinden geçirerek gerçek ses çıkışına veren köprü.
+    Bridge that captures sfizz audio with 100% isolation via a PipeWire/PulseAudio
+    virtual null-sink or JACK ports when the SFZ Engine (sfizz_jack) is active,
+    processes it through the Spotify Pedalboard effect chain, and sends it to the
+    physical audio output.
     """
 
     SINK_NAME: str = "PianoStudioPro_SFZ_FX_Sink"
@@ -60,7 +61,7 @@ class SfizzPedalboardBridge:
             self._recorded_chunks = list(value)
 
     def stop_recording(self) -> list[np.ndarray]:
-        """Ses kaydını durdurur, kuyruktaki blokları aktarır ve kaydedilen listeyi döndürür."""
+        """Stops audio recording, drains queued blocks, and returns the recorded list."""
         self.recording_audio = False
         self._drain_recorded_queue()
         return self._recorded_chunks
@@ -137,7 +138,7 @@ class SfizzPedalboardBridge:
                 break
 
     def _sd_callback(self, indata: Any, outdata: Any, frames: int, _time_info: Any, _status: Any) -> None:
-        # perf-hotpath: gerçek zamanlı ses akışı callback'i (kilit ve dosya I/O yasak)
+        # perf-hotpath: real-time audio stream callback (no locks or file I/O)
         if indata is None or frames <= 0:
             outdata.fill(0)
             return
@@ -150,7 +151,7 @@ class SfizzPedalboardBridge:
             self._recorded_queue.append(outdata.copy())
 
     def _try_start_pulse_pipe(self, pa_sink: Optional[str]) -> bool:
-        """Linux üzerinde parec/pacat boru hattı ile düşük gecikmeli FX köprüsünü başlatır."""
+        """Starts the low-latency FX bridge on Linux using a parec/pacat pipeline."""
         if not (shutil.which("parec") and shutil.which("pacat")):
             return False
         try:

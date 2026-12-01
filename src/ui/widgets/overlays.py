@@ -1,4 +1,4 @@
-"""Yükleme katmanı (AsyncLoadingOverlay), açılış ekranı (Splash) ve kayar panel (DockableSlidePanel)."""
+"""Loading overlay (AsyncLoadingOverlay), startup splash screen, and dockable slide panel (DockableSlidePanel)."""
 
 from typing import Any, Callable, Optional
 
@@ -17,7 +17,7 @@ _PROGRESS_BAR_STYLE: str = (
 
 
 class AsyncLoadingOverlay(QWidget):
-    """MusicXML, MXL ve MIDI dosyaları arka planda çözümlenirken gösterilen yükleme ekranı."""
+    """Loading overlay shown while MusicXML, MXL, and MIDI files are parsed in the background."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -71,7 +71,7 @@ class AsyncLoadingOverlay(QWidget):
 
 
 class StudioStartupSplashScreen(QWidget):
-    """Piyano stüdyosu açılış yükleme ekranı."""
+    """Piano studio startup loading splash screen."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -122,7 +122,7 @@ class StudioStartupSplashScreen(QWidget):
     def set_progress(self, val: int, message: str = "") -> None:
         self.pbar.setValue(int(val))
         if message:
-            self.lbl_status.setText(f"{message} (%{int(val)})")
+            self.lbl_status.setText(f"{message} ({int(val)}%)")
         QApplication.processEvents()
 
     def finish(self, win: Optional[QWidget]) -> None:
@@ -136,7 +136,7 @@ class StudioStartupSplashScreen(QWidget):
 
 
 class DockableSlidePanel(QObject):
-    """Normal ve tam ekran modlarında gizleme, sabitleme ve kayarak açılma sağlayan panel kontrolcüsü."""
+    """Panel controller providing hide, pin, and slide-out behavior in normal and fullscreen modes."""
 
     def __init__(
         self, target_widget: QWidget, dock_container: Any, dock_type: str, dock_index: int,
@@ -214,7 +214,7 @@ class DockableSlidePanel(QObject):
             try:
                 self.on_pin_changed(pinned)
             except Exception as exc:
-                logger.info(f"Panel pin callback uyarısı: {exc}")
+                logger.info(f"Panel pin callback warning: {exc}")
 
     def slide_in(self) -> None:
         if self.is_pinned or self.is_open:

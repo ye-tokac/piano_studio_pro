@@ -1,4 +1,4 @@
-"""Spotify Pedalboard Stüdyo Efekt Zinciri (Fiziksel Piyano Motoru ve SFZ Ortak DSP)."""
+"""Spotify Pedalboard Studio Effect Chain (shared DSP for Physical Piano Engine and SFZ)."""
 
 import threading
 from typing import Any, Optional
@@ -17,8 +17,8 @@ except ImportError:
 
 class PedalboardMasterRack:
     """
-    Hem Fiziksel Piyano Motoru hem de SFZ (sfizz) ses akışı için gerçek zamanlı ve
-    çevrimdışı (WAV dışa aktarım) Spotify Pedalboard Stüdyo Efekt Zinciri.
+    Real-time and offline (WAV export) Spotify Pedalboard Studio Effect Chain
+    for both the Physical Piano Engine and SFZ (sfizz) audio streams.
     """
 
     def __init__(self, sr: int = 48000) -> None:
@@ -37,7 +37,7 @@ class PedalboardMasterRack:
         self._rebuild_board()
 
     def set_samplerate(self, sr: int) -> None:
-        """Örneklem hızı değiştiğinde filtre sınırlarını yeniden hesaplar."""
+        """Recalculates filter boundaries when the sample rate changes."""
         with self._lock:
             new_sr = int(sr)
             if new_sr != self.sr:
@@ -45,13 +45,13 @@ class PedalboardMasterRack:
                 self._rebuild_board_locked()
 
     def update_params(self, new_params: dict[str, Any]) -> None:
-        """Efekt parametrelerini günceller ve Pedalboard zincirini yeniden kurar."""
+        """Updates effect parameters and rebuilds the Pedalboard chain."""
         with self._lock:
             self.params.update(new_params)
             self._rebuild_board_locked()
 
     def _build_eq_plugins(self, p: dict[str, Any]) -> list[Any]:
-        """6-Bant parametrik stüdyo EQ ve HPF/LPF filtrelerini oluşturur."""
+        """Creates the 6-band parametric studio EQ and HPF/LPF filters."""
         if not int(p.get("eq_enable", 1)):
             return []
         plugins: list[Any] = []
@@ -77,7 +77,7 @@ class PedalboardMasterRack:
         return plugins
 
     def _build_dynamics_and_drive(self, p: dict[str, Any], plugins: list[Any]) -> tuple[Optional[Any], float]:
-        """Kompresör ve paralel harmonik sıcaklık (tube saturation) zincirini kurar."""
+        """Builds the compressor and parallel harmonic warmth (tube saturation) chain."""
         if int(p.get("comp_enable", 1)):
             c_ratio = float(np.clip(p.get("comp_ratio", 25) / 10.0, 1.0, 20.0))
             if c_ratio > 1.05:
@@ -101,7 +101,7 @@ class PedalboardMasterRack:
 
     @staticmethod
     def _build_modulation_and_delay(p: dict[str, Any]) -> list[Any]:
-        """Chorus, Phaser ve Delay efektlerini oluşturur."""
+        """Creates Chorus, Phaser, and Delay effects."""
         plugins: list[Any] = []
         if int(p.get("chorus_enable", 0)) and (ch_mix := float(np.clip(p.get("chorus_mix", 18) / 100.0, 0.0, 1.0))) > 0.005:
             plugins.append(pb.Chorus(
@@ -128,14 +128,14 @@ class PedalboardMasterRack:
         return plugins
 
     def _build_reverb_send(self, p: dict[str, Any]) -> tuple[Optional[Any], float, float]:
-        """Abbey Road tekniğiyle bant-filtreli (180 Hz–4.2 kHz) paralel Reverb send'i kurar."""
+        """Builds a band-filtered (180 Hz–4.2 kHz) parallel Reverb send using the Abbey Road technique."""
         if not int(p.get("reverb_enable", 1)):
             return None, 0.0, 1.0
         wet_lvl = float(np.clip(p.get("reverb_wet_level", 16) / 100.0, 0.0, 1.0))
         dry_lvl = float(np.clip(p.get("reverb_dry_level", 100) / 100.0, 0.0, 1.0))
         if wet_lvl <= 0.002 and dry_lvl >= 0.999:
             return None, 0.0, 1.0
-        # Kuru sinyale dokunmadan yalnızca ıslak yankı yolundaki alt çamuru ve üst metalik comb-filter çınlamasını kes
+        # Cut low-end mud and upper metallic comb-filter ringing only in the wet reverb path without touching the dry signal
         rev_board = pb.Pedalboard([
             pb.HighpassFilter(cutoff_frequency_hz=180.0),
             pb.Reverb(
@@ -152,7 +152,7 @@ class PedalboardMasterRack:
 
     @staticmethod
     def _build_master_output_stage(p: dict[str, Any]) -> list[Any]:
-        """Çıkış kazancı, isteğe bağlı kırpıcı ve şeffaf (unity-gain) Master Limiter ekler."""
+        """Adds output gain, optional clipper, and transparent (unity-gain) Master Limiter."""
         plugins: list[Any] = []
         out_gain_db = float(np.clip(p.get("fx_output_gain_db", 0) / 10.0, -30.0, 24.0))
         if abs(out_gain_db) > 0.05:
@@ -163,7 +163,7 @@ class PedalboardMasterRack:
         if int(p.get("limiter_enable", 1)):
             lim_db = float(np.clip(p.get("limiter_threshold_db", -10) / 10.0, -24.0, 0.0))
             lim_rel = float(np.clip(p.get("limiter_release_ms", 60), 10.0, 1000.0))
-            # pb.Limiter sabit +3.75 dB + |threshold| gizli makeup gain eklediği için unity-gain peak limiter kullanılır
+            # Use a unity-gain peak limiter because pb.Limiter adds a fixed +3.75 dB + |threshold| hidden makeup gain
             plugins.append(pb.Compressor(
                 threshold_db=lim_db,
                 ratio=20.0,
@@ -205,8 +205,8 @@ class PedalboardMasterRack:
         self.post_board = pb.Pedalboard(post_plugins) if post_plugins else None
 
     def process_stereo_inplace(self, mix_l: np.ndarray, mix_r: np.ndarray, reset: bool = False) -> None:
-        """Sol ve sağ ses kanallarını efekt zincirinden geçirerek yerinde (in-place) günceller."""
-        # perf-hotpath: gerçek zamanlı ses iş parçacığı için kilit ve dosya I/O içermez
+        """Processes left and right audio channels in-place through the effect chain."""
+        # perf-hotpath: lock-free and file-I/O-free for the real-time audio thread
         if not HAS_PEDALBOARD:
             return
         board = self.board

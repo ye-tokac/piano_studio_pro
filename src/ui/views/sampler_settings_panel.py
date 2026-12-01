@@ -1,4 +1,4 @@
-"""Multi-Sample piyano motoru gerçek zamanlı ton, zarf ve stereo perspektif ayar paneli."""
+"""Multi-Sample piano engine real-time tone, envelope, and stereo perspective settings panel."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from src.utils.ui_specs import SAMPLER_SLIDERS, SamplerSliderSpec
 
 
 class SamplerSettingsPanel(QWidget):
-    """Multi-Sample piyano motoru için hafif, gerçek zamanlı ton/zarf/stereo kontrolleri."""
+    """Lightweight real-time tone/envelope/stereo controls for the Multi-Sample piano engine."""
 
     param_changed = pyqtSignal(str, int)
     perspective_changed = pyqtSignal(int)
@@ -75,7 +75,7 @@ class SamplerSettingsPanel(QWidget):
         sld.setValue(int(np.clip(val, min_v, max_v)))
         sld.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         sld.setProperty("default_val", def_val)
-        sld.setToolTip(f"💡 Çift Tıkla: Varsayılana Dön ({def_val} {unit})")
+        sld.setToolTip(f"💡 Double-Click: Reset to Default ({def_val} {unit})")
 
         lbl_val = QLabel(f"{sld.value()} {unit}")
         lbl_val.setMinimumWidth(68)
@@ -119,7 +119,7 @@ class SamplerSettingsPanel(QWidget):
         form.addRow(self.lbl_perspective, hl_persp)
 
     def retranslate_ui(self) -> None:
-        """Multi-Sample ayar paneli metinlerini aktif dile göre günceller."""
+        """Update Multi-Sample settings panel texts for the active language."""
         self.grp_main.setTitle(t("sampler.main_group"))
         self.grp_info.setTitle(t("sampler.info_group"))
         self.lbl_info.setText(t("sampler.info_text"))
@@ -135,7 +135,7 @@ class SamplerSettingsPanel(QWidget):
             sld.setToolTip(t("sampler.double_click_tip", val=def_val, unit=unit))
 
     def apply_params_dict(self, params: Dict[str, int]) -> None:
-        """Verilen multi-sample parametre sözlüğünü tüm sürgü ve kontrollere uygular."""
+        """Apply the given multi-sample parameter dictionary to all sliders and controls."""
         for key, (sld, lbl, unit) in self.sampler_sliders.items():
             val = int(params.get(key, DEFAULT_SAMPLER_PARAMS.get(key, 100)))
             sld.blockSignals(True)

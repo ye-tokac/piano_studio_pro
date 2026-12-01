@@ -1,4 +1,4 @@
-"""Faz 5: Otomatik el zamanlayıcısı, gam/akor, kulak eğitimi ve klasik eğitim motoru testleri."""
+"""Phase 5: Unit tests for auto-hand scheduler, scale/chord, ear training, and classical education engine."""
 
 import random
 import unittest

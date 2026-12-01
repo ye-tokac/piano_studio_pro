@@ -1,1 +1,1 @@
-"""MIDI giriş/çıkış, sıralayıcı (sequencer) ve parça ayrıştırıcı modülleri."""
+"""MIDI input/output, sequencer, and piece parser modules."""

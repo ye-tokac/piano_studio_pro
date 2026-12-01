@@ -1,4 +1,4 @@
-"""MusicXML parmak numarası enjeksiyonu ve disk tabanlı notasyon önbelleği."""
+"""MusicXML fingering injection and disk-based notation cache."""
 
 import hashlib
 import os
@@ -23,7 +23,7 @@ _STEP_TO_SEMITONE: Dict[str, int] = {
 
 
 def compute_xml_hash(xml_str: str) -> str:
-    """Verilen MusicXML içeriği için deterministik SHA-256 özeti üretir."""
+    """Generate a deterministic SHA-256 digest for the given MusicXML content."""
     payload = f"{CACHE_VERSION}:{xml_str}".encode("utf-8", errors="ignore")
     return hashlib.sha256(payload).hexdigest()[:24]
 
@@ -33,7 +33,7 @@ def _strip_ns(tag: str) -> str:
 
 
 def _pitch_elem_to_midi(note_el: ET.Element) -> Optional[int]:
-    """MusicXML <note> öğesinin MIDI nota numarasını hesaplar."""
+    """Compute the MIDI note number for a MusicXML <note> element."""
     pitch_el = next((c for c in note_el if _strip_ns(c.tag) == "pitch"), None)
     if pitch_el is None:
         return None
@@ -79,7 +79,7 @@ def _attach_fingering_tag(note_el: ET.Element, finger: int) -> None:
 
 
 def inject_fingerings_into_musicxml(xml_str: str, steps: List[dict]) -> str:
-    """Hesaplanan parmak numaralarını eksik <note> öğelerine MusicXML olarak ekler."""
+    """Inject computed fingering numbers into MusicXML <note> elements lacking fingerings."""
     if not xml_str or not steps:
         return xml_str
 
@@ -121,7 +121,7 @@ def inject_fingerings_into_musicxml(xml_str: str, steps: List[dict]) -> str:
 def get_or_build_cached_notation_xml(
     xml_str: str, steps: List[dict], cache_dir: Optional[str] = None
 ) -> str:
-    """Parmak numaralı MusicXML içeriğini disk önbelleğinden okur veya üretip kaydeder."""
+    """Read fingering-enriched MusicXML from the disk cache or build and save it."""
     if not xml_str:
         return xml_str
     target_dir = cache_dir or NOTATION_CACHE_DIR

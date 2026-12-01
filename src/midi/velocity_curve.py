@@ -1,4 +1,4 @@
-"""5-noktalı ve 6-segment eğimli (slope) MIDI velocity eğrisi matematik modeli."""
+"""5-point, 6-segment sloped MIDI velocity curve mathematical model."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ VELOCITY_PRESETS: dict[str, tuple[list[int], list[int], list[float]]] = {
 
 
 class VelocityCurveModel:
-    """Saf Python/NumPy MIDI velocity eğrisi ve 128-elemanlı LUT hesaplayıcısı."""
+    """Pure Python/NumPy MIDI velocity curve and 128-entry LUT calculator."""
 
     def __init__(self) -> None:
         self.x_points: list[int] = list(DEFAULT_X_POINTS)

@@ -1,4 +1,4 @@
-"""src.education.notation_cache modülü için birim testleri."""
+"""Unit tests for the src.education.notation_cache module."""
 
 import tempfile
 import unittest

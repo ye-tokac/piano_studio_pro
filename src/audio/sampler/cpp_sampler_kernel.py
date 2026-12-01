@@ -1,4 +1,4 @@
-"""C++ multi-sample DSP köprüsü, ctypes yapıları, örneklem hızı sorgusu ve NumPy yedeği."""
+"""C++ multi-sample DSP bridge, ctypes structures, sample rate query, and NumPy fallback."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from src.utils.logger import logger
 
 
 def get_native_samplerate(device: Any = None) -> int:
-    """Seçili ses çıkış aygıtının doğal örneklem hızını (44.1/48/88.2/96 kHz) sorgular."""
+    """Queries the native sample rate (44.1/48/88.2/96 kHz) of the selected audio output device."""
     try:
         dev_arg = None if device in ("default", "", None) else device
         info = sd.query_devices(dev_arg, "output")
@@ -30,7 +30,7 @@ def get_native_samplerate(device: Any = None) -> int:
 
 
 class _SamplerVoiceState(ctypes.Structure):
-    """C++ `render_sampler_voices_cpp` işlevine aktarılan polifonik sample sesi yapısı."""
+    """Polyphonic sample voice struct passed to the C++ `render_sampler_voices_cpp` function."""
 
     _fields_ = [
         ("l_a", ctypes.POINTER(ctypes.c_int16)),
@@ -75,7 +75,7 @@ def _bind_sampler_signatures(lib: ctypes.CDLL) -> None:
 
 
 def get_or_compile_sampler_cpp() -> Optional[ctypes.CDLL]:
-    """C++ multi-sample DSP çekirdeğini gerektiğinde derler ve ctypes üzerinden yükler."""
+    """Compiles the C++ multi-sample DSP kernel when needed and loads it via ctypes."""
     global _GLOBAL_SAMPLER_LIB, _GLOBAL_SAMPLER_COMPILE_TRIED
     if _GLOBAL_SAMPLER_COMPILE_TRIED:
         return _GLOBAL_SAMPLER_LIB
@@ -117,7 +117,7 @@ def get_or_compile_sampler_cpp() -> Optional[ctypes.CDLL]:
 
 
 def _sample_channel_numpy(buf: np.ndarray, pos_arr: np.ndarray) -> np.ndarray:
-    """NumPy yedeği: vektörel lineer interpolasyonla int16 kanal okur."""
+    """NumPy fallback: reads an int16 channel using vectorized linear interpolation."""
     n = len(buf)
     valid = pos_arr < (n - 1)
     safe_pos = np.clip(pos_arr, 0.0, max(0.0, float(n - 2)))
@@ -142,7 +142,7 @@ def render_sampler_voices_numpy(
     half_mul: float,
     use_half: bool,
 ) -> list[dict[str, Any]]:
-    """C++ kütüphanesi mevcut değilse NumPy ile polifonik stereo sample render eder."""
+    """Renders polyphonic stereo samples with NumPy when the C++ library is unavailable."""
     alive: list[dict[str, Any]] = []
     t_idx = np.arange(frames, dtype=np.float64)
     t_f32 = t_idx.astype(np.float32)

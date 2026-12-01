@@ -1,4 +1,4 @@
-"""Sahne, ses, FX ve kalibrasyon profilleri için genel JSON depo katmanı."""
+"""Generic JSON repository layer for scene, sound, FX, and calibration profiles."""
 
 from __future__ import annotations
 
@@ -52,12 +52,12 @@ BUILTIN_FX_PRESETS: dict[str, dict[str, int]] = {
 
 
 def sanitize_profile_name(name: str) -> str:
-    """Profil adından dosya sistemi için güvenli metin üretir."""
+    """Produce a filesystem-safe string from a profile name."""
     return "".join(ch for ch in name if ch.isalnum() or ch in (" ", "_", "-")).strip()
 
 
 class JsonProfileRepository:
-    """Tek klasörlü JSON profilleri (ses, FX, kalibrasyon) için ortak CRUD deposu."""
+    """Shared CRUD repository for single-folder JSON profiles (sound, FX, calibration)."""
 
     def __init__(
         self,
@@ -129,7 +129,7 @@ class JsonProfileRepository:
 
 
 class SceneProfileRepository:
-    """Sahne (scenes/) ve geriye uyumlu klavye (profiles/) profil deposu."""
+    """Scene (`scenes/`) and backward-compatible keyboard (`profiles/`) profile repository."""
 
     def __init__(self, config_dir: str = CONFIG_DIR, legacy_profiles_dir: str = PROFILES_DIR) -> None:
         self.scenes_dir = os.path.join(config_dir, "scenes")
@@ -148,7 +148,7 @@ class SceneProfileRepository:
         return names
 
     def load(self, name: str) -> tuple[dict[str, Any], Optional[dict[str, Any]]]:
-        """`(keyboard_profile, scene_extras)` çifti döner."""
+        """Return a `(keyboard_profile, scene_extras)` tuple."""
         prof = copy.deepcopy(DEFAULT_PROFILE)
         if name == DEFAULT_PROFILE_NAME:
             return prof, None
@@ -206,7 +206,7 @@ class SceneProfileRepository:
 def build_default_profile_repositories(
     config_dir: str = CONFIG_DIR,
 ) -> dict[str, Any]:
-    """Standart dizinlere bağlı tüm profil depolarını oluşturur."""
+    """Build all profile repositories bound to standard directories."""
     profiles_dir = PROFILES_DIR if config_dir == CONFIG_DIR else os.path.join(config_dir, "profiles")
     calib_dir = CALIB_PROFILES_DIR if config_dir == CONFIG_DIR else os.path.join(config_dir, "calibration_profiles")
     fx_dir = FX_PROFILES_DIR if config_dir == CONFIG_DIR else os.path.join(config_dir, "fx_profiles")

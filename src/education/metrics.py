@@ -1,4 +1,4 @@
-"""Gerçek zamanlama (ms) ve dinamik (velocity) performans karnesi hesaplayıcısı."""
+"""Real-time timing (ms) and dynamics (velocity) performance report calculator."""
 
 import time
 from typing import Dict, List, Optional, Tuple
@@ -9,7 +9,7 @@ from src.utils.i18n import t
 
 
 class PerformanceMetricsTracker:
-    """Gerçek Zamanlama (ms) ve Dinamik (Velocity) Karnesi Hesaplayıcısı."""
+    """Real-Time Timing (ms) and Dynamics (Velocity) Performance Tracker."""
 
     def __init__(self) -> None:
         self.timing_deltas_ms: List[float] = []

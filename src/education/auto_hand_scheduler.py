@@ -1,8 +1,8 @@
-"""Otomatik el nota bırakma zamanlayıcıları ile adım geçiş zamanlayıcılarını ayıran yönetici.
+"""Scheduler separating auto-hand note release timers from step advance timers.
 
-AGENTS.md §3.7 kuralına göre otomatik elin nota bırakma zamanlayıcıları
-(`note_release_timers`) ile adım ilerletme zamanlayıcıları (`step_timers`) asla
-aynı listede karıştırılmaz; mod veya sekme değişiminde asılı nota bırakılmaz.
+Per AGENTS.md §3.7, auto-hand note release timers (`note_release_timers`) and
+step advance timers (`step_timers`) are never mixed in the same list, ensuring
+no hanging notes remain on mode or tab switches.
 """
 
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set
@@ -11,7 +11,7 @@ from src.utils.logger import logger
 
 
 class AutoHandScheduler:
-    """Adım zamanlayıcıları ve otomatik el nota serbest bırakma yaşam döngüsü."""
+    """Lifecycle manager for step timers and auto-hand note release timers."""
 
     def __init__(
         self,
@@ -47,13 +47,13 @@ class AutoHandScheduler:
             logger.warn(f"Failed to stop education timer ({context}): {exc}")
 
     def clear_step_timers(self) -> None:
-        """Yalnızca adım geçiş / ipucu zamanlayıcılarını iptal eder."""
+        """Cancel only step-advance and hint timers."""
         for timer in list(self.step_timers):
             self._safe_stop_timer(timer, "clear_step_timers")
         self.step_timers.clear()
 
     def schedule_step_callback(self, delay_ms: int, callback: Callable[[], None]) -> Any:
-        """Tek seferlik bir adım geçiş veya kulak eğitimi zamanlayıcısı planlar."""
+        """Schedule a single-shot step-advance or ear-training timer."""
         timer = self._create_single_shot_timer()
 
         def _wrapped() -> None:
@@ -73,7 +73,7 @@ class AutoHandScheduler:
         vels_dict: Dict[int, int],
         speed_ratio: float,
     ) -> None:
-        """Otomatik el notalarını tetikler ve her nota için izole bırakma zamanlayıcısı kurar."""
+        """Trigger auto-hand notes and schedule an isolated release timer for each note."""
         safe_speed = max(0.1, float(speed_ratio))
         for note in sorted(auto_notes):
             raw_dur = float(durs_dict.get(note, 0.35))
@@ -112,7 +112,7 @@ class AutoHandScheduler:
             timer.start(max(1, int(scaled_ms)))
 
     def release_all_auto_notes(self) -> None:
-        """Tüm aktif otomatik el notalarını ve bırakma zamanlayıcılarını temizler."""
+        """Clear all active auto-hand notes and their release timers."""
         for timer in list(self.note_release_timers.values()):
             self._safe_stop_timer(timer, "release_all_auto_notes")
         self.note_release_timers.clear()
@@ -124,6 +124,6 @@ class AutoHandScheduler:
                 self._note_trigger_cb(note, False, 0)
 
     def release_all(self) -> None:
-        """Hem adım zamanlayıcılarını hem otomatik el notalarını temizler."""
+        """Clear both step timers and auto-hand notes."""
         self.clear_step_timers()
         self.release_all_auto_notes()

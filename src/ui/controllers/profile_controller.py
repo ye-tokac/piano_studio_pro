@@ -1,4 +1,4 @@
-"""Sahne profilleri, PC/MIDI şiddet kuralları ve özel tuş/akor tablosu denetleyicisi."""
+"""Scene profiles, PC/MIDI velocity rules, and custom key/chord mapping table controller."""
 
 import copy
 import os
@@ -24,7 +24,7 @@ IS_WINDOWS = sys.platform.startswith("win")
 
 
 class ProfileController:
-    """Sahne profili CRUD ve şiddet/özel tuş ataması tablo düzenleme denetleyicisi."""
+    """Controller for scene profile CRUD and velocity/custom key mapping table editing."""
 
     def __init__(
         self,

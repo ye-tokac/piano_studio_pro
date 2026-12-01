@@ -1,4 +1,4 @@
-"""Multi-Sample ayar sıfırlama ve Pedalboard FX profil/önayar yönetimi denetleyicisi."""
+"""Multi-Sample parameter reset and Pedalboard FX profile/preset management controller."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from src.utils.constants import DEFAULT_PEDALBOARD_FX_PARAMS, DEFAULT_SAMPLER_PA
 
 
 class SoundFxProfileController:
-    """Multi-Sample ayar sıfırlama ve Pedalboard FX profillerini (CRUD) yönetir."""
+    """Manages Multi-Sample parameter resets and Pedalboard FX profiles (CRUD)."""
 
     def __init__(
         self,

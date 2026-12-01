@@ -1,4 +1,4 @@
-"""Multi-Sample piyano motoru, .pspk paket derleyici ve Archive.org filtre testleri."""
+"""Unit tests for the Multi-Sample piano engine, .pspk pack builder, and Archive.org filter."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def _create_mock_bitklavier_dir(base_dir: str) -> str:
         for vel_idx in (1, 5, 10, 16):
             amp = 0.15 + 0.65 * (vel_idx / 16.0)
             _write_synth_wav(os.path.join(base_dir, f"{name}v{vel_idx}.wav"), freq, amp)
-    # Mekanik dosyalar ana nota havuzuna karışmamalı
+    # Mechanical files must not leak into the main note pool
     _write_synth_wav(os.path.join(base_dir, "pedalD1.wav"), 80.0, 0.3, dur_s=0.15)
     _write_synth_wav(os.path.join(base_dir, "harmC4v8.wav"), 261.63, 0.2, dur_s=0.15)
     return base_dir
@@ -60,7 +60,7 @@ def _write_rich_wav(
     dur_s: float = 0.85,
     seed: int = 42,
 ) -> None:
-    """Geniş bantlı + harmonikli deterministik stereo WAV yazar (Vorbis kalite testi için)."""
+    """Writes a deterministic stereo WAV with broadband noise and harmonics (for Vorbis quality testing)."""
     n = int(sr * dur_s)
     t = np.linspace(0.0, dur_s, n, endpoint=False, dtype=np.float32)
     env = np.exp(-t * 2.2).astype(np.float32)
@@ -81,7 +81,7 @@ def _write_rich_wav(
 
 
 def _create_mock_multi_sfz_dir(base_dir: str) -> str:
-    """Close + Ambient SFZ, round-robin (lorand/hirand) ve volume dB içeren test klasörü."""
+    """Test directory containing Close + Ambient SFZ, round-robin (lorand/hirand), and volume dB."""
     os.makedirs(base_dir, exist_ok=True)
     _write_rich_wav(os.path.join(base_dir, "c4_soft_rr1.wav"), 261.63, 0.15, seed=101)
     _write_rich_wav(os.path.join(base_dir, "c4_soft_rr2.wav"), 261.63, 0.15, seed=102)
@@ -152,7 +152,7 @@ class TestMultiSampleEngine(unittest.TestCase):
             drv.bypass_fx = True
             self.assertTrue(drv.has_pack)
 
-            # C++ (varsa) ile render
+            # Render with C++ (if available)
             drv.note_on(60, 100)
             drv.note_on(64, 80)
             out_cpp = np.zeros((512, 2), dtype=np.float32)
@@ -160,7 +160,7 @@ class TestMultiSampleEngine(unittest.TestCase):
             self.assertTrue(np.all(np.isfinite(out_cpp)))
             self.assertGreater(float(np.max(np.abs(out_cpp))), 0.02)
 
-            # Sustain & Sostenuto & Una Corda komutları
+            # Sustain & Sostenuto & Una Corda commands
             drv.set_cc(64, 127)
             drv.set_cc(66, 127)
             drv.set_cc(67, 100)
@@ -170,7 +170,7 @@ class TestMultiSampleEngine(unittest.TestCase):
             self.assertTrue(drv.sustain_on)
             self.assertGreater(len(drv.voices), 0)
 
-            # NumPy yedek yolu da aynı şekilde stereo çıktı üretmeli
+            # NumPy fallback path should produce stereo output in the same way
             drv_np = MultiSamplePianoDriver(pack_path=pspk, auto_load=True, async_load=False)
             drv_np.sr = 48000
             drv_np.cpp_lib = None
@@ -181,7 +181,7 @@ class TestMultiSampleEngine(unittest.TestCase):
             self.assertTrue(np.all(np.isfinite(out_np)))
             self.assertGreater(float(np.max(np.abs(out_np))), 0.02)
 
-            # Offline WAV dışa aktarım
+            # Offline WAV export
             out_wav = os.path.join(tmp, "offline.wav")
             events = [
                 {"time": 0.0, "type": "note_on", "note": 60, "vel": 100},
@@ -266,7 +266,7 @@ class TestMultiSampleEngine(unittest.TestCase):
 
             out = np.zeros((512, 2), dtype=np.float32)
 
-            # 1) Sustain (CC64) basılıyken tuş bırakma mekanik klibi çalmamalı
+            # 1) While Sustain (CC64) is held, the key-release mechanical clip must not play
             drv.note_on(60, 100)
             drv.set_cc(64, 127)
             drv._audio_callback(out, 512, None, None)
@@ -277,7 +277,7 @@ class TestMultiSampleEngine(unittest.TestCase):
             drv._audio_callback(out, 512, None, None)
             self.assertEqual(len(drv.mech_voices), 0)
 
-            # 2) Sostenuto (CC66) tutulu notada tuş bırakma mekanik klibini bastırmalı
+            # 2) On a Sostenuto (CC66) captured note, the key-release mechanical clip must be suppressed
             drv.set_cc(64, 0)
             drv._audio_callback(out, 512, None, None)
             self.assertFalse(drv.sustain_on)
@@ -294,7 +294,7 @@ class TestMultiSampleEngine(unittest.TestCase):
             drv._audio_callback(out, 512, None, None)
             self.assertEqual(len(drv.mech_voices), 0)
 
-            # 3) Pedallar kapalıyken damper düştüğü için tuş bırakma klibi çalmalı
+            # 3) With pedals off, the damper drops so the key-release clip must play
             drv.set_cc(66, 0)
             drv._audio_callback(out, 512, None, None)
             self.assertFalse(drv.sostenuto_on)
@@ -306,7 +306,7 @@ class TestMultiSampleEngine(unittest.TestCase):
             drv._audio_callback(out, 512, None, None)
             self.assertEqual(len(drv.mech_voices), 1)
 
-            # 4) Hızlı CC64 pedallama MAX_MECH_VOICES sınırını aşmamalı
+            # 4) Rapid CC64 pedaling must not exceed the MAX_MECH_VOICES limit
             drv.mech_voices.clear()
             for _ in range(MAX_MECH_VOICES * 2):
                 drv.set_cc(64, 127)
@@ -364,7 +364,7 @@ class TestMultiSampleEngine(unittest.TestCase):
             self.assertEqual(len(audio_members), 2)
             self.assertTrue(all(m.endswith(".flac") for m in audio_members))
 
-            # SFZ volume=6 dB + paket gain_db=3.0 dB (+9 dB) yumuşak katmana yansımış olmalı
+            # SFZ volume=6 dB + pack gain_db=3.0 dB (+9 dB) should be reflected in the soft layer
             soft_clip = bank.clips_by_root[60][0]
             soft_peak = float(np.max(np.abs(soft_clip.left))) / 32767.0
             self.assertGreater(soft_peak, 0.30)

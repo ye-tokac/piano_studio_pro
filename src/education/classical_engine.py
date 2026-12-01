@@ -1,4 +1,4 @@
-"""Klasik eğitim (beklemeli / akıcı eşlik) adım, pencere ve pedal hesaplama motoru."""
+"""Classical education (waiting / flowing accompaniment) step, window, and pedal calculation engine."""
 
 import bisect
 from typing import Dict, List, Optional, Set, Tuple
@@ -7,7 +7,7 @@ from src.utils.i18n import t
 
 
 def split_step_user_and_auto(step: dict, hand_mode: str) -> Tuple[Set[int], Set[int]]:
-    """Seçilen el metnine göre adımın kullanıcı ve otomatik el notalarını ayırır."""
+    """Split a step's user and auto-hand notes according to the selected hand-mode string."""
     if "Sadece Sağ El" in hand_mode:
         return set(step.get("rh", ())), set(step.get("lh", ()))
     if "Sadece Sol El" in hand_mode:
@@ -16,7 +16,7 @@ def split_step_user_and_auto(step: dict, hand_mode: str) -> Tuple[Set[int], Set[
 
 
 def split_step_by_hand_index(step: dict, hand_idx: int) -> Tuple[Set[int], Set[int]]:
-    """El seçimi indeksine göre (0: İki el, 1: Sağ el, 2: Sol el) notaları ayırır."""
+    """Split a step's notes by hand selection index (0: Both hands, 1: Right hand, 2: Left hand)."""
     if hand_idx == 1:
         return set(step.get("rh", ())), set(step.get("lh", ()))
     if hand_idx == 2:
@@ -29,7 +29,7 @@ def find_next_user_guide_notes(
     after_idx: int,
     hand_mode: str,
 ) -> Set[int]:
-    """Verilen adımdan sonra kullanıcının basacağı ilk adımın notalarını döner."""
+    """Return the notes for the first step after the given index where the user has notes to press."""
     for idx in range(after_idx + 1, len(steps)):
         u_notes, _ = split_step_user_and_auto(steps[idx], hand_mode)
         if u_notes:
@@ -38,7 +38,7 @@ def find_next_user_guide_notes(
 
 
 def compute_total_piece_duration(steps: List[dict], pedal_spans: List[dict]) -> float:
-    """Parçanın son nota ve pedal aralıkları dahil toplam süresini hesaplar."""
+    """Compute the total piece duration including the final note tail and pedal spans."""
     if not steps:
         return 0.0
     last_step = steps[-1]
@@ -55,7 +55,7 @@ def compute_flowing_frame(
     piece_now: float,
     hand_mode: str,
 ) -> Tuple[int, Set[int], Set[int]]:
-    """Akıcı eşlikte anlık adım indeksini, aktif hedef notaları ve sonraki rehber notaları döner."""
+    """Return current step index, active target notes, and next guide notes in flowing accompaniment."""
     active_targets: Set[int] = set()
     curr_step_idx = 0
     for idx, step in enumerate(steps):
@@ -80,7 +80,7 @@ def is_note_valid_in_flowing_window(
     tol_sec: float,
     hand_mode: str,
 ) -> bool:
-    """Basılan notanın akıcı eşlik tolerans penceresi içinde geçerli olup olmadığını kontrol eder."""
+    """Check whether a pressed note is valid within the flowing accompaniment tolerance window."""
     if midi_note in active_targets:
         return True
     for step in steps:
@@ -101,7 +101,7 @@ def is_early_next_step_note(
     tol_sec: float,
     current_step_satisfied: bool,
 ) -> bool:
-    """Beklemeli modda bir sonraki adıma ait notanın erken basım toleransı içinde olup olmadığını döner."""
+    """Return whether a next-step note is within the early-press tolerance in waiting mode."""
     if not steps or step_idx < 0 or (step_idx + 1 >= len(steps)):
         return False
     curr_st = steps[step_idx]
@@ -120,7 +120,7 @@ def compute_waiting_step_advance_delay_ms(
     speed_ratio: float,
     elapsed_ms: float,
 ) -> int:
-    """Beklemeli modda doğru adım sonrası bir sonraki adıma geçiş gecikmesini (ms) hesaplar."""
+    """Compute the transition delay (ms) to the next step after a correct step in waiting mode."""
     if not steps or not (0 <= step_idx < len(steps) - 1):
         return 45
     curr_st = steps[step_idx]
@@ -136,7 +136,7 @@ def compute_playback_pedal_visual(
     piece_now: float,
     speed_ratio: float,
 ) -> Optional[Dict[str, object]]:
-    """Kayıt/önizleme oynatımı sırasında belirli pedal için aktif/hazırlık görsel durumunu hesaplar."""
+    """Compute active/upcoming visual state for a specific pedal during playback/preview."""
     safe_speed = max(0.1, float(speed_ratio))
     active_sp = None
     next_sp = None
@@ -178,7 +178,7 @@ def compute_ql_timeline_position(
     ql_times: List[float],
     piece_now: float,
 ) -> Tuple[int, float]:
-    """Verilen saniye için QL zaman çizelgesindeki (indeks, ql) çiftini ikili aramayla döner."""
+    """Return the `(index, ql)` pair on the QL timeline for the given second via binary search."""
     total_pts = len(ql_timeline)
     if total_pts == 0:
         return 0, 0.0
@@ -189,7 +189,7 @@ def compute_ql_timeline_position(
 
 
 def format_performance_report(rep: Dict[str, object], streak: int, completed: int) -> str:
-    """Performans karnesi diyaloğu için biçimlendirilmiş rapor metnini döner."""
+    """Return formatted report text for the performance report dialog."""
     return (
         t("report.header", grade=rep["grade"], overall=rep["overall"])
         + "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"

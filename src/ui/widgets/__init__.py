@@ -1,1 +1,1 @@
-"""Saf arayüz (presentational) widget'ları."""
+"""Pure presentational UI widgets."""

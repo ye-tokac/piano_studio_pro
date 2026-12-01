@@ -1,4 +1,4 @@
-"""Eğitim modu seçicileri için kanonik anahtar ↔ i18n eşlemeleri ve QComboBox yardımcıları."""
+"""Canonical key <-> i18n mappings and QComboBox helpers for education mode selectors."""
 
 from __future__ import annotations
 
@@ -72,13 +72,13 @@ THEORY_KEY_MAP: dict[str, str] = {
 
 
 def translate_theory_name(canonical: str) -> str:
-    """Gam veya akor kanonik adını aktif dile çevirir."""
+    """Translate a canonical scale or chord name into the active language."""
     key = THEORY_KEY_MAP.get(canonical)
     return t(key) if key else canonical
 
 
 def populate_combo_options(cmb: Any, options: Sequence[OptionSpec], keep_canonical: str = "") -> None:
-    """QComboBox öğelerini (görünen çeviri, kanonik itemData) çiftleriyle doldurur."""
+    """Populate QComboBox items with (localized label, canonical itemData) pairs."""
     prev = keep_canonical or combo_canonical(cmb)
     cmb.blockSignals(True)
     cmb.clear()
@@ -90,7 +90,7 @@ def populate_combo_options(cmb: Any, options: Sequence[OptionSpec], keep_canonic
 
 
 def populate_theory_combo(cmb: Any, canonical_names: Sequence[str], keep_canonical: str = "") -> None:
-    """Gam/Akor QComboBox öğelerini çevrilmiş etiket + kanonik itemData ile doldurur."""
+    """Populate a scale/chord QComboBox with translated labels and canonical itemData."""
     prev = keep_canonical or combo_canonical(cmb)
     cmb.blockSignals(True)
     cmb.clear()
@@ -102,7 +102,7 @@ def populate_theory_combo(cmb: Any, canonical_names: Sequence[str], keep_canonic
 
 
 def retranslate_combo_items(cmb: Any, options: Sequence[OptionSpec]) -> None:
-    """Var olan QComboBox seçeneklerinin yalnızca görünen metinlerini günceller."""
+    """Update only the displayed text of existing QComboBox options."""
     key_by_canonical = dict(options)
     cmb.blockSignals(True)
     for idx in range(cmb.count()):
@@ -113,7 +113,7 @@ def retranslate_combo_items(cmb: Any, options: Sequence[OptionSpec]) -> None:
 
 
 def retranslate_theory_combo(cmb: Any) -> None:
-    """Gam/Akor QComboBox görünen metinlerini itemData kanonik adlarına göre günceller."""
+    """Update scale/chord QComboBox displayed labels based on their canonical itemData."""
     cmb.blockSignals(True)
     for idx in range(cmb.count()):
         data = cmb.itemData(idx)
@@ -123,7 +123,7 @@ def retranslate_theory_combo(cmb: Any) -> None:
 
 
 def combo_canonical(cmb: Any) -> str:
-    """QComboBox'ın seçili öğesi için kanonik değeri (itemData varsa o, yoksa text) döner."""
+    """Return the canonical value (itemData if present, otherwise text) for the selected QComboBox item."""
     if cmb is None or cmb.count() == 0:
         return ""
     data = cmb.currentData()
@@ -133,7 +133,7 @@ def combo_canonical(cmb: Any) -> str:
 
 
 def set_combo_canonical(cmb: Any, canonical: str, *, block_signals: bool = True) -> bool:
-    """QComboBox'ta kanonik değere karşılık gelen öğeyi (önce itemData, sonra text) seçer."""
+    """Select the QComboBox item matching a canonical value (checking itemData first, then text)."""
     if cmb is None or not canonical:
         return False
     idx = cmb.findData(canonical)

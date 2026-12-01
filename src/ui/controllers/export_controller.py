@@ -1,4 +1,4 @@
-"""WAV dışa aktarımı, canlı Carla/PulseAudio yakalama ve 88-tuş örnek veri seti dışa aktarım denetleyicisi."""
+"""WAV export, live Carla/PulseAudio capture, and 88-key sample dataset export controller."""
 
 import datetime
 import os
@@ -36,7 +36,7 @@ from src.utils.logger import logger
 
 
 class ExportController:
-    """SMF -> WAV akıllı aktarım, canlı çıkış kaydı ve toplu 88-tuş WAV dışa aktarımı."""
+    """Smart SMF -> WAV export, live output recording, and batch 88-key WAV export."""
 
     def __init__(
         self,

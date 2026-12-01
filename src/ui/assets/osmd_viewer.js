@@ -244,7 +244,7 @@ window.performSafeRender = function() {
         window.drawABLoopOverlay();
         window.moveCursorToQL(window.lastTargetQL, window.currentCursorState, true);
     } catch (e) {
-        console.error("OSMD render hatası:", e);
+        console.error("OSMD render error:", e);
     } finally {
         window.isRendering = false;
         window.hideLoading();

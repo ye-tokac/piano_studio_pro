@@ -1,4 +1,4 @@
-"""Çapraz platform 'uv'/venv ortam başlatıcısı ve QtWebEngine yapılandırması."""
+"""Cross-platform 'uv'/venv environment bootstrapper and QtWebEngine configuration."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def _configure_qtwebengine_paths(
     include_chromium_flags: bool = False,
     allow_system_fallback: bool = True,
 ) -> None:
-    """PyQt6-WebEngine kaynak/dil yollarını aktif Python'daki PyQt6'ya göre yapılandırır."""
+    """Configure PyQt6-WebEngine resources/locales paths based on the active Python's PyQt6."""
     try:
         import PyQt6
     except ImportError:
@@ -43,8 +43,8 @@ def _configure_qtwebengine_paths(
     bundled_res = os.path.join(qt6_dir, "resources")
     bundled_loc = os.path.join(qt6_dir, "translations", "qtwebengine_locales")
 
-    # Aktif PyQt6 tekerleği (ör. .venv) kendi icudtl.dat içeren resources klasörüne sahipse
-    # sistem Python'dan miras kalabilecek /usr/share/qt6/resources yolunu mutlaka ez.
+    # If the active PyQt6 wheel (e.g. .venv) has its own resources directory containing icudtl.dat,
+    # always override any /usr/share/qt6/resources path inherited from system Python.
     if os.path.isdir(bundled_res):
         os.environ["QTWEBENGINE_RESOURCES_PATH"] = bundled_res
     elif allow_system_fallback and os.path.isdir("/usr/share/qt6/resources"):
@@ -70,12 +70,12 @@ def _configure_qtwebengine_paths(
 
 
 def configure_webengine_env() -> None:
-    """QWebEngineView import edilmeden önce ortam değişkenlerini hazırlar."""
+    """Prepare environment variables before importing QWebEngineView."""
     _configure_qtwebengine_paths(include_chromium_flags=True)
 
 
 def find_or_install_uv(base_dir: str) -> str:
-    """Sistemde 'uv' ikilisini bulur, yoksa otomatik kurar."""
+    """Locate the 'uv' binary on the system, or install it automatically if missing."""
     extra_paths = [
         base_dir,
         os.path.expanduser("~/.local/bin"),
@@ -122,7 +122,7 @@ def find_or_install_uv(base_dir: str) -> str:
 
 
 def _all_runtime_packages_available() -> bool:
-    """Gerekli tüm çalışma zamanı kütüphanelerinin mevcut Python'da erişilebilirliğini sınar."""
+    """Verify that all required runtime packages are importable in the current Python."""
     try:
         _configure_qtwebengine_paths(include_chromium_flags=False, allow_system_fallback=False)
         from PyQt6 import QtWebEngineWidgets  # noqa: F401
@@ -143,7 +143,7 @@ def _all_runtime_packages_available() -> bool:
 
 
 def ensure_uv_virtualenv(base_dir: str) -> None:
-    """Eksik kütüphane varsa `.venv` oluşturup uygulama sürecini o Python ile yeniden başlatır."""
+    """Create `.venv` if packages are missing and re-exec the application with that Python."""
     if _all_runtime_packages_available():
         return
 
@@ -172,7 +172,7 @@ def ensure_uv_virtualenv(base_dir: str) -> None:
     if os.environ.get("PIANO_VENV_ACTIVE") == "1":
         sys.exit(1)
 
-    # Sistem Python'dan .venv'e geçerken olası uyumsuz sistem QtWebEngine yollarını temizle
+    # Clear potentially incompatible system QtWebEngine paths when switching from system Python to .venv
     for env_key in ("QTWEBENGINE_RESOURCES_PATH", "QTWEBENGINE_LOCALES_PATH"):
         if os.environ.get(env_key, "").startswith("/usr/share/qt6"):
             os.environ.pop(env_key, None)

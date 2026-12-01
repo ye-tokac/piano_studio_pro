@@ -1,4 +1,4 @@
-"""Parça çalışması (beklemeli adım ve akıcı eşlik) çalıştırıcısı."""
+"""Piece practice (waiting step and flowing accompaniment) runner."""
 
 import time
 from typing import Any
@@ -17,7 +17,7 @@ from src.utils.music_theory import midi_to_spn
 
 
 class PiecePracticeRunner:
-    """Parça çalışmasının beklemeli adım hazırlama ve akıcı eşlik döngülerini yürütür."""
+    """Runs waiting step preparation and flowing accompaniment loops for piece practice."""
 
     def __init__(self, edu_ctrl: Any) -> None:
         self.edu = edu_ctrl

@@ -1,4 +1,4 @@
-"""Bilimsel perde notasyonu (SPN), gamlar, aralıklar ve canlı akor tespiti."""
+"""Scientific pitch notation (SPN), scales, intervals, and live chord detection."""
 
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
@@ -95,14 +95,14 @@ _EXTRA_EXTENSION_LABELS: Dict[int, str] = {
 
 
 def midi_to_spn(midi_val: int) -> str:
-    """MIDI nota numarasını (0-127) SPN metnine dönüştürür."""
+    """Convert a MIDI note number (0-127) to SPN text."""
     if not (0 <= midi_val <= 127):
         return "---"
     return f"{NOTE_NAMES[midi_val % 12]}{(midi_val // 12) - 1}"
 
 
 def spn_to_midi(spn_str: str) -> Optional[int]:
-    """SPN metnini (örn. 'C4', 'Bb3') MIDI nota numarasına dönüştürür."""
+    """Convert SPN text (e.g., 'C4', 'Bb3') to a MIDI note number."""
     if not isinstance(spn_str, str):
         return None
     spn = spn_str.strip().upper()
@@ -130,7 +130,7 @@ ALL_88_NOTES_SPN: List[str] = [midi_to_spn(m) for m in range(21, 109)]
 def _score_chord_match(
     pcs: Set[int], bass_pc: int
 ) -> Optional[Tuple[int, str]]:
-    """Perde sınıfları kümesi için en yüksek puanlı kök ve akor ekini bulur."""
+    """Find the highest-scoring root and chord suffix for a set of pitch classes."""
     best_match: Optional[Tuple[int, str]] = None
     best_score = -999
     for root_pc in range(12):
@@ -156,7 +156,7 @@ def _score_chord_match(
 
 
 def detect_live_chord(midi_notes: Iterable[int]) -> str:
-    """Basılı MIDI notalarından tek nota, aralık veya akor adını tespit eder."""
+    """Detect a single note, interval, or chord name from currently pressed MIDI notes."""
     notes = sorted({int(n) for n in midi_notes if 0 <= int(n) <= 127})
     if not notes:
         return "---"

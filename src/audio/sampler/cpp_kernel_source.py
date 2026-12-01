@@ -1,4 +1,4 @@
-"""Saf C++ 4-nokta kübik (Hermite) stereo multi-sample oynatıcı çekirdeği (sıfır efekt, sıfır limiter)."""
+"""Pure C++ 4-point cubic (Hermite) stereo multi-sample player kernel (zero effects, zero limiter)."""
 
 SAMPLER_CPP_KERNEL_SOURCE: str = r"""
 #include <cmath>

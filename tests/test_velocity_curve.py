@@ -1,4 +1,4 @@
-"""VelocityCurveModel 5-noktalı spline/LUT birim testleri."""
+"""Unit tests for the VelocityCurveModel 5-point spline/LUT."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ class TestVelocityCurveModel(unittest.TestCase):
         model = VelocityCurveModel()
         model.load_from_profile_dict({
             LEVEL_NAMES[0]: 50,
-            LEVEL_NAMES[1]: 20,  # geri giden değer monotonik sıkıştırılmalı
+            LEVEL_NAMES[1]: 20,  # decreasing value should be monotonically clamped
             LEVEL_NAMES[2]: 80,
             LEVEL_NAMES[3]: 100,
             LEVEL_NAMES[4]: 127,
@@ -45,7 +45,7 @@ class TestVelocityCurveModel(unittest.TestCase):
         model = VelocityCurveModel()
         self.assertTrue(model.set_node_x("Normal", 82))
         self.assertEqual(model.x_points[2], 82)
-        self.assertFalse(model.set_node_x("Gecersiz", 50))
+        self.assertFalse(model.set_node_x("Invalid", 50))
         model.set_all_slopes(1.0)
         self.assertEqual(model.slopes, [1.0] * 6)
         self.assertGreater(model.map_velocity(60), 60)

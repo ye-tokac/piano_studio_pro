@@ -1,4 +1,4 @@
-"""Şelale (Waterfall) motoru veri modelleri ve nota çubuğu oluşturucusu."""
+"""Waterfall engine data models and note-bar builder."""
 
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
@@ -10,11 +10,11 @@ WHITE_SEMITONES: frozenset = frozenset({0, 2, 4, 5, 7, 9, 11})
 
 @dataclass
 class WaterfallConfig:
-    """Şelale motoruna her kare/olayda iletilen çalışma yapılandırması."""
+    """Practice configuration passed to the Waterfall engine on every frame/event."""
 
-    mode_idx: int = 0  # 0: Beklemeli, 1: Akıcı, 2: Oto-Oynat
-    hand_idx: int = 0  # 0: İki el, 1: Sağ el (Sol oto), 2: Sol el (Sağ oto)
-    pedal_idx: int = 0  # 0: Rehber, 1: Zorunlu, 2: Otomatik
+    mode_idx: int = 0  # 0: Waiting, 1: Flowing, 2: Auto-Play
+    hand_idx: int = 0  # 0: Both hands, 1: Right hand (Left auto), 2: Left hand (Right auto)
+    pedal_idx: int = 0  # 0: Guide, 1: Mandatory, 2: Automatic
     tempo_pct: int = 100
     tolerance_sec: float = 0.20
     loop: ABLoopState = field(default_factory=ABLoopState)
@@ -22,7 +22,7 @@ class WaterfallConfig:
 
 @dataclass
 class WaterfallActions:
-    """Motorun arayüz ve ses katmanına uygulanmak üzere ürettiği yan etkiler."""
+    """Side effects produced by the engine for application to the UI and audio layers."""
 
     auto_hand_triggers: List[Tuple[Set[int], Dict, Dict, float]] = field(default_factory=list)
     auto_pedal_triggers: List[Tuple[Dict, Dict]] = field(default_factory=list)
@@ -50,7 +50,7 @@ def make_hit_record(
     timing_delta_ms: Optional[float] = None,
     status_prefix: str = "",
 ) -> Dict[str, object]:
-    """Metrik izleyici için standart vuruş kaydı sözlüğü üretir."""
+    """Build a standard hit-record dictionary for the metrics tracker."""
     return {
         "is_correct": is_correct,
         "user_vel": user_vel,
@@ -61,7 +61,7 @@ def make_hit_record(
 
 
 def build_waterfall_note_bars(piece_data: Optional[dict]) -> Tuple[List[dict], float]:
-    """Parça olaylarından şelale nota çubuklarını ve toplam süreyi üretir."""
+    """Generate Waterfall note bars and total duration from piece events."""
     if not piece_data or not piece_data.get("events"):
         return [], 1.0
 

@@ -1,4 +1,4 @@
-"""PianoStudioPro için denetleyici, görünüm ve splitter kurulum fabrikası."""
+"""Controller, view, and splitter setup factory for PianoStudioPro."""
 
 from typing import Any
 
@@ -35,7 +35,7 @@ from src.utils.i18n import t
 
 
 def build_studio_controllers(win: Any) -> None:
-    """Ana pencereye ait tüm etki alanı denetleyicilerini kompozisyonla oluşturur."""
+    """Creates all domain controllers belonging to the main window via composition."""
     win.session_mgr = SessionPersistenceManager(win.global_settings, win.save_global_settings)
     win.chrome = WindowChromeManager(win, win.global_settings, win.save_global_settings, win.clear_all_focus)
 
@@ -185,7 +185,7 @@ def build_studio_controllers(win: Any) -> None:
 
 
 def build_workspace_views(win: Any) -> None:
-    """Tüm çalışma alanı ve ayar sekmesi görünümlerini oluşturur ve yığına yerleştirir."""
+    """Creates all workspace and settings tab views and places them into the stack."""
     gs = win.global_settings
     win.performance_view = PerformanceView()
     win.education_view = EducationView(current_step_provider=lambda: win.edu_ctrl.piece_step_idx)
@@ -252,7 +252,7 @@ def build_workspace_views(win: Any) -> None:
 
 
 def attach_views_and_configure_docks(win: Any, central: QWidget, main_layout: QVBoxLayout) -> None:
-    """Görünümleri denetleyicilere bağlar, splitter/çekmeceleri kurar ve sinyalleri kablolar."""
+    """Attaches views to controllers, configures splitters/drawers, and wires signals."""
     gs = win.global_settings
     win.main_splitter.addWidget(win.workspace_stack)
     win.main_splitter.addWidget(win.piano_group)
@@ -324,7 +324,7 @@ def attach_views_and_configure_docks(win: Any, central: QWidget, main_layout: QV
 
 
 def retranslate_studio_views(win: Any) -> None:
-    """Tüm görünümlerin, ayar sekmelerinin ve kayar panel düğmelerinin metinlerini yeniler."""
+    """Refreshes the UI text of all views, settings tabs, and slide panel buttons."""
     win.setWindowTitle(t("app.title"))
     if hasattr(win, "piano_group") and win.piano_group is not None:
         win.piano_group.setTitle(t("app.piano_group"))

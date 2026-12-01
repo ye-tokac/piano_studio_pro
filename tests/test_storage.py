@@ -1,4 +1,4 @@
-"""SettingsStore, ProfileRepository ve BackupService birim testleri."""
+"""Unit tests for SettingsStore, ProfileRepository, and BackupService."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ class TestStorageLayer(unittest.TestCase):
             self.assertEqual(reloaded["sampler_params"]["brightness"], 72)
             self.assertIn("sostenuto", reloaded["pedals"])
 
-            # Eski custom_synth ayarı otomatik multisample olarak normalize edilmeli
+            # Legacy custom_synth setting should be automatically normalized to multisample
             reloaded["driver_mode"] = "custom_synth"
             store.save(reloaded)
             self.assertEqual(store.load()["driver_mode"], "multisample")
@@ -50,23 +50,23 @@ class TestStorageLayer(unittest.TestCase):
                 fx_repo.load("Konser Salonu (Concert Hall)")["reverb_room_size"],
                 BUILTIN_FX_PRESETS["Konser Salonu (Concert Hall)"]["reverb_room_size"],
             )
-            self.assertTrue(fx_repo.save("Koyu Oda", {"reverb_room_size": 33}))
-            self.assertIn("Koyu Oda", fx_repo.scan())
-            self.assertEqual(fx_repo.load("Koyu Oda")["reverb_room_size"], 33)
-            self.assertTrue(fx_repo.delete("Koyu Oda"))
-            self.assertNotIn("Koyu Oda", fx_repo.scan())
+            self.assertTrue(fx_repo.save("Dark Room", {"reverb_room_size": 33}))
+            self.assertIn("Dark Room", fx_repo.scan())
+            self.assertEqual(fx_repo.load("Dark Room")["reverb_room_size"], 33)
+            self.assertTrue(fx_repo.delete("Dark Room"))
+            self.assertNotIn("Dark Room", fx_repo.scan())
 
             scene_repo = repos["scene"]
-            self.assertTrue(scene_repo.save("Konser", {"keyboard_profile": {"base_octave": 4}}))
-            prof, extras = scene_repo.load("Konser")
+            self.assertTrue(scene_repo.save("Concert", {"keyboard_profile": {"base_octave": 4}}))
+            prof, extras = scene_repo.load("Concert")
             self.assertEqual(prof["base_octave"], 4)
             self.assertIsNotNone(extras)
-            self.assertTrue(scene_repo.delete("Konser"))
-            self.assertNotIn("Konser", scene_repo.scan())
+            self.assertTrue(scene_repo.delete("Concert"))
+            self.assertNotIn("Concert", scene_repo.scan())
 
     def test_sanitize_profile_name(self) -> None:
-        self.assertEqual(sanitize_profile_name("  Koyu/Jazz:*123  "), "KoyuJazz123")
-        self.assertEqual(sanitize_profile_name("Konser_2026 - A"), "Konser_2026 - A")
+        self.assertEqual(sanitize_profile_name("  Dark/Jazz:*123  "), "DarkJazz123")
+        self.assertEqual(sanitize_profile_name("Concert_2026 - A"), "Concert_2026 - A")
 
     def test_backup_archive_roundtrip_and_traversal_guard(self) -> None:
         with tempfile.TemporaryDirectory() as src_dir, tempfile.TemporaryDirectory() as dst_dir:

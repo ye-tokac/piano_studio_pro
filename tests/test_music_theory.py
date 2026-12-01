@@ -1,4 +1,4 @@
-"""src.utils.music_theory modülü için birim testleri."""
+"""Unit tests for the src.utils.music_theory module."""
 
 import unittest
 

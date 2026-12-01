@@ -1,4 +1,4 @@
-"""Şelale (Waterfall) akış ve ritim pratiği görünümü (sıfır ters bağımlılık)."""
+"""Waterfall flow and rhythm practice view (zero reverse dependencies)."""
 
 import time
 from typing import Callable, Dict, Optional
@@ -18,7 +18,7 @@ from src.ui.widgets.waterfall_canvas import WaterfallCanvasWidget
 
 
 class WaterfallView(QWidget):
-    """Şelale nota akışı ve araç çubuğu; yan etkileri yalnızca sinyal olarak yayar."""
+    """Waterfall note flow and toolbar; emits all side effects strictly as signals."""
 
     settings_changed = pyqtSignal()
     load_piece_requested = pyqtSignal()
@@ -262,7 +262,7 @@ class WaterfallView(QWidget):
         self.clear_focus_requested.emit()
 
     def retranslate_ui(self) -> None:
-        """Şelale görünümü araç çubuğunu aktif dile göre yeniler."""
+        """Refresh the waterfall view toolbar for the active language."""
         self.toolbar.retranslate_ui()
 
     def seek_by_delta(self, delta_sec: float) -> None:

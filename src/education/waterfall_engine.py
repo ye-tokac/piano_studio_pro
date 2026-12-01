@@ -1,4 +1,4 @@
-"""Şelale (Waterfall) eğitim modunun arayüzden bağımsız zamanlama ve durum makinesi."""
+"""UI-independent timing and state machine for the Waterfall education mode."""
 
 from typing import Dict, List, Optional, Set, Tuple
 
@@ -18,7 +18,7 @@ from src.utils.music_theory import midi_to_spn
 
 
 class WaterfallEngine:
-    """Şelale akışı için saf Python ritim, bekleme, A-B döngü ve vuruş değerlendirme motoru."""
+    """Pure-Python rhythm, waiting, A-B loop, and hit evaluation engine for Waterfall mode."""
 
     def __init__(self) -> None:
         self.piece_data: Optional[dict] = None
@@ -36,7 +36,7 @@ class WaterfallEngine:
         self.wrong_user_notes: Set[int] = set()
 
     def load_piece_data(self, piece_data: Optional[dict]) -> Tuple[List[dict], List[dict], float, int]:
-        """Yeni parçayı yükler, durumu sıfırlar ve tuval verilerini döner."""
+        """Load a new piece, reset engine state, and return canvas data."""
         self.stop_and_reset()
         self.piece_data = piece_data
         if not piece_data or not piece_data.get("events"):
@@ -49,14 +49,14 @@ class WaterfallEngine:
         return note_bars, piece_data.get("pedal_spans", []), total_sec, total_steps
 
     def clear_waiting_state(self) -> None:
-        """Mod veya el değişiminde aktif bekleme durumunu sıfırlar."""
+        """Reset active waiting state on mode or hand change."""
         self.waiting_for_user = False
         self.satisfied_notes_in_step.clear()
         self.waiting_target_notes.clear()
         self.waiting_target_pedals.clear()
 
     def stop_and_reset(self) -> WaterfallActions:
-        """Akışı durdurur, zamanı ve hedef durumlarını başa sarar."""
+        """Stop playback and rewind timeline and target states to the beginning."""
         self.is_running = False
         self.is_paused = False
         self.current_sec = 0.0
@@ -67,7 +67,7 @@ class WaterfallEngine:
         return WaterfallActions(clean_hanging_voices=True, clear_piano_highlights=True)
 
     def prepare_resume_if_ended(self) -> None:
-        """Parça sonuna ulaşılmışsa yeniden başlatmadan önce konumu başa alır."""
+        """Rewind to start before resuming if the piece has reached the end."""
         if not self.is_running:
             self.is_running = True
             if self.current_sec >= self.total_sec - 0.1:
@@ -77,7 +77,7 @@ class WaterfallEngine:
         self.is_paused = False
 
     def seek_by_delta(self, delta_sec: float) -> WaterfallActions:
-        """Zamanı ileri/geri sarar ve adım/olay indekslerini yeniden hizalar."""
+        """Seek forward/backward in time and realign step and event indices."""
         if not self.piece_data:
             return WaterfallActions()
         self.current_sec = max(0.0, min(self.total_sec, self.current_sec + float(delta_sec)))
@@ -106,7 +106,7 @@ class WaterfallEngine:
         pedal_states: Dict[str, bool],
         actions: WaterfallActions,
     ) -> bool:
-        """Beklemeli mod karesini işler; kullanıcı bekleniyorsa True (erken çıkış) döner."""
+        """Process one waiting-mode frame; return True (early exit) if waiting for the user."""
         if self.waiting_for_user:
             return True
 
@@ -250,9 +250,7 @@ class WaterfallEngine:
                 idx for idx, ev in enumerate(events) if float(ev["time"]) < start_loop_sec - 0.01
             }
             actions.clean_hanging_voices = True
-            actions.status_text = (
-                f"🔁 A-B Döngüsü (Adım {idx_a + 1} -> {idx_b + 1}) | Hız: %{effective_tempo}"
-            )
+            actions.status_text = t("wf_engine.ab_loop", a=idx_a + 1, b=idx_b + 1, tempo=effective_tempo)
 
     def tick(
         self,
@@ -260,7 +258,7 @@ class WaterfallEngine:
         cfg: WaterfallConfig,
         pedal_states: Dict[str, bool],
     ) -> WaterfallActions:
-        """Bir zaman adımını ilerletir ve üretilen yan etkileri döner."""
+        """Advance one time step and return the resulting side effects."""
         actions = WaterfallActions()
         if not self.is_running or self.is_paused or not self.piece_data:
             return actions
@@ -295,7 +293,7 @@ class WaterfallEngine:
         cfg: WaterfallConfig,
         pedal_states: Dict[str, bool],
     ) -> WaterfallActions:
-        """Kullanıcı nota basım/bırakımını değerlendirir ve yan etkileri döner."""
+        """Evaluate user note press/release and return the resulting side effects."""
         actions = WaterfallActions()
         if not pressed:
             self.active_user_notes.discard(midi_note)
@@ -384,7 +382,7 @@ class WaterfallEngine:
         cfg: WaterfallConfig,
         pedal_states: Dict[str, bool],
     ) -> WaterfallActions:
-        """Beklemeli modda zorunlu pedal tamamlandığında adımı ilerletir."""
+        """Advance the step when the required pedal is satisfied in waiting mode."""
         actions = WaterfallActions()
         if not self.is_running or self.is_paused:
             return actions

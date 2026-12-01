@@ -1,4 +1,4 @@
-"""Faz 5: Şelale (WaterfallEngine) zamanlama, bekleme, akış, otomatik oynatım ve A-B döngü testleri."""
+"""Phase 5: Unit tests for WaterfallEngine timing, waiting, flowing, autoplay, and A-B loop."""
 
 import unittest
 

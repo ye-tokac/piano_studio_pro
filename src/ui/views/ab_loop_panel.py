@@ -1,4 +1,4 @@
-"""Klasik eğitim ekranı için A-B döngü ve hız artırıcı kontrol kutusu."""
+"""A-B loop and speed trainer control group box for the classic education view."""
 
 from typing import Callable
 
@@ -20,7 +20,7 @@ from src.utils.i18n import t
 
 
 class ABLoopPanelWidget(QGroupBox):
-    """A-B döngüsü profil seçimi, A/B adım ayarları ve hız artırıcı grubu."""
+    """A-B loop profile selection, A/B step controls, and speed trainer group."""
 
     ab_profile_selected = pyqtSignal()
     ab_profile_save_requested = pyqtSignal()
@@ -28,7 +28,7 @@ class ABLoopPanelWidget(QGroupBox):
     ab_controls_changed = pyqtSignal()
 
     def __init__(self, current_step_provider: Callable[[], int], parent: QWidget = None) -> None:
-        super().__init__("🔁 A-B Döngüsü", parent)
+        super().__init__("🔁 A-B Loop", parent)
         self._current_step_provider = current_step_provider
 
         fl_ab = QFormLayout(self)
@@ -41,7 +41,7 @@ class ABLoopPanelWidget(QGroupBox):
         self.cmb_edu_ab_profile.activated.connect(lambda _: self.ab_profile_selected.emit())
 
         self.inp_edu_ab_prof_name = QLineEdit()
-        self.inp_edu_ab_prof_name.setPlaceholderText("Bölge...")
+        self.inp_edu_ab_prof_name.setPlaceholderText("Section...")
         self.inp_edu_ab_prof_name.setMaximumWidth(70)
         self.inp_edu_ab_prof_name.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
 
@@ -62,7 +62,7 @@ class ABLoopPanelWidget(QGroupBox):
         fl_ab.addRow(hl_ab_prof)
 
         hl_ab_pts = QHBoxLayout()
-        self.chk_edu_ab_loop = QCheckBox("Aktif")
+        self.chk_edu_ab_loop = QCheckBox("Active")
         self.chk_edu_ab_loop.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.chk_edu_ab_loop.toggled.connect(lambda _: self.ab_controls_changed.emit())
 
@@ -97,7 +97,7 @@ class ABLoopPanelWidget(QGroupBox):
         fl_ab.addRow(hl_ab_pts)
 
         hl_spd_tr = QHBoxLayout()
-        self.chk_edu_speed_trainer = QCheckBox("🚀 +%5 Hızlan")
+        self.chk_edu_speed_trainer = QCheckBox("🚀 +5% Speed Up")
         self.chk_edu_speed_trainer.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.chk_edu_speed_trainer.toggled.connect(lambda _: self.ab_controls_changed.emit())
 
@@ -105,7 +105,7 @@ class ABLoopPanelWidget(QGroupBox):
         self.spn_edu_target_tempo.setRange(50, 250)
         self.spn_edu_target_tempo.setSingleStep(5)
         self.spn_edu_target_tempo.setValue(100)
-        self.spn_edu_target_tempo.setPrefix("Hedef: ")
+        self.spn_edu_target_tempo.setPrefix("Target: ")
         self.spn_edu_target_tempo.setSuffix(" %")
         self.spn_edu_target_tempo.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.spn_edu_target_tempo.valueChanged.connect(lambda _: self.ab_controls_changed.emit())
@@ -116,7 +116,7 @@ class ABLoopPanelWidget(QGroupBox):
         self.retranslate_ui()
 
     def retranslate_ui(self) -> None:
-        """A-B döngü kutusundaki etiket ve yer tutucuları aktif dile göre günceller."""
+        """Update labels and placeholders in the A-B loop box for the active language."""
         self.setTitle(t("ab_loop.title"))
         self.inp_edu_ab_prof_name.setPlaceholderText(t("ab_loop.section_placeholder"))
         self.chk_edu_ab_loop.setText(t("common.active"))

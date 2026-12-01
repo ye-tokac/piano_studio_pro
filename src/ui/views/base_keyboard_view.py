@@ -1,4 +1,4 @@
-"""Temel bilgisayar klavyesi haritası, üç pedal ayarı, nota toleransı ve ZIP yedekleme görünümü."""
+"""Base PC keyboard mapping, three-pedal settings, note tolerance, and ZIP backup view."""
 
 from typing import Dict, Tuple
 
@@ -28,7 +28,7 @@ from src.utils.i18n import t
 
 
 class BaseKeyboardView(QWidget):
-    """Genel PC klavye haritası, 3 pedal ayarları, nota toleransı ve veri yedekleme sekmesi."""
+    """General PC keyboard mapping, 3-pedal settings, note tolerance, and data backup tab."""
 
     pc_active_changed = pyqtSignal(int)
     base_map_item_edited = pyqtSignal(QTableWidgetItem)
@@ -223,7 +223,7 @@ class BaseKeyboardView(QWidget):
         return right_scroll
 
     def retranslate_ui(self) -> None:
-        """Klavye haritası, pedal ayarları, tolerans ve yedekleme sekmesi metinlerini günceller."""
+        """Update keyboard map, pedal settings, tolerance, and backup tab texts for the active language."""
         self.chk_pc_active.setText(t("base_kb.enable_pc"))
         self.lbl_keymap_hint.setText(t("base_kb.keymap_hint"))
         self.tbl_base_map.setHorizontalHeaderLabels([t("base_kb.col_key"), t("base_kb.col_note")])

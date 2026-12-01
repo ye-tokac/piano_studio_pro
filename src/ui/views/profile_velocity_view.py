@@ -1,4 +1,4 @@
-"""Şiddet (Velocity) kuralları ve profile özel tuş/akor ataması sekme görünümü."""
+"""Velocity rules and per-profile custom key/chord mapping tab view."""
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
@@ -20,7 +20,7 @@ from src.utils.i18n import t
 
 
 class ProfileVelocityView(QWidget):
-    """PC sabit şiddet, MIDI ek şiddet ve özel tuş/akor tablolarını barındıran görünüm."""
+    """View housing PC fixed velocity, MIDI velocity offset, and custom key/chord tables."""
 
     pc_vel_item_edited = pyqtSignal(QTableWidgetItem)
     add_pc_vel_requested = pyqtSignal()
@@ -150,7 +150,7 @@ class ProfileVelocityView(QWidget):
         return self.grp_custom_map
 
     def retranslate_ui(self) -> None:
-        """Şiddet ve özel tuş ataması sekmesi metinlerini aktif dile göre günceller."""
+        """Update velocity and custom key mapping tab texts for the active language."""
         self.grp_pc_vel.setTitle(t("profile_vel.pc_group"))
         self.tbl_pc_vel.setHorizontalHeaderLabels([t("profile_vel.col_start"), t("profile_vel.col_end"), t("profile_vel.col_vel")])
         self.inp_pc_vel_start.setPlaceholderText(t("profile_vel.ph_start"))

@@ -1,4 +1,4 @@
-"""MIDI kalibrasyon profilleri, 5 kademeli vuruş yakalama ve velocity eğrisi denetleyicisi."""
+"""MIDI calibration profiles, 5-level velocity capture, and velocity curve controller."""
 
 from typing import Any, Callable, Dict, List, Optional, Set
 
@@ -9,7 +9,7 @@ from src.ui.widgets.velocity_curve_graph import VelocityCurveGraphWidget
 
 
 class CalibrationController:
-    """MIDI kalibrasyon profillerini, 5 kademeli yakalamayı ve velocity LUT haritasını yönetir."""
+    """Manages MIDI calibration profiles, 5-level capture, and the velocity LUT map."""
 
     def __init__(
         self,

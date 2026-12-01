@@ -1,1 +1,1 @@
-"""Çalışma zamanı dışı çevrimdışı analiz ve veri seti derleme araçları."""
+"""Offline out-of-runtime analysis and dataset build tools."""

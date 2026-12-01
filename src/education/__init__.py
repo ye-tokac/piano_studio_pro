@@ -1,1 +1,1 @@
-"""Eğitim modları, parmak numarası algoritmaları ve performans analizi."""
+"""Education modes, fingering algorithms, and performance analysis."""

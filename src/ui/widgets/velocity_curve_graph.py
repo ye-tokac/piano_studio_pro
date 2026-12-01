@@ -1,4 +1,4 @@
-"""5 Kontrol Noktalı ve 6 Segment Eğimli İnteraktif MIDI Velocity Grafiği Widget'ı."""
+"""Interactive MIDI Velocity Graph Widget with 5 Control Points and 6 Segment Slopes."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from src.utils.i18n import t
 
 
 class VelocityCurveGraphWidget(QWidget):
-    """VelocityCurveModel üzerine kurulu saf görsel MIDI velocity eğri düzenleyici."""
+    """Pure visual MIDI velocity curve editor built on VelocityCurveModel."""
 
     curve_changed = pyqtSignal()
     LEVEL_NAMES = list(LEVEL_NAMES)

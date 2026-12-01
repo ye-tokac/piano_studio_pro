@@ -1,4 +1,4 @@
-"""Uygulama genel ayarlarının (global_settings.json) kalıcılık yöneticisi."""
+"""Persistence manager for application-wide settings (global_settings.json)."""
 
 from __future__ import annotations
 
@@ -12,14 +12,14 @@ from src.utils.logger import logger
 
 
 class SettingsStore:
-    """`global_settings.json` okuma/yazma ve varsayılanlarla güvenli birleştirme deposu."""
+    """Repository for reading/writing `global_settings.json` and safely merging with defaults."""
 
     def __init__(self, config_dir: str = CONFIG_DIR) -> None:
         self.config_dir = config_dir
         self.settings_path = os.path.join(self.config_dir, "global_settings.json")
 
     def load(self) -> dict[str, Any]:
-        """Kayıtlı ayarları varsayılan şema üzerine birleştirerek döner."""
+        """Load saved settings merged onto the default schema."""
         settings = copy.deepcopy(DEFAULT_GLOBAL_SETTINGS)
         if not os.path.exists(self.settings_path):
             return settings
@@ -47,7 +47,7 @@ class SettingsStore:
                 target[key] = value
 
     def save(self, settings: dict[str, Any]) -> bool:
-        """Ayar sözlüğünü diske JSON olarak yazar."""
+        """Write the settings dictionary to disk as JSON."""
         try:
             os.makedirs(self.config_dir, exist_ok=True)
             with open(self.settings_path, "w", encoding="utf-8") as handle:

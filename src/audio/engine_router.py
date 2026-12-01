@@ -1,4 +1,4 @@
-"""Ses çıkış tarama, PipeWire/PulseAudio yönlendirme ve sfizz süreç yöneticisi (PyQt6 bağımsız)."""
+"""Audio output scanning, PipeWire/PulseAudio routing, and sfizz process manager (PyQt6-independent)."""
 
 from __future__ import annotations
 
@@ -13,11 +13,11 @@ from src.audio.sfizz_bridge import SfizzPedalboardBridge
 from src.utils.constants import IS_LINUX, SFIZZ_LOG_PATH
 from src.utils.logger import logger
 
-DEFAULT_AUDIO_LABEL: str = "🔊 Sistem Varsayılan Ses Çıkışı (Otomatik)"
+DEFAULT_AUDIO_LABEL: str = "🔊 System Default Audio Output (Auto)"
 
 
 def scan_unified_audio_outputs() -> dict[str, dict[str, Any]]:
-    """Linux PipeWire veya Windows/macOS sounddevice çıkış aygıtlarını tarar."""
+    """Scans Linux PipeWire or Windows/macOS sounddevice output devices."""
     outputs: dict[str, dict[str, Any]] = {
         DEFAULT_AUDIO_LABEL: {"pa_sink": None, "pw_left": None, "pw_right": None, "sd_dev": None}
     }
@@ -58,7 +58,7 @@ def scan_unified_audio_outputs() -> dict[str, dict[str, Any]]:
 
 
 def apply_pulse_default_sink(pa_sink: Optional[str]) -> None:
-    """Linux üzerinde varsayılan PulseAudio/PipeWire çıkışını ayarlar."""
+    """Sets the default PulseAudio/PipeWire output sink on Linux."""
     if IS_LINUX and pa_sink and shutil.which("pactl"):
         try:
             subprocess.run(["pactl", "set-default-sink", pa_sink], stderr=subprocess.DEVNULL, check=False)
@@ -67,7 +67,7 @@ def apply_pulse_default_sink(pa_sink: Optional[str]) -> None:
 
 
 def get_pulse_default_monitor() -> Optional[str]:
-    """Linux varsayılan ses çıkışının monitor kaynağını döner."""
+    """Returns the monitor source of the Linux default audio output."""
     if not shutil.which("pactl"):
         return None
     try:
@@ -80,7 +80,7 @@ def get_pulse_default_monitor() -> Optional[str]:
 
 
 class SfizzProcessManager:
-    """Harici `sfizz_jack` sürecini, log dosyasını ve PipeWire/Pedalboard bağlantılarını yönetir."""
+    """Manages the external `sfizz_jack` process, log file, and PipeWire/Pedalboard connections."""
 
     def __init__(self, fx_bridge: Optional[SfizzPedalboardBridge] = None) -> None:
         self.fx_bridge: Optional[SfizzPedalboardBridge] = fx_bridge
@@ -108,7 +108,7 @@ class SfizzProcessManager:
             self.log_file = None
 
     def start(self, sfz_path: str, audio_info: dict[str, Any]) -> None:
-        """`sfizz_jack` sürecini Pedalboard köprüsü ile başlatır."""
+        """Starts the `sfizz_jack` process with the Pedalboard bridge."""
         if self.fx_bridge is not None:
             self.fx_bridge.start(device=audio_info.get("sd_dev"), pa_sink=audio_info.get("pa_sink"))
         sfz_env = os.environ.copy()
@@ -135,7 +135,7 @@ class SfizzProcessManager:
             return ""
 
     def route_through_pedalboard_bridge(self, audio_info: dict[str, Any]) -> bool:
-        """PipeWire üzerinde sfizz ses çıkışını Pedalboard köprüsüne veya hedef çıkışa bağlar."""
+        """Routes sfizz audio output on PipeWire to the Pedalboard bridge or target output."""
         if not (IS_LINUX and self.is_running()):
             return False
         bridge_ok = False

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Archive.org üzerinden The bitKlavier Grand örneklerini seçici ve çoklu-bağlantıyla hızlı indiren araç.
+"""Selective multi-connection fast downloader for The bitKlavier Grand samples from Archive.org.
 
-Özellikler:
-- Archive.org Metadata API ile dosya listesini sorgular.
-- Tekil WAV dosyaları listeleniyorsa 16 velocity katmanının tamamı yerine yalnızca seçilen
-  N katmanı (varsayılan 4: v3, v7, v11, v15) indirerek indirme boyutunu ~%75 azaltır.
-- İsteğe bağlı `--include-mech` ile gerçek pedal ve tuş bırakma (hammer release) mekaniklerini indirir.
-- Sistemde `aria2c` varsa 8 paralel bağlantı ile (`-x 8 -s 8 -c`), yoksa Python
-  `ThreadPoolExecutor` + HTTP Range (yarım kalandan devam / resume) ile hızlandırır.
-- `--build` verildiğinde indirme biter bitmez doğrudan `data/piano_multisample_pack.pspk` üretir.
+Features:
+- Queries the file list via the Archive.org Metadata API.
+- When individual WAV files are listed, downloads only N selected velocity layers
+  (default 4: v3, v7, v11, v15) instead of all 16, reducing download size by ~75%.
+- Optional `--include-mech` downloads real pedal and key-release (hammer release) mechanics.
+- Uses `aria2c` with 8 parallel connections (`-x 8 -s 8 -c`) if available; otherwise
+  accelerates with Python `ThreadPoolExecutor` + HTTP Range (resume support).
+- When `--build` is given, immediately builds `data/piano_multisample_pack.pspk` after downloading.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ USER_AGENT = "PianoStudioPro-SampleFetcher/1.0 (+https://archive.org)"
 
 
 def extract_archive_identifier(item_or_url: str) -> str:
-    """Archive.org URL'sinden veya ham identifier'dan kimliği ayıklar."""
+    """Extracts the Archive.org identifier from a URL or raw identifier string."""
     s = item_or_url.strip().rstrip("/")
     m = re.search(r"archive\.org/(?:details|download|metadata)/([^/?#]+)", s)
     return m.group(1) if m else s
@@ -62,7 +62,7 @@ def http_get_json(url: str, timeout: float = 30.0) -> dict[str, Any]:
 
 
 def search_bitklavier_items() -> list[dict[str, str]]:
-    """Archive.org üzerinde mevcut bitKlavier Grand koleksiyonlarını listeler."""
+    """Lists available bitKlavier Grand collections on Archive.org."""
     data = http_get_json(ARCHIVE_SEARCH_URL)
     docs = data.get("response", {}).get("docs", [])
     return [
@@ -73,7 +73,7 @@ def search_bitklavier_items() -> list[dict[str, str]]:
 
 
 def fetch_archive_file_list(identifier: str) -> list[dict[str, Any]]:
-    """Bir Archive.org öğesindeki dosya listesini ve boyutlarını döner."""
+    """Returns the file list and sizes for an Archive.org item."""
     meta = http_get_json(ARCHIVE_META_URL.format(identifier=urllib.parse.quote(identifier)))
     files = meta.get("files", [])
     result: list[dict[str, Any]] = []
@@ -103,7 +103,7 @@ def filter_archive_files(
     include_mech: bool = False,
     path_filter: str = "",
 ) -> tuple[list[dict[str, Any]], str]:
-    """İndirilecek dosyaları seçer: tekil WAV'lar varsa seçici velocity, yoksa arşiv dosyası."""
+    """Selects files to download: selective velocity if individual WAVs exist, otherwise an archive bundle."""
     pf_low = path_filter.lower().strip()
     scoped = [f for f in files if (not pf_low or pf_low in f["name"].lower())]
 
@@ -130,15 +130,15 @@ def filter_archive_files(
             chosen_ranks = {ranks[int(round(i * step))] for i in range(num_layers)}
         selected = [f for f, r in note_files if r in chosen_ranks]
         selected.extend(mech_files)
-        return selected, f"selective_audio (katmanlar: {sorted(chosen_ranks)})"
+        return selected, f"selective_audio (layers: {sorted(chosen_ranks)})"
 
-    # Tekil WAV yoksa (yalnızca .zip / .tar.gz / .7z paketlenmişse) en uygun arşivi seç
+    # If no individual WAVs exist (only .zip / .tar.gz / .7z bundles), pick the best archive
     archives = [
         f for f in scoped
         if f["name"].lower().endswith((".zip", ".tar", ".tar.gz", ".tgz", ".7z"))
     ]
     if archives:
-        # 44.1k / 16bit olanı varsa önceliklendir
+        # Prefer 44.1k / 16bit bundle if available
         preferred = [a for a in archives if ("44" in a["name"] or "16" in a["name"])]
         chosen = preferred[0] if preferred else min(archives, key=lambda x: x["size"] or 10**15)
         return [chosen], "archive_bundle"
@@ -147,7 +147,7 @@ def filter_archive_files(
 
 
 def _download_one_python(url: str, dest_path: str, expected_size: int = 0) -> tuple[str, int]:
-    """HTTP Range (resume) destekli tekil dosya indirici."""
+    """Single-file downloader with HTTP Range (resume) support."""
     os.makedirs(os.path.dirname(dest_path), exist_ok=True)
     existing = os.path.getsize(dest_path) if os.path.isfile(dest_path) else 0
     if expected_size > 0 and existing == expected_size:
@@ -182,7 +182,7 @@ def download_files_fast(
     workers: int = 8,
     prefer_aria2: bool = True,
 ) -> list[str]:
-    """aria2c (varsa) veya çoklu-thread Python HTTP Range indiricisi ile dosyaları çeker."""
+    """Downloads files using aria2c (if available) or a multi-threaded Python HTTP Range downloader."""
     os.makedirs(dest_dir, exist_ok=True)
     aria2 = shutil.which("aria2c") if prefer_aria2 else None
     urls_and_paths: list[tuple[str, str, int]] = []
@@ -214,13 +214,13 @@ def download_files_fast(
             f"--max-concurrent-downloads={max(2, min(8, workers))}",
             "--summary-interval=5",
         ]
-        print(f"[ARIA2C] {len(urls_and_paths)} dosya 8 paralel bağlantı ile indiriliyor...")
+        print(f"[ARIA2C] Downloading {len(urls_and_paths)} files with 8 parallel connections...")
         subprocess.run(cmd, check=True)
         if os.path.exists(list_file):
             os.remove(list_file)
         return [lp for _, lp, _ in urls_and_paths]
 
-    print(f"[HTTP] {len(urls_and_paths)} dosya {workers} paralel iş parçacığı ile indiriliyor...")
+    print(f"[HTTP] Downloading {len(urls_and_paths)} files with {workers} parallel threads...")
     completed: list[str] = []
     total = len(urls_and_paths)
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -237,36 +237,36 @@ def download_files_fast(
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Archive.org The bitKlavier Grand hızlı seçici indirici")
-    parser.add_argument("--search", action="store_true", help="Archive.org'daki bitKlavier Grand paketlerini listele")
-    parser.add_argument("--item", default="", help="Archive.org item kimliği veya URL'si")
-    parser.add_argument("--filter", default="", help="Yol/mikrofon filtresi (ör. '44.1' veya 'PianoBar')")
-    parser.add_argument("--layers", type=int, default=4, help="Seçilecek velocity katman sayısı (varsayılan: 4)")
-    parser.add_argument("--include-mech", action="store_true", help="Gerçek pedal ve release mekaniklerini de indir")
-    parser.add_argument("--dest", default=os.path.join(BASE_DIR, "data", "raw_bitklavier"), help="İndirme klasörü")
-    parser.add_argument("--workers", type=int, default=8, help="Paralel bağlantı/thread sayısı (varsayılan: 8)")
-    parser.add_argument("--dry-run", action="store_true", help="İndirmeden önce seçilen dosyaları ve boyutu göster")
-    parser.add_argument("--build", action="store_true", help="İndirme bitince doğrudan .pspk paketini derle")
-    parser.add_argument("--out", default=DEFAULT_OUT_PATH, help=f"Derlenecek .pspk yolu (varsayılan: {DEFAULT_OUT_PATH})")
-    parser.add_argument("--codec", choices=["vorbis", "flac"], default="vorbis", help="Ses kodeği (varsayılan: vorbis)")
-    parser.add_argument("--vorbis-quality", type=float, default=0.9, help="Vorbis kalite seviyesi 0.0..1.0 (varsayılan: 0.9)")
+    parser = argparse.ArgumentParser(description="Archive.org The bitKlavier Grand fast selective downloader")
+    parser.add_argument("--search", action="store_true", help="List bitKlavier Grand packs on Archive.org")
+    parser.add_argument("--item", default="", help="Archive.org item identifier or URL")
+    parser.add_argument("--filter", default="", help="Path/microphone filter (e.g. '44.1' or 'PianoBar')")
+    parser.add_argument("--layers", type=int, default=4, help="Number of velocity layers to select (default: 4)")
+    parser.add_argument("--include-mech", action="store_true", help="Also download real pedal and release mechanics")
+    parser.add_argument("--dest", default=os.path.join(BASE_DIR, "data", "raw_bitklavier"), help="Download folder")
+    parser.add_argument("--workers", type=int, default=8, help="Parallel connection/thread count (default: 8)")
+    parser.add_argument("--dry-run", action="store_true", help="Show selected files and size before downloading")
+    parser.add_argument("--build", action="store_true", help="Build .pspk pack immediately after download")
+    parser.add_argument("--out", default=DEFAULT_OUT_PATH, help=f"Output .pspk path (default: {DEFAULT_OUT_PATH})")
+    parser.add_argument("--codec", choices=["vorbis", "flac"], default="vorbis", help="Audio codec (default: vorbis)")
+    parser.add_argument("--vorbis-quality", type=float, default=0.9, help="Vorbis quality level 0.0..1.0 (default: 0.9)")
     args = parser.parse_args(argv)
 
     if args.search:
         items = search_bitklavier_items()
         if not items:
-            print("Sonuç bulunamadı.")
+            print("No results found.")
             return 1
-        print("Archive.org bitKlavier Grand öğeleri:")
+        print("Archive.org bitKlavier Grand items:")
         for it in items:
             print(f"  - {it['identifier']}  |  {it['title']}")
         return 0
 
     if not args.item:
-        parser.error("Lütfen `--search` ile mevcut öğeleri listeleyin veya `--item <id_veya_url>` verin.")
+        parser.error("Please list available items with `--search` or pass `--item <id_or_url>`.")
 
     ident = extract_archive_identifier(args.item)
-    print(f"[Archive.org] Metadata sorgulanıyor: {ident}")
+    print(f"[Archive.org] Querying metadata: {ident}")
     all_files = fetch_archive_file_list(ident)
     selected, mode = filter_archive_files(
         all_files,
@@ -275,16 +275,16 @@ def main(argv: Optional[list[str]] = None) -> int:
         path_filter=args.filter,
     )
     if not selected:
-        print("Eşleşen ses veya arşiv dosyası bulunamadı. `--filter` değerini kontrol edin.")
+        print("No matching audio or archive files found. Check the `--filter` value.")
         return 1
 
     total_mb = sum(int(f.get("size", 0)) for f in selected) / (1024.0 * 1024.0)
-    print(f"[Seçim] Mod: {mode} | Dosya: {len(selected)} | Tahmini Boyut: {total_mb:.1f} MB")
+    print(f"[Select] Mode: {mode} | Files: {len(selected)} | Estimated Size: {total_mb:.1f} MB")
     if args.dry_run:
         for f in selected[:25]:
             print(f"  - {f['name']} ({int(f.get('size', 0)) / 1024:.0f} KB)")
         if len(selected) > 25:
-            print(f"  ... (+{len(selected) - 25} dosya)")
+            print(f"  ... (+{len(selected) - 25} files)")
         return 0
 
     download_files_fast(ident, selected, args.dest, workers=args.workers)
@@ -299,8 +299,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         )
     elif args.build:
         print(
-            "[Bilgi] İndirilen dosya bir sıkıştırılmış arşiv. Açtıktan sonra şu komutla derleyin:\n"
-            f"  .venv/bin/python tools/build_sample_pack.py --source <acilan_klasor> --out {args.out}"
+            "[Info] Downloaded file is a compressed archive. After extracting, build with:\n"
+            f"  .venv/bin/python tools/build_sample_pack.py --source <extracted_dir> --out {args.out}"
         )
     return 0
 

@@ -1,4 +1,4 @@
-"""Klasik eğitim, dinamik notasyon, A-B döngüsü ve kulak eğitimi görünümü."""
+"""Classic education, dynamic notation, A-B loop, and ear training view."""
 
 from typing import Callable
 
@@ -38,7 +38,7 @@ from src.utils.music_theory import NOTE_NAMES, SCALES_DICT
 
 
 class EducationView(QWidget):
-    """Sol eğitim kontrol paneli ve sağ dinamik OSMD notasyon ekranı."""
+    """Left education control panel and right dynamic OSMD notation display."""
 
     mode_changed = pyqtSignal(str)
     load_piece_requested = pyqtSignal()
@@ -144,7 +144,7 @@ class EducationView(QWidget):
         self.cmb_edu_mode.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         populate_combo_options(self.cmb_edu_mode, EDU_MODE_OPTIONS)
         self.cmb_edu_mode.currentIndexChanged.connect(lambda _: self.mode_changed.emit(combo_canonical(self.cmb_edu_mode)))
-        fl_cfg.addRow("Mod:", self.cmb_edu_mode)
+        fl_cfg.addRow("Mode:", self.cmb_edu_mode)
 
         self.w_edu_source = QWidget()
         vl_src = QVBoxLayout(self.w_edu_source)
@@ -173,13 +173,13 @@ class EducationView(QWidget):
         hl_lib.addWidget(self.cmb_edu_library, 1)
         hl_lib.addWidget(btn_ref_lib)
         vl_src.addLayout(hl_lib)
-        fl_cfg.addRow("Kaynak:", self.w_edu_source)
+        fl_cfg.addRow("Source:", self.w_edu_source)
 
         self.cmb_edu_hand = QComboBox()
         self.cmb_edu_hand.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         populate_combo_options(self.cmb_edu_hand, EDU_HAND_OPTIONS)
         self.cmb_edu_hand.currentIndexChanged.connect(lambda _: self.hand_changed.emit(combo_canonical(self.cmb_edu_hand)))
-        fl_cfg.addRow("El Seçimi:", self.cmb_edu_hand)
+        fl_cfg.addRow("Hand:", self.cmb_edu_hand)
 
         self.cmb_edu_pedal = QComboBox()
         self.cmb_edu_pedal.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -203,26 +203,26 @@ class EducationView(QWidget):
         self.cmb_edu_root.addItems(NOTE_NAMES)
         self.cmb_edu_root.setCurrentText("C")
         self.cmb_edu_root.currentTextChanged.connect(lambda _: self.scale_chord_param_changed.emit())
-        fl_cfg.addRow("Kök Nota:", self.cmb_edu_root)
+        fl_cfg.addRow("Root Note:", self.cmb_edu_root)
 
         self.cmb_edu_type = QComboBox()
         self.cmb_edu_type.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         populate_theory_combo(self.cmb_edu_type, list(SCALES_DICT.keys()))
         self.cmb_edu_type.currentIndexChanged.connect(lambda _: self.scale_chord_param_changed.emit())
-        fl_cfg.addRow("Gam/Akor:", self.cmb_edu_type)
+        fl_cfg.addRow("Scale/Chord:", self.cmb_edu_type)
 
         self.spn_edu_octave = QSpinBox()
         self.spn_edu_octave.setRange(1, 6)
         self.spn_edu_octave.setValue(4)
         self.spn_edu_octave.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.spn_edu_octave.valueChanged.connect(lambda _: self.scale_chord_param_changed.emit())
-        fl_cfg.addRow("Oktav:", self.spn_edu_octave)
+        fl_cfg.addRow("Octave:", self.spn_edu_octave)
 
         self.cmb_edu_dir = QComboBox()
         self.cmb_edu_dir.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         populate_combo_options(self.cmb_edu_dir, EDU_SCALE_DIR_OPTIONS)
         self.cmb_edu_dir.currentIndexChanged.connect(lambda _: self.scale_chord_param_changed.emit())
-        fl_cfg.addRow("Yön / Çevrim:", self.cmb_edu_dir)
+        fl_cfg.addRow("Direction / Inv.:", self.cmb_edu_dir)
         return self.grp_edu_cfg
 
     def _build_ab_group(self) -> QGroupBox:
@@ -242,14 +242,14 @@ class EducationView(QWidget):
 
     def _build_action_buttons_row1(self) -> QHBoxLayout:
         hl_btns1 = QHBoxLayout()
-        self.btn_edu_toggle = QPushButton("🎓 Eğitimi Başlat")
+        self.btn_edu_toggle = QPushButton("🎓 Start Education")
         self.btn_edu_toggle.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_edu_toggle.setCheckable(True)
         self.btn_edu_toggle.setStyleSheet("font-weight: bold;")
         self.btn_edu_toggle.clicked.connect(self.edu_toggled.emit)
         hl_btns1.addWidget(self.btn_edu_toggle)
 
-        self.btn_edu_preview = QPushButton("🔊 Örnek Dinle")
+        self.btn_edu_preview = QPushButton("🔊 Preview")
         self.btn_edu_preview.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_edu_preview.setStyleSheet("background-color: #3a506b; color: white; font-weight: bold;")
         self.btn_edu_preview.clicked.connect(self.preview_requested.emit)
@@ -258,13 +258,13 @@ class EducationView(QWidget):
 
     def _build_action_buttons_row2(self) -> QHBoxLayout:
         hl_btns2 = QHBoxLayout()
-        self.btn_edu_pause = QPushButton("⏸️ Duraklat")
+        self.btn_edu_pause = QPushButton("⏸️ Pause")
         self.btn_edu_pause.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_edu_pause.setStyleSheet("background-color: #4a4e69; color: white; font-weight: bold;")
         self.btn_edu_pause.clicked.connect(self.pause_requested.emit)
         hl_btns2.addWidget(self.btn_edu_pause)
 
-        self.btn_edu_next = QPushButton("⏭️ Başa Sar / Sonraki")
+        self.btn_edu_next = QPushButton("⏭️ Rewind / Next")
         self.btn_edu_next.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_edu_next.clicked.connect(self.reset_to_start_requested.emit)
         hl_btns2.addWidget(self.btn_edu_next)
@@ -272,12 +272,12 @@ class EducationView(QWidget):
 
     def _build_ear_buttons_row(self) -> QHBoxLayout:
         hl_ear_btns = QHBoxLayout()
-        self.btn_ear_replay = QPushButton("🔁 Tekrar")
+        self.btn_ear_replay = QPushButton("🔁 Replay")
         self.btn_ear_replay.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_ear_replay.clicked.connect(self.ear_replay_requested.emit)
         hl_ear_btns.addWidget(self.btn_ear_replay)
 
-        self.btn_ear_hint = QPushButton("💡 İpucu")
+        self.btn_ear_hint = QPushButton("💡 Hint")
         self.btn_ear_hint.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_ear_hint.clicked.connect(self.ear_hint_requested.emit)
         hl_ear_btns.addWidget(self.btn_ear_hint)
@@ -323,10 +323,10 @@ class EducationView(QWidget):
         self.pbar_edu_hold.setValue(0)
         self.pbar_edu_hold.setMaximumWidth(180)
         self.pbar_edu_hold.setMaximumHeight(12)
-        self.pbar_edu_hold.setFormat("Basılı Tut: %p%")
+        self.pbar_edu_hold.setFormat("Hold: %p%")
         top_info_bar.addWidget(self.pbar_edu_hold)
 
-        self.lbl_edu_metrics = QLabel("Hız: --- ms | İsabet: --- | Skala: ---")
+        self.lbl_edu_metrics = QLabel("Speed: --- ms | Accuracy: --- | Scale: ---")
         self.lbl_edu_metrics.setStyleSheet("font-size: 10px; color: #8ecae6;")
         top_info_bar.addWidget(self.lbl_edu_metrics)
         top_info_bar.addStretch()
@@ -337,20 +337,20 @@ class EducationView(QWidget):
         return right_widget
 
     def set_form_row_visible(self, field_widget: QWidget, visible: bool) -> None:
-        """Eğitim ayar formundaki satırı etiketiyle birlikte gösterir veya gizler."""
+        """Show or hide a row in the education settings form along with its label."""
         if hasattr(self.fl_edu_cfg, "setRowVisible"):
             try:
                 self.fl_edu_cfg.setRowVisible(field_widget, bool(visible))
                 return
             except (TypeError, RuntimeError) as exc:
-                logger.warn(f"Form satırı görünürlüğü yedek yola düştü: {exc}")
+                logger.warn(f"Form row visibility fell back to manual toggle: {exc}")
         field_widget.setVisible(bool(visible))
         lbl = self.fl_edu_cfg.labelForField(field_widget)
         if lbl is not None:
             lbl.setVisible(bool(visible))
 
     def retranslate_ui(self) -> None:
-        """Klasik eğitim ekranı başlık, form etiketi ve buton metinlerini aktif dile göre günceller."""
+        """Update classic education view headers, form labels, and button texts for the active language."""
         self.lbl_edu_head.setText(t("edu.header"))
         self.grp_edu_cfg.setTitle(t("edu.settings_group"))
         for field, key in (

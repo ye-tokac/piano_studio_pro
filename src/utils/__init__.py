@@ -1,1 +1,1 @@
-"""Ortak yardımcı modüller, sabitler, loglama ve müzik teorisi araçları."""
+"""Shared utility modules, constants, logging, and music theory tools."""

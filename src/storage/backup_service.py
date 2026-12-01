@@ -1,4 +1,4 @@
-"""Kullanıcı verilerini ZIP arşivi olarak dışa ve içe aktarma servisi."""
+"""Service for exporting and importing user data as ZIP archives."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ ALLOWED_IMPORT_ROOTS: frozenset[str] = frozenset(("global_settings.json", *BACKU
 
 
 def export_user_data_archive(config_dir: str, out_zip_path: str) -> int:
-    """Kullanıcı yapılandırmasını ve veri klasörlerini ZIP dosyasına arşivler."""
+    """Archive user configuration and data directories into a ZIP file."""
     written = 0
     with zipfile.ZipFile(out_zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         settings_file = os.path.join(config_dir, "global_settings.json")
@@ -39,7 +39,7 @@ def export_user_data_archive(config_dir: str, out_zip_path: str) -> int:
 
 
 def import_user_data_archive(config_dir: str, in_zip_path: str) -> int:
-    """ZIP arşivindeki izinli kökleri yol kaçışına karşı doğrulayarak geri yükler."""
+    """Restore allowed roots from a ZIP archive while guarding against path traversal."""
     extracted = 0
     os.makedirs(config_dir, exist_ok=True)
     with zipfile.ZipFile(in_zip_path, "r") as zf:

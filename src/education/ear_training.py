@@ -1,4 +1,4 @@
-"""Kulak eğitimi (aralık, akor, melodi) soru üreteci ve dinleti zamanlama yardımcıları."""
+"""Ear training (interval, chord, melody) question generator and playback scheduling helpers."""
 
 from dataclasses import dataclass
 import random
@@ -19,7 +19,7 @@ EAR_TRAINING_CHORD_POOL: Tuple[str, ...] = (
 
 @dataclass(frozen=True)
 class EarQuestion:
-    """Üretilen kulak eğitimi sorusu."""
+    """Generated ear-training question."""
 
     mode_kind: str
     root_midi: int
@@ -35,7 +35,7 @@ def generate_ear_question(
     octave: int,
     rng: Optional[random.Random] = None,
 ) -> EarQuestion:
-    """Verilen kulak eğitimi moduna ve oktava göre rastgele yeni soru üretir."""
+    """Generate a new random question for the given ear-training mode and octave."""
     rand = rng if rng is not None else random
     root_pc = rand.randint(0, 11)
     root_midi = (int(octave) + 1) * 12 + root_pc
@@ -97,7 +97,7 @@ def build_ear_prompt_schedule(
     notes: List[int],
     is_simultaneous: bool,
 ) -> List[Tuple[int, int, bool, int]]:
-    """Kulak sorusunun çalınma zamanlamasını `(delay_ms, midi_note, pressed, vel)` listesi olarak döner."""
+    """Return playback schedule for an ear question as `(delay_ms, midi_note, pressed, vel)` events."""
     events: List[Tuple[int, int, bool, int]] = []
     if is_simultaneous:
         for idx, note in enumerate(notes):
@@ -113,6 +113,6 @@ def build_ear_prompt_schedule(
 
 
 def format_ear_hint_text(notes: List[int]) -> str:
-    """Kulak eğitimi ipucu metnini oluşturur."""
+    """Build ear-training hint text."""
     spn_s = " + ".join(midi_to_spn(n) for n in notes)
     return f"💡 İpucu Açıldı: {spn_s}"

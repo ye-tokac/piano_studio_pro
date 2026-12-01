@@ -1,4 +1,4 @@
-"""Fiziksel sentezleyici için kuru (FX'siz) ve -72 dBFS eşikli WAV dışa aktarım modülü."""
+"""Dry (FX-free) WAV export module with a -72 dBFS silence threshold for the physical synthesizer."""
 
 import os
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -33,12 +33,12 @@ ProgressCb = Callable[[int, int, str], bool]
 
 
 def db_to_linear(db_value: float) -> float:
-    """Desibel değerini doğrusal genliğe dönüştürür."""
+    """Converts a decibel value to linear amplitude."""
     return float(10.0 ** (float(db_value) / 20.0))
 
 
 def format_sample_filename(midi_note: int, layer_name: str) -> str:
-    """Nota ve dinamik katmanı için sıralı WAV dosya adı üretir."""
+    """Generates a sorted WAV filename for a note and dynamic layer."""
     spn = midi_to_spn(midi_note).replace("#", "s")
     return f"{midi_note:03d}_{spn}_{layer_name}.wav"
 
@@ -46,7 +46,7 @@ def format_sample_filename(midi_note: int, layer_name: str) -> str:
 def build_single_note_events(
     midi_note: int, velocity: int, hold_sec: Optional[float] = None
 ) -> List[dict]:
-    """Tek bir nota için offline WAV render olay listesi oluşturur."""
+    """Creates an offline WAV render event list for a single note."""
     vel = max(1, min(127, int(velocity)))
     events: List[dict] = [{"time": 0.0, "type": "note_on", "note": int(midi_note), "vel": vel}]
     if hold_sec is not None:
@@ -59,7 +59,7 @@ def build_mode_mech_overrides(
     base_params: Optional[Dict[str, Any]] = None,
     active_mech_key: Optional[str] = None,
 ) -> Dict[str, float]:
-    """Seçilen dışa aktarım moduna göre mekanik parametre değerlerini hazırlar."""
+    """Prepares mechanical parameter values according to the selected export mode."""
     params = base_params or {}
     if mode == EXPORT_MODE_PIANO:
         return {k: 0.0 for k in MECHANICAL_PARAM_KEYS}
@@ -87,7 +87,7 @@ def trim_audio_at_threshold(
     fade_out_ms: float = 8.0,
     trim_leading: bool = False,
 ) -> np.ndarray:
-    """Sesi belirtilen dBFS eşiğinin altına indiğinde kırpar ve yumuşak fade-out uygular."""
+    """Trims audio once it drops below the specified dBFS threshold and applies a smooth fade-out."""
     if audio.size == 0:
         return audio
     arr = np.asarray(audio, dtype=np.float32)
@@ -134,7 +134,7 @@ def _mech_task(
     base_params: Optional[Dict[str, Any]],
     trim_leading: bool = False,
 ) -> Dict[str, Any]:
-    """Tek bir izole mekanik dışa aktarım görev sözlüğü oluşturur."""
+    """Creates a single isolated mechanical export task dictionary."""
     return {
         "filename": filename,
         "events": events,
@@ -146,7 +146,7 @@ def _mech_task(
 def _build_key_mechanical_tasks(
     layer_name: str, vel: int, base_params: Optional[Dict[str, Any]]
 ) -> List[Dict[str, Any]]:
-    """Tek dinamik katman için tuş/backrail/damper mekanik görevlerini üretir."""
+    """Generates key/backrail/damper mechanical tasks for a single dynamic layer."""
     tasks: List[Dict[str, Any]] = []
     for zone_name, midi_note in (("bass", 24), ("mid", 60), ("treble", 96)):
         down_ev = [{"time": 0.0, "type": "note_on", "note": midi_note, "vel": vel}]
@@ -161,7 +161,7 @@ def _build_key_mechanical_tasks(
 def _build_pedal_mechanical_tasks(
     layer_name: str, vel: int, base_params: Optional[Dict[str, Any]]
 ) -> List[Dict[str, Any]]:
-    """Tek dinamik katman için sustain, una corda ve sostenuto görevlerini üretir."""
+    """Generates sustain, una corda, and sostenuto tasks for a single dynamic layer."""
     ped_val = build_mode_mech_overrides(EXPORT_MODE_MECHANICAL, base_params, "mech_pedal")["mech_pedal"]
     pedal_up_ev = [
         {"time": 0.0, "type": "set_param", "key": "mech_pedal", "val": 0.0},
@@ -181,7 +181,7 @@ def build_mechanical_export_tasks(
     layers: Sequence[Tuple[str, int]],
     base_params: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
-    """Farklı tuş sertliklerinde izole mekanik ses görev listesi oluşturur."""
+    """Creates an isolated mechanical sound task list across different key velocities."""
     tasks: List[Dict[str, Any]] = []
     for layer_name, vel in layers:
         clamped_vel = max(1, min(127, int(vel)))
@@ -195,7 +195,7 @@ def build_export_plan(
     layers: Sequence[Tuple[str, int]],
     base_params: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
-    """Seçilen modlar ve tuş sertliği katmanları için tam dışa aktarım görev listesi üretir."""
+    """Generates the full export task list for the selected modes and key velocity layers."""
     plan: List[Dict[str, Any]] = []
     for mode in modes:
         if mode == EXPORT_MODE_MECHANICAL:
@@ -230,7 +230,7 @@ def export_synth_dataset(
     threshold_db: float = DEFAULT_SILENCE_THRESHOLD_DB,
     progress_cb: Optional[ProgressCb] = None,
 ) -> Dict[str, int]:
-    """Piyano, mekanik ve birleşik sesleri kuru (FX'siz) ve -72 dBFS eşikli olarak kaydeder."""
+    """Exports piano, mechanical, and combined sounds dry (no FX) with a -72 dBFS threshold."""
     plan = build_export_plan(modes, list(layers or VELOCITY_LAYERS_TRIPLE), base_params)
     use_subdirs = len(modes) > 1
     total, exported = len(plan), 0

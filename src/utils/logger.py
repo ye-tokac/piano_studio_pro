@@ -1,4 +1,4 @@
-"""Oturum loglama, Sentry entegrasyonu ve detaylı çökme raporu araçları."""
+"""Session logging, Sentry integration, and detailed crash reporting tools."""
 
 import datetime
 import os
@@ -11,7 +11,7 @@ from src.utils.constants import CONFIG_DIR, LOG_FILE_PATH
 
 
 class SessionLogger:
-    """Arka plan oturum loglarını dosyaya yazan basit kaydedici."""
+    """Simple logger that writes background session logs to disk."""
 
     def __init__(self, log_path: str) -> None:
         self.log_path: str = log_path
@@ -64,7 +64,7 @@ except Exception as exc:
 
 
 def _safe_repr_value(val: Any, max_len: int = 180) -> str:
-    """Değişken değerini çökme raporu için güvenli şekilde metne çevirir."""
+    """Safely convert a variable value to text for crash reporting."""
     try:
         if hasattr(val, "shape") and hasattr(val, "dtype"):
             return f"<ndarray shape={val.shape} dtype={val.dtype}>"
@@ -79,7 +79,7 @@ def format_crash_with_locals(
     exc_value: BaseException,
     exc_tb: Optional[TracebackType],
 ) -> str:
-    """Hata izini ve çağrı yığınındaki yerel değişkenleri biçimlendirir."""
+    """Format the stack trace and local variables across frames."""
     lines = ["=== DETAILED ERROR AND VARIABLE REPORT (CRASH DUMP) ==="]
     lines.extend(traceback.format_exception(exc_type, exc_value, exc_tb))
     lines.append("\n--- LOCAL VARIABLES AT CRASH ---")
@@ -105,7 +105,7 @@ def _global_exception_hook(
     exc_value: BaseException,
     exc_tb: Optional[TracebackType],
 ) -> None:
-    """Yakalanmayan istisnaları loglar ve çökme raporu dosyasına kaydeder."""
+    """Log uncaught exceptions and save a crash report file."""
     if issubclass(exc_type, KeyboardInterrupt):
         sys.__excepthook__(exc_type, exc_value, exc_tb)
         return
@@ -129,5 +129,5 @@ def _global_exception_hook(
 
 
 def install_global_exception_hook() -> None:
-    """Global hata yakalayıcıyı Python çalışma zamanına bağlar."""
+    """Attach the global exception hook to the Python runtime."""
     sys.excepthook = _global_exception_hook

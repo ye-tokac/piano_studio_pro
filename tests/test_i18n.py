@@ -1,4 +1,4 @@
-"""Çoklu dil (i18n) yöneticisi ve dil ayarı kalıcılığı birim testleri."""
+"""Unit tests for the multi-language (i18n) manager and language setting persistence."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from src.utils.i18n import DEFAULT_LANGUAGE, I18nManager
 
 
 class TestI18nManager(unittest.TestCase):
-    """I18nManager çeviri çözümleme, fallback, format ve abonelik testleri."""
+    """Tests I18nManager translation resolution, fallback, formatting, and subscription."""
 
     def test_default_locales_load_and_switch(self) -> None:
         mgr = I18nManager()

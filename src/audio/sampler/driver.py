@@ -1,4 +1,4 @@
-"""MultiSamplePianoDriver: C++ 4-nokta Hermite stereo multi-sample piyano ses sürücüsü."""
+"""MultiSamplePianoDriver: C++ 4-point Hermite stereo multi-sample piano audio driver."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from src.utils.logger import logger
 
 
 class MultiSamplePianoDriver:
-    """C++ stereo multi-sample ve Pedalboard FX destekli piyano ses sürücüsü."""
+    """Piano audio driver with C++ stereo multi-sample and Pedalboard FX support."""
 
     def __init__(
         self,
@@ -79,7 +79,7 @@ class MultiSamplePianoDriver:
         return self.bank is not None
 
     def load_sample_pack(self, pack_path: str, async_load: bool = True) -> bool:
-        """Belirtilen `.pspk` ses paketini yükler; geçersizse False döner."""
+        """Loads the specified `.pspk` sound pack; returns False if invalid."""
         if not pack_path or not os.path.isfile(pack_path):
             logger.info(f"Multi-Sample pack not found: {pack_path}")
             return False
@@ -97,14 +97,14 @@ class MultiSamplePianoDriver:
             return False
 
     def reload_default_pack(self, preferred_path: str = "", async_load: bool = True) -> bool:
-        """Önce tercih edilen yolu, yoksa varsayılan dizinlerdeki `.pspk` paketini yükler."""
+        """Loads the preferred path first, or falls back to the `.pspk` pack in default directories."""
         cand = preferred_path if (preferred_path and os.path.isfile(preferred_path)) else find_default_sample_pack()
         if not cand:
             return False
         return self.load_sample_pack(cand, async_load=async_load)
 
     def get_pack_status(self) -> dict[str, Any]:
-        """Arayüz durum etiketi için yüklü paket bilgisini döner."""
+        """Returns loaded pack information for the UI status label."""
         if self.bank is None:
             return {
                 "loaded": False,
@@ -122,7 +122,7 @@ class MultiSamplePianoDriver:
         return self.bank.get_status_dict()
 
     def update_params(self, params: dict[str, Any]) -> None:
-        """Gerçek zamanlı multi-sample parametrelerini günceller."""
+        """Updates real-time multi-sample parameters."""
         self.sampler_params.update(params)
 
     def update_fx_params(self, fx_p: dict[str, Any]) -> None:
@@ -130,7 +130,7 @@ class MultiSamplePianoDriver:
             self.fx_rack.update_params(fx_p)
 
     def prewarm_notes(self, notes_iterable: Iterable[int]) -> None:
-        """Arayüz uyumluluğu için no-op: örnekler doğrudan RAM'den okunur."""
+        """No-op for interface compatibility: samples are read directly from RAM."""
         _ = notes_iterable
 
     def start(self, device: Any = None) -> bool:

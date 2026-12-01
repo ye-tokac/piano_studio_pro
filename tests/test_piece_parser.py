@@ -1,4 +1,4 @@
-"""PieceStepParser, musicxml_builder ve score_extractors birim testleri."""
+"""Unit tests for PieceStepParser, musicxml_builder, and score_extractors."""
 
 import tempfile
 import unittest
@@ -18,7 +18,7 @@ from src.midi.score_extractors import sanitize_overlapping_notes, ticks_to_sec_w
 
 
 class TestPieceParserAndXmlBuilder(unittest.TestCase):
-    """Parça çözümleyici ve MusicXML oluşturucu yardımcılarını doğrular."""
+    """Validates piece parser and MusicXML builder helpers."""
 
     def test_strip_xml_ns_and_div_mapping(self) -> None:
         self.assertEqual(strip_xml_ns("{http://www.musicxml.org/ns}rootfile"), "rootfile")
@@ -27,13 +27,13 @@ class TestPieceParserAndXmlBuilder(unittest.TestCase):
         self.assertEqual(div_to_xml_type_and_dot(6), (6, "quarter", True))
 
     def test_steps_to_musicxml_generates_valid_xml(self) -> None:
-        empty_xml = steps_to_musicxml("Boş Test", [])
+        empty_xml = steps_to_musicxml("Empty Test", [])
         self.assertIn("<rest/>", empty_xml)
         steps = [
             {"time": 0.0, "ql": 0.0, "rh": {60, 64}, "lh": {48}, "all": {48, 60, 64}, "durs": {60: 0.5}},
             {"time": 0.5, "ql": 1.0, "rh": {62}, "lh": set(), "all": {62}, "durs": {62: 0.5}},
         ]
-        xml_str = PieceStepParser.steps_to_musicxml("Gam Test", steps)
+        xml_str = PieceStepParser.steps_to_musicxml("Scale Test", steps)
         root = ET.fromstring(xml_str.encode("utf-8"))
         self.assertEqual(root.tag, "score-partwise")
         self.assertIn("<chord/>", xml_str)

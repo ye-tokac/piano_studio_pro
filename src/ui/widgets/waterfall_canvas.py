@@ -1,4 +1,4 @@
-"""Synthesia benzeri Waterfall / Falling Notes (Kayan Notalar) çizim tuvali."""
+"""Synthesia-style Waterfall / Falling Notes drawing canvas."""
 
 from typing import Any
 
@@ -12,7 +12,7 @@ from src.utils.music_theory import midi_to_spn
 
 
 class WaterfallCanvasWidget(QWidget):
-    """Kayan nota bloklarını, oktav kılavuzlarını ve sustain pedal şeritlerini çizen tuval."""
+    """Canvas rendering falling note blocks, octave guides, and sustain pedal strips."""
 
     seek_delta_requested = pyqtSignal(float)
     clicked_anywhere = pyqtSignal()
@@ -67,7 +67,7 @@ class WaterfallCanvasWidget(QWidget):
         self, painter: QPainter, w: float, h: float, hit_y: float,
         px_per_sec: float, key_rects: dict[int, tuple[QRectF, bool]],
     ) -> None:
-        """Arka plan gradyanı, dikey oktav şeritleri, zaman ızgarası ve pedal şeritlerini çizer."""
+        """Draws the background gradient, vertical octave stripes, time grid, and pedal strips."""
         bg_grad = QLinearGradient(0, 0, 0, h)
         bg_grad.setColorAt(0.0, QColor(14, 14, 20))
         bg_grad.setColorAt(1.0, QColor(22, 22, 32))
@@ -107,7 +107,7 @@ class WaterfallCanvasWidget(QWidget):
     def _resolve_note_bar_colors(
         staff: int, is_black: bool, is_hitting: bool, is_waiting: bool
     ) -> tuple[QColor, QColor, QColor]:
-        """Nota bloğunun el (sağ/sol), siyah/beyaz ve vuruş durumuna göre renklerini döndürür."""
+        """Returns note block colors based on hand (right/left), black/white key, and hit state."""
         if is_waiting:
             return QColor(255, 225, 120), QColor(245, 158, 11), QColor(255, 255, 255)
         if staff == 1:
@@ -130,7 +130,7 @@ class WaterfallCanvasWidget(QWidget):
         self, painter: QPainter, hit_y: float, px_per_sec: float,
         key_rects: dict[int, tuple[QRectF, bool]],
     ) -> None:
-        """Görünür zaman penceresindeki tüm beyaz ve siyah nota bloklarını çizer."""
+        """Draws all white and black note blocks within the visible time window."""
         vis_start, vis_end = self.current_time - 0.1, self.current_time + self.lookahead_sec
         painter.setFont(QFont("Sans", 7, QFont.Weight.Bold))
         tol_sec = getattr(self, "tolerance_sec", 0.20)

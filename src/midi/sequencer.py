@@ -1,4 +1,4 @@
-"""Zaman çizelgesi tabanlı MIDI/MusicXML olay oynatıcı (SequencerPlayer)."""
+"""Timeline-based MIDI/MusicXML event player (SequencerPlayer)."""
 
 import copy
 import threading
@@ -9,7 +9,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 
 
 class SequencerPlayer(QObject):
-    """Parça olaylarını tempo oranına göre gerçek zamanlı olarak yayan sıralayıcı."""
+    """Sequencer that dispatches piece events in real time according to the speed ratio."""
 
     note_event = pyqtSignal(int, bool, int)
     finger_event = pyqtSignal(int, int)

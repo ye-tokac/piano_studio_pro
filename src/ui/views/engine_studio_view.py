@@ -1,4 +1,4 @@
-"""Ses Motoru & Efekt Stüdyosu sekmesi (sol yönlendirme + sağ Multi-Sample/FX alt sekmeleri)."""
+"""Audio Engine & Effects Studio tab (left routing + right Multi-Sample/FX sub-tabs)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from src.utils.i18n import t
 
 
 class EngineStudioView(QWidget):
-    """Ses motoru yönlendirme, Multi-Sample ayarları ve Pedalboard FX rafını birleştirir."""
+    """Combines audio engine routing, Multi-Sample settings, and the Pedalboard FX rack."""
 
     def __init__(
         self,
@@ -80,7 +80,7 @@ class EngineStudioView(QWidget):
         tab_layout.addWidget(eng_splitter)
 
     def retranslate_ui(self) -> None:
-        """Ses motoru stüdyosu alt sekmelerini ve tüm alt panelleri aktif dile göre günceller."""
+        """Update audio engine studio sub-tabs and all child panels for the active language."""
         self.right_subtabs.setTabText(0, t("engine.subtab_sampler"))
         self.right_subtabs.setTabText(1, t("engine.subtab_fx"))
         self.routing_panel.retranslate_ui()

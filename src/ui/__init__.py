@@ -1,1 +1,1 @@
-"""Saf arayüz bileşenleri paketi."""
+"""Pure UI components package."""

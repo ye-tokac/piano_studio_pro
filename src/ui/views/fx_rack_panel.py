@@ -1,4 +1,4 @@
-"""Spotify Pedalboard efekt grafikleri ve bildirimsel sürgü/anahtar rafı paneli."""
+"""Spotify Pedalboard effect graphs and declarative slider/switch rack panel."""
 
 from typing import Dict, Tuple
 
@@ -29,7 +29,7 @@ from src.utils.ui_specs import FX_RACK_GROUPS, FxSliderSpec
 
 
 class FxRackPanel(QWidget):
-    """Pedalboard EQ/Compressor/XY grafikleri ve tüm efekt sürgülerini barındıran panel."""
+    """Panel housing Pedalboard EQ/Compressor/XY graphs and all effect sliders."""
 
     fx_param_changed = pyqtSignal(str, int)
     reset_fx_requested = pyqtSignal()
@@ -165,7 +165,7 @@ class FxRackPanel(QWidget):
         self._fx_slider_labels[key] = lbl_title
 
     def retranslate_ui(self) -> None:
-        """Pedalboard FX rafı başlık, onay kutusu ve sürgü etiketlerini aktif dile göre günceller."""
+        """Update Pedalboard FX rack titles, checkboxes, and slider labels for the active language."""
         self.grp_fx_graphs.setTitle(t("fx.graphs_group"))
         self.btn_reset_graphs.setText(t("fx.reset_graphs"))
         self.reverb_xy_pad.title = t("fx.reverb_pad")
@@ -180,7 +180,7 @@ class FxRackPanel(QWidget):
         self.refresh_graphs()
 
     def apply_params_dict(self, params: Dict[str, int]) -> None:
-        """Verilen FX parametre sözlüğünü tüm onay kutularına, sürgülere ve grafiklere uygular."""
+        """Apply the given FX parameter dictionary to all checkboxes, sliders, and graphs."""
         for key, chk in self.fx_checkboxes.items():
             chk.blockSignals(True)
             chk.setChecked(bool(params.get(key, DEFAULT_PEDALBOARD_FX_PARAMS.get(key, 0))))

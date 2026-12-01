@@ -1,4 +1,4 @@
-"""SMF yazıcı ve kayıt kütüphanesi dosya işlemleri birim testleri."""
+"""Unit tests for the SMF writer and recording library file operations."""
 
 from __future__ import annotations
 
@@ -42,18 +42,18 @@ class TestRecorder(unittest.TestCase):
             pcs_dir = os.path.join(tmp, "pcs")
             os.makedirs(rec_dir)
             os.makedirs(pcs_dir)
-            p1 = os.path.join(rec_dir, "kayit1.mid")
-            p2 = os.path.join(pcs_dir, "parca1.musicxml")
+            p1 = os.path.join(rec_dir, "recording1.mid")
+            p2 = os.path.join(pcs_dir, "piece1.musicxml")
             open(p1, "wb").close()
             open(p2, "wb").close()
 
             items = list_library_files(rec_dir, pcs_dir)
             self.assertEqual(len(items), 2)
-            self.assertEqual(items[0][1], "kayit1.mid")
-            self.assertEqual(items[1][1], "parca1.musicxml")
+            self.assertEqual(items[0][1], "recording1.mid")
+            self.assertEqual(items[1][1], "piece1.musicxml")
 
-            new_name = rename_recording_file(p1, "Yeni Kayit")
-            self.assertEqual(new_name, "Yeni Kayit.mid")
+            new_name = rename_recording_file(p1, "New Recording")
+            self.assertEqual(new_name, "New Recording.mid")
             renamed_path = os.path.join(rec_dir, new_name)
             self.assertTrue(os.path.isfile(renamed_path))
             self.assertTrue(delete_recording_file(renamed_path))

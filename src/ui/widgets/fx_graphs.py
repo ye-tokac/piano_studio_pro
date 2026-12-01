@@ -1,4 +1,4 @@
-"""Pedalboard EQ, Kompresör ve 2B XY Pad interaktif grafik kontrol widget'ları."""
+"""Interactive Pedalboard EQ, Compressor, and 2D XY Pad graph control widgets."""
 from typing import Any, Optional
 import numpy as np
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
@@ -18,7 +18,7 @@ def _norm_pos(pos: QPointF, r: QRectF) -> tuple[float, float]:
     return float(np.clip((pos.x() - r.left()) / max(1.0, r.width()), 0.0, 1.0)), float(np.clip((r.bottom() - pos.y()) / max(1.0, r.height()), 0.0, 1.0))
 
 class InteractiveEQGraphWidget(QWidget):
-    """6-Bant Pedalboard EQ için sürükle-bırak frekans/kazanç (Bode Plot) grafiği."""
+    """Drag-and-drop frequency/gain (Bode Plot) graph for the 6-band Pedalboard EQ."""
     params_changed = pyqtSignal(str, int)
     BANDS: list[tuple[str, str, Optional[str], QColor, tuple[int, int]]] = [
         ("HPF", "eq_hpf_hz", None, QColor(239, 71, 111), (15, 400)), ("Low", "eq_low_shelf_hz", "eq_low_shelf_db", QColor(255, 159, 28), (40, 350)),
@@ -136,7 +136,7 @@ class InteractiveEQGraphWidget(QWidget):
         self.update()
 
 class _DragSurfaceWidget(QWidget):
-    """Sol tık sürükleme ve sağ tık varsayılana sıfırlama destekli temel 2B yüzey."""
+    """Base 2D surface supporting left-click drag and right-click reset to default."""
     params_changed = pyqtSignal(str, int)
     def __init__(self, params_ref: dict[str, Any], min_w: int, min_h: int) -> None:
         super().__init__()
@@ -161,7 +161,7 @@ class _DragSurfaceWidget(QWidget):
 
 
 class InteractiveCompressorGraphWidget(_DragSurfaceWidget):
-    """Kompresör eşik (Threshold) ve oran (Ratio) grafik kontrolcüsü."""
+    """Compressor threshold and ratio graphical controller."""
     def __init__(self, fx_params: dict[str, Any]) -> None:
         super().__init__(fx_params, 170, 150)
 
@@ -206,7 +206,7 @@ class InteractiveCompressorGraphWidget(_DragSurfaceWidget):
 
 
 class InteractiveXYPadWidget(_DragSurfaceWidget):
-    """2 Boyutlu XY kontrol yüzeyi (Reverb, Eko veya Stereo Sahne için)."""
+    """2D XY control surface (for Reverb, Echo, or Stereo Stage)."""
     def __init__(self, params_ref: dict[str, Any], x_key: str, y_key: str, x_range: tuple[int, int], y_range: tuple[int, int], title: str, x_lbl: str, y_lbl: str, defaults: dict[str, Any], accent: QColor) -> None:
         super().__init__(params_ref, 165, 145)
         self.xk, self.yk, self.xmin, self.xmax, self.ymin, self.ymax = x_key, y_key, x_range[0], x_range[1], y_range[0], y_range[1]

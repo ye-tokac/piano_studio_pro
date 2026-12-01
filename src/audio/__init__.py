@@ -1,1 +1,1 @@
-"""Ses motoru, DSP köprüleri ve metronom modülleri."""
+"""Audio engine, DSP bridges, and metronome modules."""

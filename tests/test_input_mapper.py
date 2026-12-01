@@ -1,4 +1,4 @@
-"""InputMapper (tuş çözümleme, PC velocity kuralları ve MIDI ofsetleri) birim testleri."""
+"""Unit tests for InputMapper (key resolution, PC velocity rules, and MIDI offsets)."""
 
 from __future__ import annotations
 
@@ -19,10 +19,10 @@ class TestInputMapper(unittest.TestCase):
                 {"start": "E4", "end": "", "offset": -20},
             ]
         }
-        self.assertEqual(apply_midi_velocity_offsets(profile, 60, 80), 95)   # C4 aralıkta
-        self.assertEqual(apply_midi_velocity_offsets(profile, 64, 80), 60)   # E4 tekil kural öncelikli
-        self.assertEqual(apply_midi_velocity_offsets(profile, 48, 80), 80)   # C3 kural dışı
-        self.assertEqual(apply_midi_velocity_offsets(profile, 60, 125), 127) # üst sınır 127
+        self.assertEqual(apply_midi_velocity_offsets(profile, 60, 80), 95)   # C4 within range
+        self.assertEqual(apply_midi_velocity_offsets(profile, 64, 80), 60)   # E4 single-note rule takes priority
+        self.assertEqual(apply_midi_velocity_offsets(profile, 48, 80), 80)   # C3 outside rules
+        self.assertEqual(apply_midi_velocity_offsets(profile, 60, 125), 127) # upper bound 127
 
     def test_calculate_pc_velocity_rules(self) -> None:
         profile = {
@@ -38,7 +38,7 @@ class TestInputMapper(unittest.TestCase):
         self.assertEqual(calculate_pc_velocity(profile, 72), 90)
 
     def test_resolve_key_to_midi_notes_custom_and_base_with_shift_transpose(self) -> None:
-        base_map = {"s": 48, "d": 50, "f": 52}  # C3, D3, E3 (oktav 4 bazında)
+        base_map = {"s": 48, "d": 50, "f": 52}  # C3, D3, E3 (relative to octave 4)
         profile = {
             "octave": 5,
             "transpose": 2,
@@ -49,7 +49,7 @@ class TestInputMapper(unittest.TestCase):
         self.assertEqual(resolve_key_to_midi_notes("s", profile, base_map, shift_active=False), [62])
         # s + shift -> 48+12 = 60 (C -> mod 12 == 0, shift +1 -> 61) + 2 = 63
         self.assertEqual(resolve_key_to_midi_notes("s", profile, base_map, shift_active=True), [63])
-        # f -> 52+12 = 64 (E -> mod 12 == 4, shift diyez eklemez!) + 2 = 66
+        # f -> 52+12 = 64 (E -> mod 12 == 4, shift does not add sharp!) + 2 = 66
         self.assertEqual(resolve_key_to_midi_notes("f", profile, base_map, shift_active=True), [66])
 
 

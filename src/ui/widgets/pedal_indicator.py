@@ -1,4 +1,4 @@
-"""Süre dolum çubuklu pedal gösterge widget'ı."""
+"""Pedal indicator widget with hold duration fill bar."""
 
 from typing import Any, Optional
 
@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QWidget
 
 
 class PedalIndicatorWidget(QWidget):
-    """Sustain, Sostenuto ve Soft pedalları için eğitim geri bildirimli görsel gösterge."""
+    """Visual indicator with education feedback for Sustain, Sostenuto, and Soft pedals."""
 
     def __init__(self, title: str) -> None:
         super().__init__()
@@ -71,7 +71,7 @@ class PedalIndicatorWidget(QWidget):
         self.update()
 
     def _resolve_colors(self) -> tuple[QColor, QPen, QColor]:
-        """Mevcut pedal ve eğitim durumuna göre arka plan, çerçeve ve metin renklerini döndürür."""
+        """Returns background, border, and text colors based on the current pedal and education state."""
         if self.edu_wrong:
             return QColor(239, 71, 111), QPen(QColor(255, 180, 195), 2.0), QColor(255, 255, 255)
         if self.edu_correct and self.active:
@@ -109,7 +109,7 @@ class PedalIndicatorWidget(QWidget):
         if self.extra_text:
             label_str = f"{self.base_title} {self.extra_text}"
         elif self.active and 0.05 < self.level < 0.96:
-            label_str = f"{self.base_title} %{int(self.level * 100)}"
+            label_str = f"{self.base_title} {int(self.level * 100)}%"
 
         painter.setPen(text_col)
         painter.setFont(QFont("Sans", 8, QFont.Weight.Bold))

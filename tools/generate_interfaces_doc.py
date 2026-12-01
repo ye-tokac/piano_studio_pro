@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""AST tabanlı otomatik INTERFACES.md üreteci.
+"""AST-based automatic INTERFACES.md generator.
 
-Kullanım:
+Usage:
     .venv/bin/python tools/generate_interfaces_doc.py
     .venv/bin/python tools/generate_interfaces_doc.py --check
 """
@@ -215,7 +215,7 @@ def _collect_project_files() -> Iterable[pathlib.Path]:
 
 
 def generate_interfaces_markdown() -> str:
-    """Tüm proje modüllerini AST ile tarayıp INTERFACES.md içeriğini üretir."""
+    """Scans all project modules via AST and generates INTERFACES.md content."""
     grouped: dict[str, list[pathlib.Path]] = {key: [] for key, _ in LAYER_ORDER}
     for path in _collect_project_files():
         rel = path.relative_to(ROOT_DIR).as_posix()

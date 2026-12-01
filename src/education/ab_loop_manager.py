@@ -1,4 +1,4 @@
-"""A-B döngü aralığı hesaplama, hız artırıcı (Speed Trainer) ve parça bazlı profil yönetimi."""
+"""A-B loop range calculation, Speed Trainer, and per-piece profile management."""
 
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
@@ -6,7 +6,7 @@ from typing import Dict, List, Optional, Tuple
 
 @dataclass
 class ABLoopState:
-    """Eğitim ve Şelale ekranları arasında senkronize edilen A-B döngü durumu."""
+    """A-B loop state synchronized between the Education and Waterfall views."""
 
     enabled: bool = False
     start_step: int = 1
@@ -16,7 +16,7 @@ class ABLoopState:
 
 
 def clamp_ab_range(start_step: int, end_step: int, total_steps: int) -> Tuple[int, int]:
-    """1 tabanlı A ve B adım değerlerini geçerli sınırlar içine sabitler."""
+    """Clamp 1-based A and B step values within valid bounds."""
     tot = max(2, int(total_steps))
     a_val = max(1, min(tot - 1, int(start_step)))
     b_val = max(a_val + 1, min(tot, int(end_step)))
@@ -28,7 +28,7 @@ def compute_loop_indices_and_end_sec(
     start_step: int,
     end_step: int,
 ) -> Tuple[int, int, float]:
-    """0 tabanlı A/B indekslerini ve B adımının bitiş saniyesini hesaplar."""
+    """Compute 0-based A/B indices and the end timestamp (seconds) of step B."""
     if not steps:
         return 0, 0, 0.0
     idx_a = max(0, min(len(steps) - 1, int(start_step) - 1))
@@ -45,7 +45,7 @@ def compute_speed_trainer_bump(
     target_tempo: int,
     increment: int = 5,
 ) -> Optional[int]:
-    """Hız artırıcı etkinse yeni yüzde tempoyu, değilse veya hedefe ulaşıldıysa None döner."""
+    """Return the next tempo percentage if Speed Trainer is enabled, or None if disabled/at target."""
     if not enabled:
         return None
     cur_v = int(current_tempo)
@@ -63,7 +63,7 @@ def build_notation_ab_highlight(
     end_step: int,
     profile_name: str = "",
 ) -> Tuple[bool, float, float, str, str]:
-    """Notasyon görünümü için A-B döngü vurgu parametrelerini hesaplar."""
+    """Compute A-B loop highlight parameters for the notation view."""
     if not enabled or not is_piece_mode or not steps:
         return False, 0.0, 0.0, "", ""
     idx_a = max(0, min(len(steps) - 1, int(start_step) - 1))
@@ -75,13 +75,13 @@ def build_notation_ab_highlight(
 
 
 class ABLoopManager:
-    """`global_settings['piece_ab_profiles']` üzerinde parça bazlı A-B döngü CRUD yöneticisi."""
+    """Per-piece A-B loop CRUD manager over `global_settings['piece_ab_profiles']`."""
 
     DEFAULT_PIECE_KEY = "__default_piece__"
 
     @classmethod
     def get_piece_key(cls, piece_data: Optional[dict]) -> str:
-        """Aktif parça için kararlı profil anahtarını döner."""
+        """Return a stable profile key for the active piece."""
         if piece_data and piece_data.get("title"):
             return str(piece_data["title"])
         return cls.DEFAULT_PIECE_KEY
@@ -93,7 +93,7 @@ class ABLoopManager:
         piece_data: Optional[dict],
         state: ABLoopState,
     ) -> None:
-        """A-B döngü ayarlarını hem genel ayarlara hem parça son durumuna yazar."""
+        """Write A-B loop settings to both global settings and the piece's last state."""
         val_a = int(state.start_step)
         val_b = max(val_a + 1, int(state.end_step))
         global_settings["edu_ab_loop"] = bool(state.enabled)
@@ -125,7 +125,7 @@ class ABLoopManager:
         global_settings: Dict,
         piece_data: Optional[dict],
     ) -> Tuple[List[str], str, Optional[ABLoopState]]:
-        """Parça için kayıtlı profil adlarını, aktif profil adını ve uygulanacak durumu döner."""
+        """Return saved profile names, active profile name, and state to apply for the piece."""
         pk = cls.get_piece_key(piece_data)
         all_p = global_settings.get("piece_ab_profiles", {})
         p_entry = all_p.get(pk, {})
@@ -162,7 +162,7 @@ class ABLoopManager:
         profile_name: str,
         state: ABLoopState,
     ) -> None:
-        """Parça için adlandırılmış A-B döngü profili kaydeder ve aktif eder."""
+        """Save and activate a named A-B loop profile for the piece."""
         pk = cls.get_piece_key(piece_data)
         all_p = global_settings.setdefault("piece_ab_profiles", {})
         p_entry = all_p.setdefault(pk, {"active_profile": "", "profiles": {}, "last_state": {}})
@@ -182,7 +182,7 @@ class ABLoopManager:
         piece_data: dict,
         profile_name: str,
     ) -> bool:
-        """Aktif A-B profilini seçer; özel aralık seçilirse False döner."""
+        """Select the active A-B profile; return False if a custom range is chosen."""
         pk = cls.get_piece_key(piece_data)
         all_p = global_settings.setdefault("piece_ab_profiles", {})
         p_entry = all_p.setdefault(pk, {"active_profile": "", "profiles": {}, "last_state": {}})
@@ -199,7 +199,7 @@ class ABLoopManager:
         piece_data: dict,
         profile_name: str,
     ) -> bool:
-        """Belirtilen A-B döngü profilini siler; silme olduysa True döner."""
+        """Delete the specified A-B loop profile; return True if a deletion occurred."""
         if not profile_name or profile_name.startswith("—"):
             return False
         pk = cls.get_piece_key(piece_data)

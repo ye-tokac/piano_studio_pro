@@ -1,4 +1,4 @@
-"""Multi-Sample piyano motoru gerçek zamanlı komut işleyicisi ve ses callback çekirdeği."""
+"""Multi-Sample piano engine real-time command processor and audio callback kernel."""
 
 from __future__ import annotations
 
@@ -33,9 +33,9 @@ def _enqueue_mech_voice(driver: Any, clip: Any, gain: float, stop_on_pedal_up: b
 
 
 def _compute_voice_lp_coeff(sr: int, brightness_pct: float, soft_level: float) -> float:
-    """Parlaklık ayarı ve Una Corda (soft pedal) için tek-kutuplu LPF katsayısı üretir."""
+    """Computes a single-pole LPF coefficient for the brightness setting and Una Corda (soft pedal)."""
     bright_norm = float(np.clip(brightness_pct / 100.0, 0.05, 1.5))
-    # brightness=100 ve soft=0 -> neredeyse şeffaf (bypass); soft pedal basılınca yumuşak LPF
+    # brightness=100 and soft=0 -> nearly transparent (bypass); smooth LPF when soft pedal is pressed
     if bright_norm >= 0.98 and soft_level <= 0.01:
         return 1.0
     fc_bright = 1800.0 * (12.0 ** min(1.0, bright_norm))
@@ -49,8 +49,8 @@ def _compute_voice_lp_coeff(sr: int, brightness_pct: float, soft_level: float) -
 
 
 def process_sampler_commands(driver: Any) -> None:
-    """Kilit-serbest MIDI komut kuyruğunu gerçek zamanlı olarak işler."""
-    # perf-hotpath: gerçek zamanlı ses iş parçacığı komut döngüsü
+    """Processes the lock-free MIDI command queue in real time."""
+    # perf-hotpath: real-time audio thread command loop
     p = driver.sampler_params
     bright_pct = float(p.get("brightness", 100))
     sus_pct = float(np.clip(p.get("sustain_decay", 100), 20, 200))
@@ -64,19 +64,19 @@ def process_sampler_commands(driver: Any) -> None:
         kind = cmd[0]
         if kind == "note_on":
             _, note, vel, clip_a, w_a, clip_b, w_b, pitch_step = cmd
-            # Gerçek multi-sample kayıtlar kendi doğal dinamiklerini taşır; çift zayıflatma yapılmaz
+            # Real multi-sample recordings carry their own natural dynamics; no double attenuation
             amp = float(clip_a.gain)
             if driver.soft_level > 0.01:
                 amp *= 1.0 - 0.34 * driver.soft_level
 
-            # Aynı tuş tekrar basıldıysa eski sesi 7 ms içinde yumuşakça söndür
+            # If the same key is struck again, smoothly fade out the old voice within 7 ms
             for v in driver.voices:
                 if v["note"] == note:
                     v["key_down"] = False
                     v["retriggered"] = True
 
             if len(driver.voices) >= MAX_POLYPHONY - 4:
-                # Aniden kesme (click) yerine en kısık/en eski aktif olmayan sesleri 7 ms fade-out'a al
+                # Instead of cutting abruptly (click), fade out the quietest/oldest inactive voices over 7 ms
                 candidates = [v for v in driver.voices if not v["retriggered"]]
                 candidates.sort(key=lambda x: (x["key_down"], x["rel_env"] * x["sustain_env"]))
                 for old_v in candidates[:6]:
@@ -89,7 +89,7 @@ def process_sampler_commands(driver: Any) -> None:
                     )
                     driver.voices = driver.voices[: MAX_POLYPHONY - 1]
 
-            # sustain_decay < 100 ise örnek kuyruğuna ek doğal sönümleme uygulanır
+            # If sustain_decay < 100, apply additional natural decay to the sample tail
             if sus_pct >= 99.5:
                 blk_decay_mul = 1.0
             else:
@@ -147,7 +147,7 @@ def process_sampler_commands(driver: Any) -> None:
                 and rel_lvl > 0.01
                 and released_energy > 0.02
             ):
-                # Gerçek orijinal tuş bırakma kaydı (sıfır yapay uzatma/efekt)
+                # Real original key release recording (zero artificial elongation/effects)
                 _enqueue_mech_voice(driver, rel_clip, rel_lvl * 0.14 * min(1.0, 0.35 + 0.65 * released_energy))
 
         elif kind == "cc":
@@ -169,7 +169,7 @@ def process_sampler_commands(driver: Any) -> None:
                     if ped_lvl > 0.01:
                         clip = ped_down if is_on else ped_up
                         ped_gain = ped_lvl * (0.25 if is_on else 0.35)
-                        # Gerçek orijinal pedal kaydı (sıfır yapay uzatma/efekt)
+                        # Real original pedal recording (zero artificial elongation/effects)
                         _enqueue_mech_voice(driver, clip, ped_gain, stop_on_pedal_up=is_on)
             elif cc == 66:
                 driver.sostenuto_level = lvl
@@ -200,7 +200,7 @@ def _apply_ms_stereo_field(
     width_pct: float,
     perspective: int,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Gerçek stereo kaydı bozmadan M/S genişlik ve Piyanist/İzleyici perspektifi uygular."""
+    """Applies M/S width and Pianist/Audience perspective without degrading the true stereo recording."""
     if int(perspective) == 1:
         mix_l, mix_r = mix_r, mix_l
     width = float(np.clip(width_pct / 100.0, 0.0, 1.5))
@@ -213,8 +213,8 @@ def _apply_ms_stereo_field(
 
 
 def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_info: Any, status: Any) -> None:
-    """Gerçek zamanlı stereo multi-sample ses callback'i (sıfır I/O, sıfır GUI, sıfır kilit)."""
-    # perf-hotpath: gerçek zamanlı ses bloğu işleme
+    """Real-time stereo multi-sample audio callback (zero I/O, zero GUI, zero locks)."""
+    # perf-hotpath: real-time audio block processing
     _ = time_info
     if status and (getattr(status, "output_underflow", False) or bool(status)):
         driver.xrun_count = int(getattr(driver, "xrun_count", 0)) + 1
@@ -222,7 +222,7 @@ def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_i
     process_sampler_commands(driver)
 
     p = driver.sampler_params
-    # Çoklu akor ve sustain yükünde clipping/overdrive önlemek için güvenli konser headroom'u
+    # Safe concert headroom to prevent clipping/overdrive under dense chords and sustain load
     master_gain = max(0.0, float(p.get("master_gain", 90)) / 100.0) * 0.56
     mix_l = getattr(driver, "_mix_l", None)
     mix_r = getattr(driver, "_mix_r", None)
@@ -255,7 +255,7 @@ def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_i
             else rel_mul
         )
 
-        # Sabit, pompalamasız kazanç (gerçek piyano gibi akor basınca seviye dalgalanmaz)
+        # Fixed, pump-free gain (level does not fluctuate when playing chords, just like a real piano)
         if driver._smooth_poly_scale is None:
             driver._smooth_poly_scale = float(master_gain)
         poly_start = float(driver._smooth_poly_scale)
@@ -385,7 +385,7 @@ def sampler_audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_i
     if pb_active:
         driver.fx_rack.process_stereo_inplace(mix_l, mix_r, reset=False)
 
-    # Motor içi gizli limiter/clipper yok: efektleri tamamen Pedalboard yönetir; çıkış yalnızca güvenli [-1, 1] aralığında
+    # No hidden internal limiter/clipper: Pedalboard manages all effects; output is only clamped to safe [-1, 1]
     np.clip(mix_l, -1.0, 1.0, out=outdata[:, 0])
     np.clip(mix_r, -1.0, 1.0, out=outdata[:, 1])
 

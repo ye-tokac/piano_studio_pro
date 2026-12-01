@@ -1,4 +1,4 @@
-"""Performans, metronom ve SMF kayıt/çalma görünümü."""
+"""Performance, metronome, and SMF recording/playback view."""
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
@@ -23,7 +23,7 @@ from src.utils.i18n import t
 
 
 class PerformanceView(QWidget):
-    """Serbest çalım parametreleri, dahili metronom ve SMF kayıt kütüphanesi görünümü."""
+    """Free-play parameters, built-in metronome, and SMF recording library view."""
 
     profile_params_changed = pyqtSignal()
     bpm_changed = pyqtSignal(int)
@@ -210,7 +210,7 @@ class PerformanceView(QWidget):
         self.retranslate_ui()
 
     def retranslate_ui(self) -> None:
-        """Performans görünümü metinlerini aktif dile göre günceller."""
+        """Update performance view texts for the active language."""
         self.grp_play.setTitle(t("perf.play_group"))
         self.lbl_octave.setText(t("perf.octave"))
         self.lbl_transpose.setText(t("perf.transpose"))

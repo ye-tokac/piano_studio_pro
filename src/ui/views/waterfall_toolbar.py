@@ -1,4 +1,4 @@
-"""Şelale (Waterfall) ekranının üst araç çubuğu, A-B döngü satırı ve ilerleme çubuğu."""
+"""Top toolbar, A-B loop bar, and timeline progress bar for the Waterfall view."""
 
 from typing import Callable
 
@@ -21,7 +21,7 @@ from src.utils.i18n import t
 
 
 class WaterfallToolbarWidget(QWidget):
-    """Şelale akış modu üst kontrol çubuğu (parça yükle, mod/el/pedal, A-B döngü, ilerleme)."""
+    """Waterfall flow mode top control bar (load piece, mode/hand/pedal, A-B loop, progress)."""
 
     load_piece_requested = pyqtSignal()
     library_piece_selected = pyqtSignal(int)
@@ -253,7 +253,7 @@ class WaterfallToolbarWidget(QWidget):
         return info_bar
 
     def retranslate_ui(self) -> None:
-        """Şelale araç çubuğundaki tüm metin ve ipuçlarını aktif dile göre günceller."""
+        """Update all texts and tooltips in the waterfall toolbar for the active language."""
         self.btn_load.setText(t("waterfall.load_piece"))
         self.cmb_wf_library.setToolTip(t("waterfall.library_tooltip"))
         self.btn_rec.setText(t("waterfall.selected_rec"))

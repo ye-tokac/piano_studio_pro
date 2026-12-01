@@ -1,4 +1,4 @@
-"""Multi-Sample piyano motoru için çevrimdışı (offline) WAV işleyici."""
+"""Offline WAV renderer for the Multi-Sample piano engine."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ def create_offline_sampler_driver(
     source_driver: Any,
     bypass_fx: bool = False,
 ) -> Any:
-    """Çevrimdışı WAV render için yalıtılmış geçici multi-sample sürücüsü hazırlar."""
+    """Prepares an isolated temporary multi-sample driver for offline WAV rendering."""
     driver_cls = type(source_driver)
     temp = driver_cls(pack_path="", auto_load=False)
     temp.sr = source_driver.sr
@@ -37,7 +37,7 @@ def create_offline_sampler_driver(
 
 
 def dispatch_offline_sampler_event(driver: Any, ev: dict[str, Any]) -> None:
-    """Çevrimdışı render sırasında tek bir MIDI/parametre olayını sürücüye uygular."""
+    """Applies a single MIDI/parameter event to the driver during offline rendering."""
     ev_type = ev.get("type")
     if ev_type == "note_on":
         driver.note_on(int(ev["note"]), int(ev["vel"]))
@@ -60,7 +60,7 @@ def render_events_offline_to_wav(
     trim_leading: bool = False,
     **_unused: Any,
 ) -> bool:
-    """MIDI olay dizisini gerçek zaman dışı bloklarla stereo WAV dosyasına işler."""
+    """Renders a MIDI event sequence into a stereo WAV file using non-real-time blocks."""
     if not events:
         return False
     sorted_ev = sorted(events, key=lambda x: x["time"])

@@ -1,1 +1,1 @@
-"""Modüler sekme ve çalışma alanı görünümleri (yalnızca sinyal yayar, iş mantığı barındırmaz)."""
+"""Modular tab and workspace views (emit signals only; contain no business logic)."""

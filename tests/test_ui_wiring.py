@@ -1,4 +1,4 @@
-"""Headless Qt UI sinyal/slot bağlantı (wiring) entegrasyon testleri."""
+"""Headless Qt UI signal/slot wiring integration tests."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from src.ui.main_window import PianoStudioPro
 
 
 class TestUiWiringHeadless(unittest.TestCase):
-    """Gerçek PianoStudioPro penceresini donanımsız (offscreen) kurup sinyal/slot akışını doğrular."""
+    """Instantiates the real PianoStudioPro window offscreen without hardware and verifies signal/slot flow."""
 
     app: QApplication
     _tmpdir: tempfile.TemporaryDirectory
@@ -67,14 +67,14 @@ class TestUiWiringHeadless(unittest.TestCase):
 
     def tearDown(self) -> None:
         sys.excepthook = self._orig_excepthook
-        self.assertEqual(self._slot_errors, [], f"Qt slot içinde yakalanmamış hata oluştu: {self._slot_errors}")
+        self.assertEqual(self._slot_errors, [], f"Uncaught exception occurred inside Qt slot: {self._slot_errors}")
 
     def test_entrypoint_exports_main_window(self) -> None:
         self.assertIs(piano_studio_pro.PianoStudioPro, PianoStudioPro)
         self.assertTrue(len(piano_studio_pro.REQUIRED_PACKAGES) >= 10)
 
     def test_bootstrap_webengine_overrides_system_resources_path_for_venv_pyqt6(self) -> None:
-        """Sistem Python'dan miras kalan /usr/share/qt6/resources yolunun .venv PyQt6 yolunca ezildiğini doğrular."""
+        """Verifies that /usr/share/qt6/resources inherited from system Python is overridden by the .venv PyQt6 path."""
         from src.bootstrap import configure_webengine_env
 
         orig_res = os.environ.get("QTWEBENGINE_RESOURCES_PATH")
@@ -91,13 +91,13 @@ class TestUiWiringHeadless(unittest.TestCase):
                 os.environ["QTWEBENGINE_RESOURCES_PATH"] = orig_res
 
     def test_sidebar_workspace_switch_and_piano_dock_visibility(self) -> None:
-        # 3: Ses Motoru ve Akustik Tasarım -> piyano otomatik gizlenir
+        # 3: Sound Engine & Acoustic Design -> piano dock is hidden automatically
         self.win.sidebar_view.workspace_selected.emit(3)
         self.app.processEvents()
         self.assertEqual(self.win.workspace_stack.currentIndex(), 3)
         self.assertTrue(self.win.piano_group.isHidden())
 
-        # 0: Sahne ve Performans -> piyano tekrar görünür
+        # 0: Stage & Performance -> piano dock becomes visible again
         self.win.sidebar_view.workspace_selected.emit(0)
         self.app.processEvents()
         self.assertEqual(self.win.workspace_stack.currentIndex(), 0)
@@ -146,7 +146,7 @@ class TestUiWiringHeadless(unittest.TestCase):
         ev = self.win.education_view
         pv = self.win.performance_view
 
-        # Sentetik 4 adımlık eser yükle (_on_piece_loaded_async akışını uçtan uca sına)
+        # Load synthetic 4-step piece (tests the _on_piece_loaded_async flow end-to-end)
         steps = [
             {"time": 0.0, "ql": 0.0, "notes": [60], "rh": [60], "lh": [], "measure": 1, "beat": 1.0, "start_ql": 0.0, "duration": 0.5, "fingers": {60: 1}},
             {"time": 0.5, "ql": 1.0, "notes": [64], "rh": [64], "lh": [], "measure": 2, "beat": 1.0, "start_ql": 4.0, "duration": 0.5, "fingers": {64: 3}},
@@ -178,13 +178,13 @@ class TestUiWiringHeadless(unittest.TestCase):
         )
         self.app.processEvents()
 
-        # Waterfall tempo değişimi -> Education & Performance tempo spinboxlarına senkron olmalı
+        # Waterfall tempo change -> should sync to Education & Performance tempo spinboxes
         wf.tempo_changed.emit(85)
         self.app.processEvents()
         self.assertEqual(ev.spn_edu_tempo_pct.value(), 85)
         self.assertEqual(pv.spn_perf_tempo_pct.value(), 85)
 
-        # Waterfall A-B döngü değişikliği -> Education A-B paneline yansımalı
+        # Waterfall A-B loop change -> should reflect in the Education A-B panel
         wf.chk_wf_loop.setChecked(True)
         wf.spn_wf_loop_a.setValue(2)
         wf.spn_wf_loop_b.setValue(3)
@@ -209,8 +209,8 @@ class TestUiWiringHeadless(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(self.win.piano_widget.edu_target_notes, {60, 64})
 
-        # Eğitim modunu başlatıp durdurma + asılı vurgu temizliği
-        ev.cmb_edu_mode.setCurrentIndex(1)  # Gam Egzersizi
+        # Start and stop education mode + clear hanging highlights
+        ev.cmb_edu_mode.setCurrentIndex(1)  # Scale Exercise
         ev.edu_toggled.emit(True)
         self.app.processEvents()
         self.assertTrue(self.win.edu_ctrl.edu_active)
@@ -226,7 +226,7 @@ class TestUiWiringHeadless(unittest.TestCase):
 
         mcv.preset_requested.emit("soft")
         self.app.processEvents()
-        # Soft eğride orta vuruş (64) lineerden daha yüksek çıkış vermeli
+        # Soft curve should yield a higher output than linear at mid velocity (64)
         self.assertGreater(self.win.calib_ctrl.velocity_map[64], 64)
 
         bkv.spn_note_tolerance.setValue(320)
@@ -248,7 +248,7 @@ class TestUiWiringHeadless(unittest.TestCase):
         self.assertEqual(sld.value(), int(default_val))
 
     def test_start_hardware_startup_path_calls_midi_audio_and_keyboard_bridge(self) -> None:
-        """start_hardware=True açılış yolunun MidiIOManager/driver/kb_bridge çağrılarını doğrular."""
+        """Verifies that the start_hardware=True startup path calls MidiIOManager/driver/kb_bridge."""
         with tempfile.TemporaryDirectory() as hw_tmp:
             cfg_dir = os.path.join(hw_tmp, "config")
             with (
@@ -332,7 +332,7 @@ class TestUiWiringHeadless(unittest.TestCase):
             self.assertIn("Enable Computer Keyboard", win.base_kb_view.chk_pc_active.text())
             self.assertIn("Training Settings", win.education_view.grp_edu_cfg.title())
 
-            # Faz 2: eğitim seçicileri İngilizce görünür ama kanonik itemData korunur
+            # Phase 2: education selectors display English labels while preserving canonical itemData
             ev = win.education_view
             self.assertIn("Piece Practice", ev.cmb_edu_mode.itemText(0))
             self.assertEqual(ev.cmb_edu_mode.itemData(0), "Parça Çalışması: Beklemeli (Adım Adım)")
@@ -345,8 +345,8 @@ class TestUiWiringHeadless(unittest.TestCase):
             self.assertIn("Piece Library", ev.cmb_edu_library.itemText(0))
             self.assertIn("Room", win.engine_view.fx_panel.reverb_xy_pad.xlbl)
 
-            # İngilizce moddayken Gam -> Akor geçişi de kanonik itemData ile sorunsuz çalışmalı
-            ev.cmb_edu_mode.setCurrentIndex(3)  # Akor Çalışması
+            # Switching Scale -> Chord in English mode must also work seamlessly via canonical itemData
+            ev.cmb_edu_mode.setCurrentIndex(3)  # Chord Practice
             self.app.processEvents()
             self.assertIn("Major Triad", ev.cmb_edu_type.itemText(0))
             self.assertEqual(ev.cmb_edu_type.itemData(0), "Majör Üçlü (Maj)")

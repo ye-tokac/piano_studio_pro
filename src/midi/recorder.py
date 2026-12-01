@@ -1,4 +1,4 @@
-"""SMF (Standard MIDI File) yazıcı ve kayıt/parça kütüphanesi dosya işlemleri."""
+"""SMF (Standard MIDI File) writer and recording/piece library file operations."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ LIBRARY_VALID_EXTS: tuple[str, ...] = (".mid", ".midi", ".xml", ".musicxml", ".m
 
 
 def write_smf_to_disk(events: list[dict[str, Any]], filepath: str) -> None:
-    """Kaydedilmiş olay listesini Standard MIDI File (`.mid`) formatında diske yazar."""
+    """Writes a recorded event list to disk in Standard MIDI File (`.mid`) format."""
     mid = mido.MidiFile(ticks_per_beat=480)
     track = mido.MidiTrack()
     mid.tracks.append(track)
@@ -35,7 +35,7 @@ def write_smf_to_disk(events: list[dict[str, Any]], filepath: str) -> None:
 
 
 def list_library_files(recordings_dir: str, pieces_dir: str) -> list[tuple[str, str, str]]:
-    """`(display_label, filename, full_path)` üçlüleri halinde kayıt/parça dosyalarını listeler."""
+    """Lists recording and piece files as `(display_label, filename, full_path)` tuples."""
     entries: list[tuple[str, str, str]] = []
     for folder, icon in ((recordings_dir, "🎵"), (pieces_dir, "🎼")):
         if not os.path.exists(folder):
@@ -50,7 +50,7 @@ def list_library_files(recordings_dir: str, pieces_dir: str) -> list[tuple[str, 
 
 
 def rename_recording_file(filepath: str, new_name: str) -> str:
-    """Seçili kayıt dosyasını güvenli yeni ada taşır ve yeni dosya adını döner."""
+    """Renames the selected recording file to a sanitized new name and returns the new filename."""
     ext = os.path.splitext(filepath)[1]
     parent_dir = os.path.dirname(filepath)
     safe_fname = sanitize_profile_name(new_name)
@@ -64,7 +64,7 @@ def rename_recording_file(filepath: str, new_name: str) -> str:
 
 
 def delete_recording_file(filepath: str) -> bool:
-    """Verilen kayıt dosyasını diskten siler."""
+    """Deletes the given recording file from disk."""
     if not os.path.exists(filepath):
         return False
     try:

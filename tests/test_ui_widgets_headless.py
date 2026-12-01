@@ -1,4 +1,4 @@
-"""Headless PyQt6 (QT_QPA_PLATFORM=offscreen) saf widget ve sinyal/slot wiring testleri."""
+"""Headless PyQt6 (QT_QPA_PLATFORM=offscreen) pure widget and signal/slot wiring tests."""
 
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ class TestUiWidgetsHeadless(unittest.TestCase):
         comp = InteractiveCompressorGraphWidget(fx_params)
         xy = InteractiveXYPadWidget(
             fx_params, "reverb_room_size", "reverb_wet_level",
-            (0, 100), (0, 100), "Reverb", "Oda", "Islak",
+            (0, 100), (0, 100), "Reverb", "Room", "Wet",
             DEFAULT_PEDALBOARD_FX_PARAMS, QColor(72, 202, 228),
         )
         self.assertIsNotNone(eq)

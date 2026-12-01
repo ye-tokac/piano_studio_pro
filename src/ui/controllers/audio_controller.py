@@ -1,4 +1,4 @@
-"""Ses motoru yönlendirme, Multi-Sample ses paketi, SFZ köprüsü ve gerçek zamanlı FX denetleyicisi."""
+"""Audio engine routing, Multi-Sample sound pack, SFZ bridge, and real-time FX controller."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ IS_LINUX = sys.platform.startswith("linux")
 
 
 class AudioController:
-    """Ses sürücüsü geçişi, çıkış aygıtları, Multi-Sample paketi ve Pedalboard FX yönetimi."""
+    """Manages audio driver switching, output devices, Multi-Sample packs, and Pedalboard FX."""
 
     def __init__(
         self,
@@ -266,7 +266,7 @@ class AudioController:
         self._sync_pedals_cb()
         self._route_sfizz_through_pedalboard_bridge()
 
-    # --- Multi-Sample Gerçek Zamanlı Parametreler & Pedalboard FX ---
+    # --- Multi-Sample Real-Time Parameters & Pedalboard FX ---
     def on_sampler_param_changed(self, key: str, value: int) -> None:
         self.global_settings["sampler_params"][key] = int(value)
         self.custom_driver.sampler_params[key] = int(value)

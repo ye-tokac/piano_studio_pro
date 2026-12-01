@@ -1,4 +1,4 @@
-"""MusicXML (music21) ve MIDI (mido) düşük seviyeli nota/tempo/iz çıkarıcıları."""
+"""Low-level MusicXML (music21) and MIDI (mido) note, tempo, and track extractors."""
 
 from typing import Any, Callable, Optional
 
@@ -9,7 +9,7 @@ from src.utils.logger import logger
 
 
 def sanitize_overlapping_notes(raw_notes: list[tuple[Any, ...]]) -> list[tuple[Any, ...]]:
-    """Aynı perdedeki çakışan veya üst üste binen notaları temizler ve kısaltır."""
+    """Cleans up and trims overlapping or simultaneous notes at the same pitch."""
     if not raw_notes:
         return []
     by_pitch: dict[int, list[list[Any]]] = {}
@@ -38,7 +38,7 @@ def sanitize_overlapping_notes(raw_notes: list[tuple[Any, ...]]) -> list[tuple[A
 
 
 def build_m21_tempo_converter(flat_score: Any) -> Callable[[float], float]:
-    """music21 flatten() çıktısından quarterLength -> saniye dönüştürücü fonksiyon üretir."""
+    """Builds a quarterLength-to-seconds converter function from music21 flatten() output."""
     segments: list[tuple[float, float, float, float]] = []
     try:
         curr_sec = 0.0
@@ -68,7 +68,7 @@ def build_m21_tempo_converter(flat_score: Any) -> Callable[[float], float]:
 
 
 def build_m21_dynamic_lookup(flat_score: Any, m21_mod: Any) -> Callable[[float], int]:
-    """music21 flatten() çıktısından quarterLength konumuna göre dinamik velocity döndürür."""
+    """Returns dynamic velocity by quarterLength position from music21 flatten() output."""
     dyn_points: list[tuple[float, int]] = []
     for dyn in flat_score.getElementsByClass(m21_mod.dynamics.Dynamic):
         d_val = (dyn.value or "").strip().lower()
@@ -97,7 +97,7 @@ def _apply_element_articulations(
     el: Any, base_vel: int, dur_sec: float, is_grace: bool,
     staff_id: int, onset_sec: float, xml_fingers: dict[tuple[float, int], int],
 ) -> tuple[int, float]:
-    """Nota elemanının artikülasyon ve parmak numarası işaretlerini uygular."""
+    """Applies articulation and fingering markings of a note element."""
     if getattr(el, "volume", None) and el.volume.velocity is not None:
         return int(el.volume.velocity), dur_sec
     for art in getattr(el, "articulations", None) or []:
@@ -121,7 +121,7 @@ def extract_m21_part_notes(
     part: Any, default_staff_id: int, ql_to_sec: Callable[[float], float],
     get_dyn_vel_at: Callable[[float], int], xml_fingers: dict[tuple[float, int], int],
 ) -> list[tuple[float, float, int, int, int, float]]:
-    """Tek bir music21 Part/PartStaff içindeki tüm nota ve akorları çözümler."""
+    """Extracts all notes and chords within a single music21 Part/PartStaff."""
     try:
         p_stripped = part.stripTies(inPlace=False)
     except Exception as exc:
@@ -157,7 +157,7 @@ def extract_m21_part_notes(
 
 
 def assign_midi_track_staves(mid: mido.MidiFile, active_tracks: list[int]) -> dict[int, int]:
-    """Çok izli MIDI dosyalarında her izin sağ (1) veya sol (2) el portesini belirler."""
+    """Determines the right (1) or left (2) hand staff for each track in multi-track MIDI files."""
     track_staff_map: dict[int, int] = {}
     if len(active_tracks) < 2:
         return track_staff_map
@@ -180,7 +180,7 @@ def assign_midi_track_staves(mid: mido.MidiFile, active_tracks: list[int]) -> di
 
 
 def ticks_to_sec_with_map(target_tick: int, tempo_map: list[tuple[int, int]], tpb: int) -> float:
-    """MIDI tick konumunu tempo haritası üzerinden saniyeye çevirir."""
+    """Converts a MIDI tick position to seconds via the tempo map."""
     sec, last_tick, current_tempo = 0.0, 0, 500000
     for t_tick, t_val in tempo_map:
         if target_tick <= t_tick:
@@ -191,7 +191,7 @@ def ticks_to_sec_with_map(target_tick: int, tempo_map: list[tuple[int, int]], tp
 
 
 def iter_track_with_abs_ticks(track: Any) -> list[tuple[int, Any]]:
-    """MIDI izindeki mesajları mutlak tick zamanlarıyla birlikte döndürür."""
+    """Returns messages in a MIDI track paired with their absolute tick timestamps."""
     out: list[tuple[int, Any]] = []
     abs_tick = 0
     for msg in track:

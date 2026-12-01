@@ -1,4 +1,4 @@
-"""Pencere çerçevesi: tam ekran, klavye gizleme, kenar kaydırma, UI ölçekleme ve çift tık sıfırlama."""
+"""Window chrome: fullscreen, keyboard hiding, edge slide-out, UI scaling, and double-click reset."""
 
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -27,7 +27,7 @@ _THEME_QSS_PATH = Path(__file__).resolve().parent / "assets" / "studio_theme.qss
 
 
 class WindowChromeManager:
-    """Ana pencerenin tam ekran, kenar hover çekmeceleri, ölçek ve varsayılan sıfırlama yöneticisi."""
+    """Manager for main window fullscreen, edge hover drawers, UI scale, and default reset."""
 
     def __init__(
         self,
@@ -48,7 +48,7 @@ class WindowChromeManager:
         self._defaults_registered: bool = False
         self._theme_template: str = _THEME_QSS_PATH.read_text(encoding="utf-8")
 
-        # Görünüm/çekmece referansları (attach_views ile atanır)
+        # View/drawer references (assigned via attach_views)
         self.workspace_stack: Any = None
         self.piano_group: Any = None
         self.piano_widget: Any = None
@@ -76,7 +76,7 @@ class WindowChromeManager:
         dockable_sidebar: Any,
         dockable_top_bar: Any,
     ) -> None:
-        """Kurulum tamamlandıktan sonra ilgili görünüm ve çekmece referanslarını bağlar."""
+        """Attaches relevant view and drawer references after setup is complete."""
         self.workspace_stack = workspace_stack
         self.piano_group = piano_group
         self.piano_widget = piano_widget
@@ -90,7 +90,7 @@ class WindowChromeManager:
         self.dockable_top_bar = dockable_top_bar
 
     def register_all_widget_defaults(self) -> None:
-        """Uygulamadaki tüm ayar bileşenlerinin kendi varsayılan değerlerini kaydeder."""
+        """Registers default values for all settings widgets in the application."""
         if self._defaults_registered:
             return
         self._defaults_registered = True
@@ -153,7 +153,7 @@ class WindowChromeManager:
                     lbl_w.setToolTip(t("chrome.dbl_label"))
 
     def reset_single_widget_to_default(self, widget: Optional[QWidget]) -> bool:
-        """Çift tıklanan kontrolü veya bağlı olduğu etiketin kontrolünü varsayılan değerine döndürür."""
+        """Resets a double-clicked control, or the control linked to a double-clicked label, to its default value."""
         if not self._defaults_registered:
             self.register_all_widget_defaults()
         if widget is None:
@@ -321,7 +321,7 @@ class WindowChromeManager:
         self._clear_focus_cb()
 
     def retranslate_ui(self) -> None:
-        """Tam ekran ve klavye görünürlük düğmelerinin metinlerini aktif dile göre günceller."""
+        """Updates fullscreen and keyboard visibility button labels according to the active language."""
         fs_txt = t("common.exit_fullscreen") if self.canvas_fullscreen_active else t("common.fullscreen")
         for btn in self.fullscreen_buttons:
             btn.setText(fs_txt)

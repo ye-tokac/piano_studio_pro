@@ -1,4 +1,4 @@
-"""rtmidi giriş/çıkış port yönetimi ve iş parçacığı güvenli ham MIDI gönderimi."""
+"""rtmidi input/output port management and thread-safe raw MIDI transmission."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from src.utils.logger import logger
 
 
 class MidiIOManager:
-    """Harici ve sanal MIDI portlarının yaşam döngüsünü yönetir."""
+    """Manages the lifecycle of external and virtual MIDI ports."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()

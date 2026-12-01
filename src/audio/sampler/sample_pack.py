@@ -1,4 +1,4 @@
-"""Multi-Sample piyano paketi (.pspk) okuyucu, RAM bankası ve nota/velocity eşleyici."""
+"""Multi-Sample piano pack (.pspk) reader, RAM bank, and note/velocity mapper."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ INT16_SCALE: float = 32767.0
 
 @dataclass(slots=True)
 class SampleClip:
-    """RAM'de int16 stereo olarak tutulan tek bir nota/velocity örneği."""
+    """Single note/velocity sample held in RAM as int16 stereo."""
 
     root_note: int
     vel_center: float
@@ -33,7 +33,7 @@ class SampleClip:
 
 
 def find_default_sample_pack() -> str:
-    """Varsayılan `.pspk` paket konumlarını sırayla kontrol eder."""
+    """Checks the default `.pspk` pack locations in order."""
     candidates = (
         os.path.join(BASE_DIR, "data", DEFAULT_PACK_FILENAME),
         os.path.join(CONFIG_DIR, DEFAULT_PACK_FILENAME),
@@ -46,7 +46,7 @@ def find_default_sample_pack() -> str:
 
 
 def scan_available_sample_packs(extra_paths: tuple[str, ...] = ()) -> list[dict[str, Any]]:
-    """Standart klasörlerdeki (data/, CONFIG_DIR) tüm `.pspk` paketlerinin manifest özetini döner."""
+    """Returns a manifest summary of all `.pspk` packs in standard folders (data/, CONFIG_DIR)."""
     seen: set[str] = set()
     candidates: list[str] = []
     for folder in (os.path.join(BASE_DIR, "data"), CONFIG_DIR, BASE_DIR):
@@ -94,7 +94,7 @@ def scan_available_sample_packs(extra_paths: tuple[str, ...] = ()) -> list[dict[
 
 
 def _decode_ogg_bytes_to_int16_stereo(raw_bytes: bytes) -> tuple[np.ndarray, np.ndarray, int]:
-    """OGG/FLAC/WAV baytlarını bitişik (C-contiguous) int16 L/R dizilerine çözer."""
+    """Decodes OGG/FLAC/WAV bytes into C-contiguous int16 L/R arrays."""
     data, sr = sf.read(io.BytesIO(raw_bytes), dtype="float32", always_2d=True)
     if data.shape[1] == 1:
         left_f = data[:, 0]
@@ -108,7 +108,7 @@ def _decode_ogg_bytes_to_int16_stereo(raw_bytes: bytes) -> tuple[np.ndarray, np.
 
 
 class MultiSampleBank:
-    """`.pspk` arşivinden stereo örnekleri RAM'e yükler ve 88 tuşa eşler."""
+    """Loads stereo samples from a `.pspk` archive into RAM and maps them to 88 keys."""
 
     def __init__(self, pack_path: str, async_load: bool = True) -> None:
         self.pack_path: str = os.path.abspath(pack_path)
@@ -172,7 +172,7 @@ class MultiSampleBank:
         self.note_to_root = mapping
 
     def _priority_root_order(self) -> list[int]:
-        """Önce orta oktav (C3-C6), sonra bas/tiz olacak şekilde yükleme sırası döner."""
+        """Returns loading order prioritizing the middle octave (C3-C6) first, then bass/treble."""
         return sorted(self.root_notes, key=lambda n: abs(n - 64))
 
     def _load_worker(self) -> None:
@@ -212,7 +212,7 @@ class MultiSampleBank:
             logger.error(f"Error loading Multi-Sample pack ({self.pack_path}): {exc}")
 
     def _load_mechanics(self, zf: zipfile.ZipFile) -> None:
-        """Paket içindeki gerçek pedal ve tuş bırakma (hammer release) örneklerini yükler."""
+        """Loads real pedal and key release (hammer release) samples from the pack."""
         mech_cfg = self.manifest.get("mechanics")
         if not isinstance(mech_cfg, dict):
             return
@@ -246,7 +246,7 @@ class MultiSampleBank:
             self.mech_key_release = rel_map
 
     def get_key_release_clip(self, midi_note: int) -> Optional[SampleClip]:
-        """Verilen nota için gerçek tuş bırakma (veya en yakın nota) klibini döner."""
+        """Returns the real key release (or nearest note) clip for the given note."""
         with self._lock:
             if not self.mech_key_release:
                 return None
@@ -257,7 +257,7 @@ class MultiSampleBank:
             return self.mech_key_release.get(nearest)
 
     def get_pedal_clip(self, is_down: bool, round_robin: int = 0) -> Optional[SampleClip]:
-        """Pedal basma/bırakma için gerçek kayıt klibi döner."""
+        """Returns a real recorded clip for pedal press/release."""
         with self._lock:
             bank = self.mech_pedal_down if is_down else self.mech_pedal_up
             if not bank:
@@ -265,11 +265,11 @@ class MultiSampleBank:
             return bank[round_robin % len(bank)]
 
     def load_all_sync(self) -> None:
-        """Tüm örnekleri senkron olarak RAM'e yükler (test ve offline render için)."""
+        """Loads all samples synchronously into RAM (for tests and offline rendering)."""
         self._load_worker()
 
     def close(self) -> None:
-        """Arka plan yükleyicisini durdurur."""
+        """Stops the background loader."""
         self._cancel_event.set()
 
     def resolve_note_layers(
@@ -278,7 +278,7 @@ class MultiSampleBank:
         vel_norm: float,
         target_sr: int,
     ) -> Optional[tuple[SampleClip, float, Optional[SampleClip], float, float]]:
-        """Verilen nota ve hız için `(clip_a, w_a, clip_b, w_b, pitch_step)` döner."""
+        """Returns `(clip_a, w_a, clip_b, w_b, pitch_step)` for the given note and velocity."""
         if not self.note_to_root:
             return None
         clamped_note = int(np.clip(midi_note, 21, 108))
@@ -302,13 +302,13 @@ class MultiSampleBank:
             dyn_w = float(0.18 + 0.82 * (v ** 1.15))
             return clips[0], dyn_w, None, 0.0, float(pitch_ratio)
 
-        # Tek gerçek katman seçimi (sıfır faz iptali / comb-filtering yok) + katman içi mikro-dinamik kazanç
+        # Single real layer selection (zero phase cancellation / no comb-filtering) + intra-layer micro-dynamic gain
         best = min(clips, key=lambda c: abs(c.vel_center - v))
         micro_gain = float(np.clip((v / max(0.08, best.vel_center)) ** 0.50, 0.65, 1.35))
         return best, micro_gain, None, 0.0, float(pitch_ratio)
 
     def get_status_dict(self) -> dict[str, Any]:
-        """Arayüz ve günlükler için paket durum özetini döner."""
+        """Returns a pack status summary for the UI and logs."""
         layer_counts = [len(v) for v in self.entries_by_root.values()]
         max_layers = max(layer_counts) if layer_counts else 0
         return {

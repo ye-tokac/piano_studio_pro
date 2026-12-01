@@ -1,4 +1,4 @@
-"""Ses motoru seçimi, çıkış hedefi, Multi-Sample ses paketi ve FX profil yönetim sol paneli."""
+"""Audio engine selection, output target, Multi-Sample sound pack, and FX profile management left panel."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from src.utils.i18n import t
 
 
 class EngineRoutingPanel(QWidget):
-    """Ses motoru sürücü seçimi, çıkış aygıtı, .pspk paketi, SFZ ve FX profil barları."""
+    """Audio engine driver selection, output device, .pspk pack, SFZ, and FX profile controls."""
 
     driver_selected = pyqtSignal(str)
     audio_target_changed = pyqtSignal()
@@ -168,7 +168,7 @@ class EngineRoutingPanel(QWidget):
             self.sample_pack_selected.emit(pack_path)
 
     def set_available_sample_packs(self, packs: List[Dict[str, Any]], active_path: str = "") -> None:
-        """Mevcut `.pspk` kütüphanelerini açılır listeye doldurur ve aktif olanı seçer."""
+        """Populate the combo box with available `.pspk` libraries and select the active one."""
         self.cmb_sample_pack.blockSignals(True)
         self.cmb_sample_pack.clear()
         norm_active = active_path.strip()
@@ -188,7 +188,7 @@ class EngineRoutingPanel(QWidget):
         self.cmb_sample_pack.blockSignals(False)
 
     def update_pack_status(self, status: Dict[str, Any]) -> None:
-        """Ses paketi durum ve doğrudan kütüphane atıf etiketlerini günceller."""
+        """Update sound pack status and library attribution labels."""
         self._last_pack_status = dict(status)
         if status.get("loaded") or status.get("total_clips", 0) > 0:
             name = status.get("name") or t("engine.pack_default_name")
@@ -253,7 +253,7 @@ class EngineRoutingPanel(QWidget):
         return self.grp_fx_prof
 
     def retranslate_ui(self) -> None:
-        """Ses motoru yönlendirme panelindeki tüm metinleri aktif dile göre günceller."""
+        """Update all texts in the audio engine routing panel for the active language."""
         self.grp_engine.setTitle(t("engine.routing_group"))
         self.rb_drv_sampler.setText(t("engine.drv_sampler"))
         self.rb_drv_sfizz.setText(t("engine.drv_sfizz"))

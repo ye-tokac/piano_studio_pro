@@ -1,4 +1,4 @@
-"""Klasik eğitim kullanıcı nota/pedal basımlarını ve adım tamamlamayı değerlendiren yardımcı."""
+"""Helper for evaluating classical education user note/pedal presses and step completion."""
 
 import time
 from typing import Any
@@ -13,7 +13,7 @@ from src.utils.music_theory import midi_to_spn
 
 
 class EducationInputEvaluator:
-    """Kullanıcı nota/pedal girdilerini beklemeli, akıcı, gam/akor ve kulak modlarında değerlendirir."""
+    """Evaluates user note/pedal inputs across waiting, flowing, scale/chord, and ear training modes."""
 
     def __init__(self, edu_ctrl: Any) -> None:
         self.edu = edu_ctrl

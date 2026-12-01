@@ -1,4 +1,4 @@
-"""Çapraz platform (Linux evdev & Windows pynput) arka plan donanım klavye dinleyicisi."""
+"""Cross-platform (Linux evdev & Windows pynput) background hardware keyboard listener."""
 
 import select
 import threading
@@ -51,7 +51,7 @@ _EVDEV_KEY_MAP: dict[str, str] = {
 
 
 class CrossPlatformKeyboardBridge(QObject):
-    """Linux evdev ve Windows pynput üzerinden donanım klavye tuşlarını yakalar."""
+    """Captures hardware keyboard key events via Linux evdev and Windows pynput."""
 
     key_pressed = pyqtSignal(str)
     key_released = pyqtSignal(str)
@@ -69,7 +69,7 @@ class CrossPlatformKeyboardBridge(QObject):
 
     @staticmethod
     def _normalize_win_key(key: Any) -> Optional[str]:
-        """Windows pynput tuş nesnesini standart tuş adına dönüştürür."""
+        """Converts a Windows pynput key object into a standardized key name."""
         try:
             if hasattr(key, "char") and key.char:
                 char_val = str(key.char).lower()
@@ -84,7 +84,7 @@ class CrossPlatformKeyboardBridge(QObject):
             return None
 
     def _start_windows_hook(self) -> None:
-        """Windows için pynput arka plan dinleyicisini başlatır."""
+        """Starts the pynput background listener for Windows."""
         def on_press(key: Any) -> None:
             if norm_key := self._normalize_win_key(key):
                 self.key_pressed.emit(norm_key)
@@ -99,7 +99,7 @@ class CrossPlatformKeyboardBridge(QObject):
 
     @staticmethod
     def _normalize_evdev_key(keycode: Any) -> Optional[str]:
-        """Linux evdev tuş kodunu standart tuş adına dönüştürür."""
+        """Converts a Linux evdev key code into a standardized key name."""
         if not keycode:
             return None
         if isinstance(keycode, (list, tuple)):
@@ -112,7 +112,7 @@ class CrossPlatformKeyboardBridge(QObject):
 
     @staticmethod
     def _discover_evdev_keyboards() -> list[Any]:
-        """Sistemdeki klavye evdev aygıtlarını bulur ve döndürür."""
+        """Discovers and returns keyboard evdev devices on the system."""
         devices: list[Any] = []
         for path in evdev.list_devices():
             try:
@@ -127,7 +127,7 @@ class CrossPlatformKeyboardBridge(QObject):
         return devices
 
     def _process_evdev_device(self, dev: Any, fds: dict[int, Any]) -> None:
-        """Tek bir evdev aygıtından gelen tuş olaylarını okur ve sinyal yayar."""
+        """Reads key events from a single evdev device and emits signals."""
         try:
             for event in dev.read():
                 if event.type == ecodes.EV_KEY and event.value in (0, 1):
@@ -142,7 +142,7 @@ class CrossPlatformKeyboardBridge(QObject):
             fds.pop(dev.fd, None)
 
     def _run_linux_evdev(self) -> None:
-        """Linux evdev okuma döngüsünü arka plan iş parçacığında çalıştırır."""
+        """Runs the Linux evdev polling loop in a background thread."""
         try:
             devices = self._discover_evdev_keyboards()
         except OSError as exc:
@@ -166,7 +166,7 @@ class CrossPlatformKeyboardBridge(QObject):
                     self._process_evdev_device(dev, fds)
 
     def stop(self) -> None:
-        """Dinleyici iş parçacığını güvenli şekilde durdurur."""
+        """Safely stops the listener thread."""
         self.running = False
         if self.win_listener is not None:
             self.win_listener.stop()

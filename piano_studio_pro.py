@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Piano Studio Pro ince uygulama giriş noktası."""
+"""Thin application entry point for Piano Studio Pro."""
 
 from __future__ import annotations
 
@@ -42,20 +42,20 @@ __all__ = ["BASE_DIR", "IS_LINUX", "IS_WINDOWS", "REQUIRED_PACKAGES", "PianoStud
 
 
 def main() -> int:
-    """Masaüstü uygulamasını splash ekranıyla başlatır ve olay döngüsünü çalıştırır."""
+    """Launch the desktop application with a splash screen and run the event loop."""
     try:
         app = QApplication(sys.argv)
         splash = StudioStartupSplashScreen()
         splash.show()
         splash.raise_()
         app.processEvents()
-        splash.set_progress(10, "⚡ Motor ve sanal ortam başlatılıyor...")
+        splash.set_progress(10, "⚡ Initializing engine and virtual environment...")
 
         win = PianoStudioPro(splash_ref=splash)
-        splash.set_progress(100, "✨ Piyano Stüdyosu Hazır!")
+        splash.set_progress(100, "✨ Piano Studio Ready!")
         app.processEvents()
 
-        # Uygulama asla tam ekran modunda başlamasın
+        # Never start the application in fullscreen mode
         win.setWindowState(Qt.WindowState.WindowNoState)
         win.showNormal()
         win.raise_()
@@ -65,13 +65,13 @@ def main() -> int:
     except Exception:
         exc_t, exc_v, exc_tb = sys.exc_info()
         err_txt = format_crash_with_locals(exc_t, exc_v, exc_tb)
-        logger.error(f"Kritik Çökme:\n{err_txt}")
+        logger.error(f"Critical Crash:\n{err_txt}")
         if sentry_sdk is not None and SENTRY_DSN:
             try:
                 sentry_sdk.capture_exception((exc_t, exc_v, exc_tb))
             except Exception as sentry_exc:
-                logger.error(f"Sentry bildirimi gönderilemedi: {sentry_exc}")
-        print("\n[!] UYGULAMA HATASI:\n", err_txt)
+                logger.error(f"Failed to send Sentry report: {sentry_exc}")
+        print("\n[!] APPLICATION ERROR:\n", err_txt)
         return 1
 
 

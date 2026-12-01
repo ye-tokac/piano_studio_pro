@@ -1,1 +1,1 @@
-"""Kullanıcı ayarları, profiller ve yedekleme depoları."""
+"""Storage repositories for user settings, profiles, and backups."""

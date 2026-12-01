@@ -1,4 +1,4 @@
-"""Klasik eğitim oturum durumu, mod/el/pedal geçişi ve alt çalıştırıcı koordinatörü."""
+"""Classical education session state, mode/hand/pedal switching, and sub-runner coordinator."""
 
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
@@ -23,7 +23,7 @@ from src.utils.music_theory import CHORDS_DICT, SCALES_DICT
 
 
 class EducationController:
-    """Klasik eğitim oturum durumu, mod/el/pedal geçişi ve egzersiz akışı koordinatörü."""
+    """Coordinates classical education session state, mode/hand/pedal transitions, and exercise flow."""
 
     def __init__(
         self, parent: QWidget, global_settings: Dict[str, Any], custom_driver: Any,
@@ -357,7 +357,7 @@ class EducationController:
         else:
             self.exercise_runner.setup_scale_or_chord_exercise(mode_txt, force_new_random)
 
-    # --- Alt Çalıştırıcılara İnce Yönlendirmeler ---
+    # --- Thin Delegations to Sub-Runners ---
     def compute_scale_or_chord(self) -> Tuple[bool, List[int], str]:
         return self.exercise_runner.compute_scale_or_chord()
 

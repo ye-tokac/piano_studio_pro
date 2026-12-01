@@ -1,4 +1,4 @@
-"""Eğitim örnek dinleme, duraklatma ve notasyona tıklayıp sıçrama denetleyicisi."""
+"""Education preview playback, pause/resume, and notation click-to-seek controller."""
 
 import time
 from typing import Any, Callable, Dict, List, Tuple
@@ -12,7 +12,7 @@ from src.utils.i18n import t
 
 
 class EducationPlaybackController:
-    """Örnek dinleme, duraklatma/devam ve notasyondan sıçrama denetleyicisi."""
+    """Controller for preview playback, pause/resume, and seeking from notation."""
 
     def __init__(
         self,

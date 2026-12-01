@@ -1,4 +1,4 @@
-"""Gam ve akor egzersizleri için saf nota dizisi, adım ve etiket üreteçleri."""
+"""Pure note-sequence, step, and label generators for scale and chord exercises."""
 
 from typing import Dict, List, Tuple
 
@@ -12,7 +12,7 @@ def compute_scale_or_chord_notes(
     octave: int,
     dir_or_inv: str,
 ) -> Tuple[bool, List[int], str]:
-    """Seçilen mod, kök, tür, oktav ve yön/çevrime göre hedef MIDI dizisini hesaplar."""
+    """Compute target MIDI note sequence for the selected mode, root, type, octave, and direction/inversion."""
     is_chord = "Akor" in mode_txt
     root_idx = NOTE_NAMES.index(root_name) if root_name in NOTE_NAMES else 0
     root_midi = (int(octave) + 1) * 12 + root_idx
@@ -43,7 +43,7 @@ def build_scale_chord_musicxml_steps(
     is_chord: bool,
     include_arpeggio_preview: bool = False,
 ) -> List[Dict[str, set]]:
-    """Gam veya akor dizisinden MusicXML önizlemesi için adım listesi üretir."""
+    """Build a step list for MusicXML preview from a scale or chord sequence."""
     if is_chord:
         steps: List[Dict[str, set]] = []
         if include_arpeggio_preview:
@@ -67,7 +67,7 @@ def build_scale_chord_musicxml_steps(
 
 
 def build_scale_progress_html(seq: List[int], current_idx: int) -> str:
-    """Gam ilerleyişi için zengin HTML metnini üretir."""
+    """Build rich HTML text showing scale progress."""
     parts: List[str] = []
     for idx, note in enumerate(seq):
         spn = midi_to_spn(note)
@@ -81,7 +81,7 @@ def build_scale_progress_html(seq: List[int], current_idx: int) -> str:
 
 
 def format_notes_with_fingers(notes: List[int], fingers_map: Dict[int, int]) -> str:
-    """Nota listesini parmak numaralarıyla okunabilir SPN metnine biçimlendirir."""
+    """Format a note list with finger numbers into a readable SPN string."""
     return " + ".join(
         f"{midi_to_spn(n)}[P:{fingers_map[n]}]" if n in fingers_map else midi_to_spn(n)
         for n in notes

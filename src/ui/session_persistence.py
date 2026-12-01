@@ -1,4 +1,4 @@
-"""Oturum arayüz durumu ve splitter boyutları kaydetme/geri yükleme yöneticisi."""
+"""Session UI state and splitter geometry save/restore manager."""
 
 import os
 from typing import Any, Callable, Dict
@@ -12,7 +12,7 @@ from src.utils.logger import logger
 
 
 class SessionPersistenceManager:
-    """Kullanıcının son çalışma modu, sekme, eğitim ve şelale tercihlerini saklar ve geri yükler."""
+    """Stores and restores the user's last workspace mode, tab, education, and waterfall preferences."""
 
     def __init__(
         self,

@@ -1,4 +1,4 @@
-"""PyQt6-WebEngine + OpenSheetMusicDisplay dinamik nota kağıdı widget'ı (sıfır studio ters bağımlılığı)."""
+"""PyQt6-WebEngine + OpenSheetMusicDisplay dynamic sheet music widget (zero reverse studio dependency)."""
 
 from __future__ import annotations
 
@@ -26,14 +26,14 @@ ASSETS_DIR: str = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(_
 
 
 class SilentWebEnginePage(QWebEnginePage):
-    """WebEngine JS konsol gürültüsünü bastıran sayfa alt sınıfı."""
+    """Page subclass that suppresses WebEngine JS console noise."""
 
     def javaScriptConsoleMessage(self, _level: Any, _message: str, _line_number: int, _source_id: str) -> None:
         return
 
 
 class DynamicNotationWidget(QWidget):
-    """OpenSheetMusicDisplay tabanlı interaktif nota görüntüleyici widget."""
+    """Interactive sheet music viewer widget based on OpenSheetMusicDisplay."""
 
     OSMD_CDN_URL: str = "https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@1.8.9/build/opensheetmusicdisplay.min.js"
     seek_requested = pyqtSignal(float)
@@ -162,13 +162,13 @@ class DynamicNotationWidget(QWidget):
                 try:
                     self.seek_requested.emit(max(0.0, float(parts[1])))
                 except ValueError as exc:
-                    logger.info(f"Geçersiz OSMD_SEEK konumu: {exc}")
+                    logger.info(f"Invalid OSMD_SEEK position: {exc}")
         elif title and title.startswith("OSMD_ERROR:"):
             try:
                 err_msg = urllib.parse.unquote(title[len("OSMD_ERROR:"):])
-                logger.error(f"Dinamik Notasyon (OSMD) Hatası: {err_msg}")
+                logger.error(f"Dynamic Notation (OSMD) Error: {err_msg}")
             except Exception as exc:
-                logger.warn(f"OSMD hata başlığı çözümlenemedi: {exc}")
+                logger.warn(f"Failed to decode OSMD error title: {exc}")
 
     def _ensure_osmd_assets(self) -> None:
         os.makedirs(CONFIG_DIR, exist_ok=True)
@@ -181,7 +181,7 @@ class DynamicNotationWidget(QWidget):
                     with open(self.osmd_js_path, "wb") as handle:
                         handle.write(data)
             except Exception as exc:
-                logger.info(f"OSMD JS çevrimdışı önbelleğe indirilemedi (CDN kullanılacak): {exc}")
+                logger.info(f"Could not download OSMD JS to offline cache (CDN will be used): {exc}")
 
         asset_copies = (
             ("osmd_viewer.css", os.path.join(CONFIG_DIR, "osmd_viewer.css")),
@@ -193,13 +193,13 @@ class DynamicNotationWidget(QWidget):
             try:
                 shutil.copyfile(src_path, dst_path)
             except OSError as exc:
-                logger.warn(f"OSMD varlığı kopyalanamadı ({src_name}): {exc}")
+                logger.warn(f"Could not copy OSMD asset ({src_name}): {exc}")
 
     def apply_saved_preferences(self, zoom_pct: int, horizontal: bool, follow_cursor: bool) -> None:
         self.zoom_level = float(np.clip(zoom_pct / 100.0, 0.45, 1.80))
         self.horizontal_mode = bool(horizontal)
         self.follow_cursor_enabled = bool(follow_cursor)
-        self.lbl_zoom.setText(f"%{int(round(self.zoom_level * 100))}")
+        self.lbl_zoom.setText(f"{int(round(self.zoom_level * 100))}%")
         self.cmb_layout_mode.blockSignals(True)
         self.cmb_layout_mode.setCurrentIndex(1 if self.horizontal_mode else 0)
         self.cmb_layout_mode.blockSignals(False)
@@ -312,7 +312,7 @@ class DynamicNotationWidget(QWidget):
             self.web_view.page().runJavaScript(f"window.setFollowCursor({'true' if checked else 'false'});")
 
     def retranslate_ui(self) -> None:
-        """Nota kağıdı kontrol çubuğundaki etiket ve butonları aktif dile göre günceller."""
+        """Updates labels and buttons in the sheet music control bar according to the active language."""
         self.lbl_engine.setText(t("notation.title"))
         self.cmb_layout_mode.setItemText(0, t("notation.layout_vertical"))
         self.cmb_layout_mode.setItemText(1, t("notation.layout_horizontal"))

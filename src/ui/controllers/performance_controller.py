@@ -1,4 +1,4 @@
-"""Metronom, SMF kayıt kütüphanesi, oynatma/duraklatma ve oynatma pedal barları denetleyicisi."""
+"""Metronome, SMF recording library, play/pause, and playback pedal bar controller."""
 
 import datetime
 import os
@@ -26,7 +26,7 @@ from src.utils.logger import logger
 
 
 class PerformanceController:
-    """Metronom, kayıt kütüphanesi CRUD, SMF kayıt ve oynatma yaşam döngüsünü yönetir."""
+    """Manages metronome, recording library CRUD, SMF recording, and playback lifecycle."""
 
     def __init__(
         self,
@@ -94,7 +94,7 @@ class PerformanceController:
         self.piano_widget = piano_widget
         self.edu_ctrl = edu_ctrl
 
-    # --- Metronom ---
+    # --- Metronome ---
     def toggle_metronome(self, checked: bool) -> None:
         pv = self.performance_view
         if checked:
@@ -122,7 +122,7 @@ class PerformanceController:
                 t("ctrl.metro_beat", beat=self.metronome.current_beat, total=self.metronome.beats_per_bar)
             )
 
-    # --- Oynatma Pedal Barları & İmleç Takibi ---
+    # --- Playback Pedal Bars & Cursor Tracking ---
     def reset_all_pedal_edu_visuals(self) -> None:
         if self.top_bar is None:
             return
@@ -179,7 +179,7 @@ class PerformanceController:
                 else:
                     w.reset_edu()
 
-    # --- Kayıt Kütüphanesi & SMF ---
+    # --- Recording Library & SMF ---
     def open_external_file_in_performance(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self.parent,

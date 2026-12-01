@@ -1,4 +1,4 @@
-"""Uygulama genelinde kullanılan PyQt6-bağımsız çoklu dil (i18n) yöneticisi."""
+"""PyQt6-independent application-wide internationalization (i18n) manager."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ LOCALES_DIR: pathlib.Path = pathlib.Path(__file__).resolve().parent / "locales"
 
 
 def _flatten_catalog(data: dict[str, Any], prefix: str = "") -> dict[str, str]:
-    """İç içe sözlük yapısını nokta notasyonlu düz anahtar tablosuna çevirir."""
+    """Flatten a nested dictionary structure into a dot-notated key map."""
     flat: dict[str, str] = {}
     for key, value in data.items():
         full_key = f"{prefix}.{key}" if prefix else str(key)
@@ -27,7 +27,7 @@ def _flatten_catalog(data: dict[str, Any], prefix: str = "") -> dict[str, str]:
 
 
 class I18nManager:
-    """JSON tabanlı dil kataloglarını yükler, çevirileri çözer ve dil değişimlerini yayınlar."""
+    """Load JSON-based language catalogs, resolve translations, and broadcast language changes."""
 
     def __init__(
         self,
@@ -46,7 +46,7 @@ class I18nManager:
         self.reload()
 
     def reload(self) -> None:
-        """Desteklenen dillerin JSON kataloglarını diskten yeniden yükler."""
+        """Reload JSON catalogs for supported languages from disk."""
         self._catalogs.clear()
         for code in self._supported_languages:
             self._catalogs[code] = self._load_catalog(code)
@@ -64,15 +64,15 @@ class I18nManager:
         return _flatten_catalog(raw)
 
     def available_languages(self) -> dict[str, str]:
-        """Desteklenen dil kodlarını ve görünen adlarını döner."""
+        """Return supported language codes and their display names."""
         return dict(self._supported_languages)
 
     def get_language(self) -> str:
-        """Aktif dil kodunu döner (örn. 'tr', 'en')."""
+        """Return the active language code (e.g., 'tr', 'en')."""
         return self._language
 
     def set_language(self, lang_code: str) -> str:
-        """Aktif dili değiştirir ve değiştiyse dinleyicileri bilgilendirir."""
+        """Change the active language and notify subscribers if it changed."""
         normalized = str(lang_code or "").strip().lower()
         target = normalized if normalized in self._supported_languages else self._default_language
         changed = target != self._language
@@ -83,17 +83,17 @@ class I18nManager:
         return self._language
 
     def subscribe(self, callback: Callable[[str], None]) -> None:
-        """Dil değiştiğinde çağrılacak dinleyici fonksiyonu kaydeder."""
+        """Register a listener callback to be invoked when the language changes."""
         if callback not in self._listeners:
             self._listeners.append(callback)
 
     def unsubscribe(self, callback: Callable[[str], None]) -> None:
-        """Kayıtlı dil değişim dinleyicisini kaldırır."""
+        """Remove a registered language-change listener."""
         if callback in self._listeners:
             self._listeners.remove(callback)
 
     def t(self, key: str, /, **kwargs: Any) -> str:
-        """Anahtar için aktif dildeki metni döner; yoksa varsayılan dile ve anahtara düşer."""
+        """Return the localized text for a key; fall back to the default language and then the key."""
         template = self._catalogs.get(self._language, {}).get(key)
         if template is None:
             template = self._catalogs.get(self._default_language, {}).get(key)
@@ -111,30 +111,30 @@ i18n = I18nManager()
 
 
 def t(key: str, /, **kwargs: Any) -> str:
-    """Varsayılan uygulama i18n yöneticisi üzerinden çeviri çözer."""
+    """Resolve a translation through the default application i18n manager."""
     return i18n.t(key, **kwargs)
 
 
 def set_language(lang_code: str) -> str:
-    """Varsayılan uygulama i18n yöneticisinde aktif dili günceller."""
+    """Update the active language on the default application i18n manager."""
     return i18n.set_language(lang_code)
 
 
 def get_language() -> str:
-    """Varsayılan uygulama i18n yöneticisinin aktif dil kodunu döner."""
+    """Return the active language code from the default application i18n manager."""
     return i18n.get_language()
 
 
 def available_languages() -> dict[str, str]:
-    """Desteklenen diller sözlüğünü döner."""
+    """Return the dictionary of supported languages."""
     return i18n.available_languages()
 
 
 def subscribe_language_change(callback: Callable[[str], None]) -> None:
-    """Canlı dil değişimi bildirimine abone olur."""
+    """Subscribe to live language-change notifications."""
     i18n.subscribe(callback)
 
 
 def unsubscribe_language_change(callback: Callable[[str], None]) -> None:
-    """Canlı dil değişimi aboneliğini iptal eder."""
+    """Unsubscribe from live language-change notifications."""
     i18n.unsubscribe(callback)

@@ -1,4 +1,4 @@
-"""Akustik tasarım ve Pedalboard FX slider satırları için yeniden kullanılabilir widget fabrikası."""
+"""Reusable widget factory for acoustic design and Pedalboard FX slider rows."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from src.utils.i18n import t
 
 
 def format_fx_value(val: int, scale: float, unit: str) -> str:
-    """Ölçekli tamsayı FX parametre değerini okunabilir metne çevirir."""
+    """Converts a scaled integer FX parameter value into readable text."""
     if scale == 1.0:
         return f"{int(val)} {unit}".strip()
     return f"{val * scale:.1f} {unit}".strip()
@@ -26,7 +26,7 @@ def build_extreme_slider_row(
     unit: str,
     on_value_changed: Callable[[int, QLabel], None],
 ) -> tuple[QHBoxLayout, QSlider, QLabel, QPushButton]:
-    """Normal/Aşırı (⚡) aralık anahtarlı akustik parametre slider satırı üretir."""
+    """Creates an acoustic parameter slider row with a Normal/Extreme (⚡) range toggle."""
     row = QHBoxLayout()
     is_ext = val < norm_min or val > norm_max
     sld = QSlider(Qt.Orientation.Horizontal)

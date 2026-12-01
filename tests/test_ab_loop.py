@@ -1,4 +1,4 @@
-"""Faz 5: A-B döngü aralığı, hız artırıcı ve profil yöneticisi birim testleri."""
+"""Phase 5: Unit tests for A-B loop range, speed trainer, and profile manager."""
 
 import unittest
 
@@ -39,11 +39,11 @@ class TestABLoopManager(unittest.TestCase):
 
     def test_notation_highlight_payload(self) -> None:
         en, ql_a, ql_b, lbl_a, lbl_b = build_notation_ab_highlight(
-            True, True, self.piece["steps"], 2, 4, "Zor Pasaj"
+            True, True, self.piece["steps"], 2, 4, "Hard Passage"
         )
         self.assertTrue(en)
         self.assertEqual((ql_a, ql_b), (1.0, 3.0))
-        self.assertIn("Zor Pasaj", lbl_a)
+        self.assertIn("Hard Passage", lbl_a)
         self.assertIn("Adım 4", lbl_b)
 
         en_off, *_ = build_notation_ab_highlight(False, True, self.piece["steps"], 2, 4)
@@ -56,15 +56,15 @@ class TestABLoopManager(unittest.TestCase):
         self.assertEqual(settings["edu_loop_a"], 2)
         self.assertEqual(settings["waterfall_loop_b"], 4)
 
-        ABLoopManager.save_profile(settings, self.piece, "Giriş", st)
+        ABLoopManager.save_profile(settings, self.piece, "Intro", st)
         names, active_p, loaded = ABLoopManager.load_piece_profiles(settings, self.piece)
-        self.assertEqual(names, ["Giriş"])
-        self.assertEqual(active_p, "Giriş")
+        self.assertEqual(names, ["Intro"])
+        self.assertEqual(active_p, "Intro")
         self.assertEqual(loaded, st)
 
         self.assertFalse(ABLoopManager.select_profile(settings, self.piece, "— Özel Aralık —"))
-        self.assertTrue(ABLoopManager.select_profile(settings, self.piece, "Giriş"))
-        self.assertTrue(ABLoopManager.delete_profile(settings, self.piece, "Giriş"))
+        self.assertTrue(ABLoopManager.select_profile(settings, self.piece, "Intro"))
+        self.assertTrue(ABLoopManager.delete_profile(settings, self.piece, "Intro"))
         names_after, active_after, _ = ABLoopManager.load_piece_profiles(settings, self.piece)
         self.assertEqual(names_after, [])
         self.assertEqual(active_after, "")

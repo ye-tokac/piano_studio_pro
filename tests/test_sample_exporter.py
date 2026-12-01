@@ -1,4 +1,4 @@
-"""src.audio.sample_exporter modülü için birim testleri."""
+"""Unit tests for the src.audio.sample_exporter module."""
 
 import os
 import tempfile
@@ -59,7 +59,7 @@ class TestSampleExporter(unittest.TestCase):
     def test_trim_audio_at_threshold_minus_72db(self) -> None:
         sr = 44100
         t = np.linspace(0.0, 2.0, sr * 2, endpoint=False, dtype=np.float32)
-        # 0.5s içinde -72 dBFS altına düşen üssel sönümlü stereo sinyal
+        # Exponentially decaying stereo signal dropping below -72 dBFS within 0.5s
         env = np.exp(-t * 18.0).astype(np.float32)
         sig = np.stack([env * np.sin(2.0 * np.pi * 440.0 * t), env * np.sin(2.0 * np.pi * 440.0 * t)], axis=1)
         trimmed = trim_audio_at_threshold(sig, sr, threshold_db=-72.0, min_duration_sec=0.1)

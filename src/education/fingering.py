@@ -1,4 +1,4 @@
-"""Piyano gam, akor ve melodi akışı için anatomik parmak numarası motoru."""
+"""Anatomical piano fingering engine for scales, chords, and melodic lines."""
 
 from typing import Dict, List, Optional, Tuple
 
@@ -36,7 +36,7 @@ SCALE_LH_FINGERS: Dict[str, List[int]] = {
 
 
 def compute_chord_fingers(notes: List[int], is_right: bool) -> List[int]:
-    """Akor notalarının yarım-ses aralıklarına göre anatomik parmak listesi döndürür."""
+    """Return an anatomical finger list based on semitone intervals between chord notes."""
     n_cnt = len(notes)
     if n_cnt == 0:
         return []
@@ -68,7 +68,7 @@ def compute_chord_fingers(notes: List[int], is_right: bool) -> List[int]:
 def compute_scale_or_chord_Traversal_fingers(
     seq: List[int], is_chord: bool, root_name: str = "C", dir_text: str = ""
 ) -> List[int]:
-    """Gam veya akor egzersizleri için standart parmak numarası dizisi üretir."""
+    """Generate a standard fingering sequence for scale or chord exercises."""
     if not seq:
         return []
     is_lh = (sum(seq) / len(seq)) < 60
@@ -93,7 +93,7 @@ def compute_scale_or_chord_Traversal_fingers(
 def _lookup_xml_finger(
     xml_finger_map: Dict[Tuple[float, int], int], t_sec: float, midi_val: int, tol: float = 0.05
 ) -> Optional[int]:
-    """MusicXML parmak haritasında zaman toleransıyla eşleşen parmağı bulur."""
+    """Find a matching finger in the MusicXML finger map within the given time tolerance."""
     exact = xml_finger_map.get((round(t_sec, 3), midi_val))
     if exact:
         return exact
@@ -106,36 +106,36 @@ def _lookup_xml_finger(
 def _transition_cost(
     prev_note: int, prev_f: int, curr_note: int, curr_f: int, is_right: bool
 ) -> float:
-    """İki ardışık tekil nota arasındaki parmak geçişinin anatomik maliyetini hesaplar."""
+    """Compute the anatomical cost of transitioning between two consecutive single notes."""
     diff = curr_note - prev_note
     if diff == 0:
         return 0.0 if curr_f == prev_f else 6.0
 
-    # Sağ elde tiz yönde parmak artar, sol elde tiz yönde parmak azalır
+    # Finger number increases upward in the right hand and decreases upward in the left hand
     f_delta = (curr_f - prev_f) if is_right else (prev_f - curr_f)
     cost = 0.0
 
-    # Siyah tuşta başparmak (1) ve serçe (5) cezası
+    # Penalty for thumb (1) and pinky (5) on black keys
     if (curr_note % 12) in BLACK_KEY_PCS:
         if curr_f == 1:
             cost += 8.0
         elif curr_f == 5:
             cost += 3.5
 
-    # Yön uyumu ve parmak geçişi (thumb-under / cross-over)
+    # Direction alignment and thumb-under / cross-over transitions
     if (diff > 0 and f_delta > 0) or (diff < 0 and f_delta < 0):
         ideal_semitones = abs(f_delta) * 2.0
         cost += abs(abs(diff) - ideal_semitones) * 0.9
         if abs(diff) > 10:
             cost += 4.0
     elif (diff > 0 and f_delta < 0) or (diff < 0 and f_delta > 0):
-        # Doğal başparmak altından/üstünden geçiş (1 <-> 3 veya 1 <-> 4)
+        # Natural thumb-under / cross-over transition (1 <-> 3 or 1 <-> 4)
         if (prev_f == 1 and curr_f in (2, 3, 4)) or (curr_f == 1 and prev_f in (2, 3, 4)):
             cost += 2.0 + abs(abs(diff) - 2.0) * 0.6
         else:
             cost += 9.0 + abs(diff) * 0.5
     else:
-        # Farklı notada aynı parmağı kullanma (büyük sıçrama değilse cezalı)
+        # Using the same finger on a different note (penalized unless a large leap)
         cost += 5.5 if abs(diff) <= 5 else 2.5
 
     return cost
@@ -146,7 +146,7 @@ def _solve_monophonic_fingerings(
     explicit: List[Optional[int]],
     is_right: bool,
 ) -> List[int]:
-    """Viterbi dinamik programlama ile en rahat tekil nota parmak dizisini bulur."""
+    """Find the most ergonomic monophonic fingering sequence via Viterbi dynamic programming."""
     n = len(notes)
     if n == 0:
         return []
@@ -184,7 +184,7 @@ def _solve_monophonic_fingerings(
 def compute_smart_hand_fingerings_for_steps(
     steps: List[dict], xml_finger_map: Optional[Dict[Tuple[float, int], int]] = None
 ) -> None:
-    """Adım listesindeki sağ ve sol el notaları için parmak numaralarını hesaplar."""
+    """Compute fingering numbers for right- and left-hand notes across the step list."""
     f_map = xml_finger_map or {}
 
     def assign_hand_stream(hand_key: str, is_right: bool) -> None:

@@ -1,4 +1,4 @@
-"""Gerçek zamanlı tıklama (click) üreten PyQt6-bağımsız metronom ses motoru."""
+"""PyQt6-independent metronome audio engine generating real-time click sounds."""
 
 from typing import Any, Optional
 
@@ -9,7 +9,7 @@ from src.utils.logger import logger
 
 
 def _query_native_samplerate(device: Optional[Any] = None) -> int:
-    """Seçili ses çıkış aygıtının doğal örnekleme hızını sorgular."""
+    """Queries the native sample rate of the selected audio output device."""
     try:
         dev_arg = None if device in ("default", "", None) else device
         info = sd.query_devices(dev_arg, "output")
@@ -20,7 +20,7 @@ def _query_native_samplerate(device: Optional[Any] = None) -> int:
 
 
 class MetronomeEngine:
-    """Sounddevice tabanlı, düşük gecikmeli metronom motoru."""
+    """Sounddevice-based low-latency metronome engine."""
 
     def __init__(self) -> None:
         self.bpm: int = 120
@@ -42,7 +42,7 @@ class MetronomeEngine:
     def _audio_callback(
         self, outdata: np.ndarray, frames: int, time_info: Any, status: Any
     ) -> None:
-        # perf-hotpath: gerçek zamanlı metronom ses akışı callback'i
+        # perf-hotpath: real-time metronome audio stream callback
         outdata.fill(0)
         samples_per_beat = max(1, int(self.sr * 60.0 / max(30, self.bpm)))
         for i in range(frames):

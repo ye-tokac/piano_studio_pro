@@ -1,4 +1,4 @@
-"""Mimari sınırları ve god-code mandal (ratchet) kurallarını denetleyen testler."""
+"""Tests enforcing architectural boundaries and god-code ratchet rules."""
 
 import ast
 import json
@@ -13,7 +13,7 @@ FORBIDDEN_AUDIO_IMPORTS = ("PyQt6", "PySide6", "tkinter")
 FORBIDDEN_WIDGET_IMPORTS = ("sounddevice", "rtmidi", "subprocess")
 FORBIDDEN_UTILS_EXTERNAL_IMPORTS = ("PyQt6", "PySide6", "tkinter", "sounddevice", "rtmidi")
 
-# Her katmanın kendi katmanı dışında import edebileceği izinli iç katmanlar (DAG)
+# Allowed internal layers that each layer may import outside itself (DAG)
 ALLOWED_INTERNAL_LAYER_IMPORTS: dict[str, set[str]] = {
     "src/utils": set(),
     "src/storage": {"src/utils"},
@@ -90,7 +90,7 @@ def _count_except_pass(tree: ast.AST) -> int:
 
 
 class TestArchitectureRules(unittest.TestCase):
-    """AGENTS.md mimari sınırlarını baseline/ratchet mekanizmasıyla doğrular."""
+    """Validates AGENTS.md architectural boundaries using a baseline/ratchet mechanism."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -117,7 +117,7 @@ class TestArchitectureRules(unittest.TestCase):
             forbidden = imports.intersection(FORBIDDEN_AUDIO_IMPORTS)
             self.assertFalse(
                 forbidden,
-                f"{path.relative_to(ROOT_DIR)} yasaklı GUI importu içeriyor: {forbidden}",
+                f"{path.relative_to(ROOT_DIR)} contains forbidden GUI imports: {forbidden}",
             )
 
     def test_presentational_widgets_have_no_audio_or_subprocess_imports(self) -> None:
@@ -128,7 +128,7 @@ class TestArchitectureRules(unittest.TestCase):
             forbidden = imports.intersection(FORBIDDEN_WIDGET_IMPORTS)
             self.assertFalse(
                 forbidden,
-                f"{path.relative_to(ROOT_DIR)} yasaklı ses/IO importu içeriyor: {forbidden}",
+                f"{path.relative_to(ROOT_DIR)} contains forbidden audio/IO imports: {forbidden}",
             )
 
     def test_module_size_except_pass_and_studio_coupling_ratchet(self) -> None:
@@ -145,33 +145,33 @@ class TestArchitectureRules(unittest.TestCase):
                 self.assertLessEqual(
                     line_count,
                     limits["max_lines"],
-                    f"Legacy dosya büyüdü: {rel} ({line_count} > {limits['max_lines']})",
+                    f"Legacy file grew: {rel} ({line_count} > {limits['max_lines']})",
                 )
                 self.assertLessEqual(
                     except_pass_count,
                     limits["max_except_pass"],
-                    f"Legacy dosyada except: pass arttı: {rel} ({except_pass_count} > {limits['max_except_pass']})",
+                    f"except: pass increased in legacy file: {rel} ({except_pass_count} > {limits['max_except_pass']})",
                 )
                 self.assertLessEqual(
                     studio_ref_count,
                     limits["max_studio_refs"],
-                    f"Legacy dosyada self.studio.* erişimi arttı: {rel} ({studio_ref_count} > {limits['max_studio_refs']})",
+                    f"self.studio.* access increased in legacy file: {rel} ({studio_ref_count} > {limits['max_studio_refs']})",
                 )
             else:
                 self.assertLessEqual(
                     line_count,
                     self.max_lines,
-                    f"Modül sert satır sınırını aştı: {rel} ({line_count} > {self.max_lines})",
+                    f"Module exceeded hard line limit: {rel} ({line_count} > {self.max_lines})",
                 )
                 self.assertEqual(
                     except_pass_count,
                     0,
-                    f"Yeni/temiz modülde sessiz except: pass yasak: {rel} ({except_pass_count})",
+                    f"Silent except: pass is forbidden in new/clean modules: {rel} ({except_pass_count})",
                 )
                 self.assertEqual(
                     studio_ref_count,
                     0,
-                    f"Alt modülde self.studio.* ters bağımlılığı yasak: {rel} ({studio_ref_count})",
+                    f"Reverse self.studio.* dependency is forbidden in submodules: {rel} ({studio_ref_count})",
                 )
 
     def test_no_root_backup_or_patch_scripts(self) -> None:
@@ -180,11 +180,11 @@ class TestArchitectureRules(unittest.TestCase):
                 continue
             self.assertFalse(
                 ".bak" in entry.name,
-                f"Kök dizinde manuel yedek dosyası yasak: {entry.name}",
+                f"Manual backup files are forbidden in root directory: {entry.name}",
             )
             self.assertFalse(
                 entry.name.startswith(("install_", "apply_")) and entry.suffix == ".py",
-                f"Kök dizinde tek seferlik yama scripti yasak: {entry.name}",
+                f"One-off patch scripts are forbidden in root directory: {entry.name}",
             )
 
     def test_dag_layer_import_boundaries(self) -> None:
@@ -199,7 +199,7 @@ class TestArchitectureRules(unittest.TestCase):
             if src_layer == "src/utils":
                 ext_forbidden = _iter_imported_roots(tree).intersection(FORBIDDEN_UTILS_EXTERNAL_IMPORTS)
                 if ext_forbidden:
-                    violations.append(f"{rel} yasaklı dış import içeriyor: {sorted(ext_forbidden)}")
+                    violations.append(f"{rel} contains forbidden external imports: {sorted(ext_forbidden)}")
 
             allowed = ALLOWED_INTERNAL_LAYER_IMPORTS.get(src_layer)
             if allowed is None:
@@ -214,19 +214,19 @@ class TestArchitectureRules(unittest.TestCase):
 
         self.assertFalse(
             violations,
-            "Katman DAG ihlalleri tespit edildi:\n" + "\n".join(violations),
+            "Layer DAG violations detected:\n" + "\n".join(violations),
         )
 
     def test_interfaces_doc_is_up_to_date(self) -> None:
         from tools.generate_interfaces_doc import generate_interfaces_markdown
 
-        self.assertTrue(INTERFACES_PATH.exists(), "INTERFACES.md bulunamadı.")
+        self.assertTrue(INTERFACES_PATH.exists(), "INTERFACES.md not found.")
         expected = generate_interfaces_markdown()
         actual = INTERFACES_PATH.read_text(encoding="utf-8")
         self.assertEqual(
             actual,
             expected,
-            "INTERFACES.md güncel değil. Yeniden üretmek için: "
+            "INTERFACES.md is out of date. To regenerate: "
             ".venv/bin/python tools/generate_interfaces_doc.py",
         )
 

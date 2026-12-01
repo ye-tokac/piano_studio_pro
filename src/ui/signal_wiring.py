@@ -1,10 +1,10 @@
-"""Ana penceredeki tüm görünüm sinyallerini ilgili denetleyicilere bağlayan kablolama modülü."""
+"""Wiring module connecting all view signals in the main window to their respective controllers."""
 
 from typing import Any
 
 
 def wire_studio_signals(win: Any) -> None:
-    """Tüm görünüm ve servis sinyallerini ilgili denetleyici slotlarına bağlar."""
+    """Connects all view and service signals to their corresponding controller slots."""
     _wire_top_and_sidebar(win)
     _wire_performance_and_engine(win)
     _wire_profile_calib_and_keyboard(win)

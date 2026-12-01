@@ -1,4 +1,4 @@
-"""Parça kütüphanesi ve arka plan MusicXML/MIDI parça yükleyici denetleyicisi."""
+"""Piece library and background MusicXML/MIDI piece loader controller."""
 
 import os
 import shutil
@@ -15,7 +15,7 @@ from src.utils.logger import logger
 
 
 class PieceABController:
-    """MusicXML/MIDI parça yükleme ve kütüphane yönetimi denetleyicisi."""
+    """Controller for MusicXML/MIDI piece loading and library management."""
 
     def __init__(
         self,
@@ -70,7 +70,7 @@ class PieceABController:
         self.perf_ctrl = perf_ctrl
         self.edu_ctrl = edu_ctrl
 
-    # --- Kütüphane ve Parça Yükleme ---
+    # --- Library and Piece Loading ---
     def refresh_pieces_library_ui(self, select_fname: Optional[str] = None) -> None:
         os.makedirs(PIECES_DIR, exist_ok=True)
         valid_exts = (".xml", ".musicxml", ".mxl", ".mid", ".midi")

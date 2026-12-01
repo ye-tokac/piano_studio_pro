@@ -1,4 +1,4 @@
-"""Üst durum, sahne profili, ölçek ve 3 pedal göstergesi çubuğu."""
+"""Top status, scene profile, UI scale, and 3-pedal indicator bar."""
 
 from typing import Dict, List
 
@@ -18,7 +18,7 @@ from src.utils.i18n import available_languages, t
 
 
 class TopBarView(QWidget):
-    """Sahne profil seçimi, arayüz ölçeği, son nota/akor ve 3 pedal göstergesi."""
+    """Scene profile selector, UI scale, last note/chord readout, and 3 pedal indicators."""
 
     profile_changed = pyqtSignal(str)
     save_profile_requested = pyqtSignal()
@@ -116,17 +116,17 @@ class TopBarView(QWidget):
         self.cmb_language.currentIndexChanged.connect(self._on_language_index_changed)
         top_bar.addWidget(self.cmb_language)
 
-        # Arka plandaki referanslar için görünmez tutulan nesneler
+        # Objects kept invisible for background references
         self.lbl_driver_badge = QLabel("")
         self.lbl_driver_badge.setVisible(False)
         self.btn_focus_mode = QPushButton("")
         self.btn_focus_mode.setVisible(False)
 
-        self.lbl_last_note = QLabel("Son: --- | Vel: ---")
+        self.lbl_last_note = QLabel("Last: --- | Vel: ---")
         self.lbl_last_note.setStyleSheet("color: #ffd166; font-weight: bold;")
         top_bar.addWidget(self.lbl_last_note)
 
-        self.lbl_live_chord = QLabel("🎶 Akor: ---")
+        self.lbl_live_chord = QLabel("🎶 Chord: ---")
         self.lbl_live_chord.setStyleSheet(
             "background-color: #252532; color: #48cae4; font-weight: bold; "
             "padding: 3px 8px; border: 1px solid #3a3a4c; border-radius: 4px;"
@@ -142,7 +142,7 @@ class TopBarView(QWidget):
         self.retranslate_ui()
 
     def retranslate_ui(self) -> None:
-        """Üst çubuk etiket, yer tutucu ve buton metinlerini aktif dile göre günceller."""
+        """Update top bar labels, placeholders, and button texts for the active language."""
         self.btn_top_bar_pin.setText(t("common.pin"))
         self.lbl_scene.setText(t("top_bar.scene"))
         self.inp_new_profile.setPlaceholderText(t("top_bar.new_scene_placeholder"))
@@ -156,7 +156,7 @@ class TopBarView(QWidget):
             self.lbl_live_chord.setText(t("top_bar.live_chord_empty"))
 
     def set_language(self, lang_code: str) -> None:
-        """Dil seçici kutusunu sinyal tetiklemeden belirtilen dil koduna getirir."""
+        """Set the language selector box to the given language code without emitting signals."""
         idx = self.cmb_language.findData(str(lang_code or "").strip().lower())
         if idx < 0:
             idx = 0

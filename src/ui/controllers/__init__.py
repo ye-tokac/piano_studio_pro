@@ -1,1 +1,1 @@
-"""Ana pencere tarafından kompozisyonla kullanılan etki alanı denetleyicileri."""
+"""Domain controllers used via composition by the main window."""

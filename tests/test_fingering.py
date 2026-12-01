@@ -1,4 +1,4 @@
-"""src.education.fingering modülü için birim testleri."""
+"""Unit tests for the src.education.fingering module."""
 
 import unittest
 

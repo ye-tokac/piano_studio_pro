@@ -1,4 +1,4 @@
-"""Ses yönlendirici (engine_router) ve Multi-Sample sürücü temel arayüz testleri."""
+"""Basic interface tests for the audio router (engine_router) and Multi-Sample driver."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ class TestAudioRoutingAndDriver(unittest.TestCase):
         self.assertFalse(drv.has_pack)
         status = drv.get_pack_status()
         self.assertFalse(status["loaded"])
-        # Paket yokken note_on/note_off/cc/panic hata vermemeli
+        # note_on/note_off/cc/panic should not raise errors when no pack is loaded
         drv.note_on(60, 100)
         drv.note_off(60)
         drv.set_cc(64, 127)

@@ -1,4 +1,4 @@
-"""Donanım MIDI girişi, 5 kademeli kalibrasyon ve interaktif velocity eğrisi görünümü."""
+"""Hardware MIDI input, 5-level calibration, and interactive velocity curve view."""
 
 from typing import Dict, List
 
@@ -21,7 +21,7 @@ from src.utils.i18n import t
 
 
 class MidiCalibrationView(QWidget):
-    """MIDI-In port seçimi, kalibrasyon profilleri, 5 kademeli yakalama ve eğri grafiği."""
+    """MIDI-In port selection, calibration profiles, 5-level capture, and curve graph."""
 
     calib_profile_changed = pyqtSignal(str)
     save_calib_profile_requested = pyqtSignal()
@@ -193,7 +193,7 @@ class MidiCalibrationView(QWidget):
         return right_w
 
     def retranslate_ui(self) -> None:
-        """MIDI kalibrasyon sekmesi metinlerini aktif dile göre günceller."""
+        """Update MIDI calibration tab texts for the active language."""
         self.lbl_calib_profile.setText(t("calib.profile"))
         self.inp_new_calib_profile.setPlaceholderText(t("calib.new_placeholder"))
         self.btn_save_calib_prof.setText(t("calib.save_as"))

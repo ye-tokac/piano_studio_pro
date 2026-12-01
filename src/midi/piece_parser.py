@@ -1,4 +1,4 @@
-"""MusicXML (.xml/.musicxml/.mxl) ve MIDI (.mid) adım kuyruğu ve notasyon çözümleyicisi."""
+"""MusicXML (.xml/.musicxml/.mxl) and MIDI (.mid) step-queue and notation parser."""
 
 import hashlib
 import os
@@ -25,7 +25,7 @@ from src.utils.logger import logger
 
 
 class PieceStepParser:
-    """music21 tabanlı MusicXML ve MIDI Adım Kuyruğu, Pedal ve Notasyon Çözümleyicisi."""
+    """music21-based MusicXML and MIDI step-queue, pedal, and notation parser."""
 
     CC_TO_PEDAL = CC_TO_PEDAL
     PEDAL_TO_CC = PEDAL_TO_CC
@@ -225,7 +225,7 @@ class PieceStepParser:
 
 
 class PieceLoaderThread(QThread):
-    """MusicXML, MXL ve MIDI dosyalarını arayüzü dondurmadan arka planda çözümleyen iş parçacığı."""
+    """Background thread that parses MusicXML, MXL, and MIDI files without freezing the UI."""
 
     piece_ready = pyqtSignal(dict)
     piece_error = pyqtSignal(str)

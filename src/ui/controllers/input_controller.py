@@ -1,4 +1,4 @@
-"""Nota, pedal, PC klavye, donanım MIDI-In/Out ve asılı ses temizleme denetleyicisi."""
+"""Note, pedal, PC keyboard, hardware MIDI-In/Out, and hanging-voice cleanup controller."""
 
 import time
 from typing import Any, Callable, Dict, List, Optional, Set
@@ -16,7 +16,7 @@ from src.utils.music_theory import detect_live_chord, midi_to_spn
 
 
 class InputController(QObject):
-    """Tüm kullanıcı ve sequencer nota/pedal/MIDI giriş-çıkış akışını koordine eder."""
+    """Coordinates all user and sequencer note/pedal/MIDI input-output flow."""
 
     midi_note_on_signal = pyqtSignal(int, int)
     midi_note_off_signal = pyqtSignal(int)

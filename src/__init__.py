@@ -1,1 +1,1 @@
-"""Piano Studio Pro paket kökü."""
+"""Piano Studio Pro package root."""

@@ -1,4 +1,4 @@
-"""Uygulama genelinde kullanılan platform ve dizin sabitleri."""
+"""Application-wide platform and directory constants."""
 
 import os
 import sys
@@ -11,7 +11,7 @@ BASE_DIR: str = os.path.dirname(
 
 
 def _resolve_config_dir(base_dir: str) -> str:
-    """Platforma uygun yazılabilir yapılandırma/veri dizinini belirler."""
+    """Determine a platform-appropriate writable configuration/data directory."""
     if IS_WINDOWS:
         appdata = os.environ.get("APPDATA") or os.path.expanduser(r"~\AppData\Roaming")
         candidate = os.path.join(appdata, "PianoStudioPro")

@@ -1,4 +1,4 @@
-"""Temel PC klavyesi haritası, üç pedal ayarı, nota toleransı ve ZIP yedekleme denetleyicisi."""
+"""Base PC keyboard map, three-pedal settings, note tolerance, and ZIP backup controller."""
 
 import datetime
 import os
@@ -15,7 +15,7 @@ from src.utils.music_theory import midi_to_spn, spn_to_midi
 
 
 class KeyboardBackupController:
-    """Genel PC klavyesi haritası, pedal ayarları, zamanlama toleransı ve ZIP veri yedekleme."""
+    """Global PC keyboard map, pedal settings, timing tolerance, and ZIP data backup."""
 
     def __init__(
         self,

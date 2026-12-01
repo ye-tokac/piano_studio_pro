@@ -1,4 +1,4 @@
-"""MusicXML okuma, oluşturma ve pedal aralığı çıkarma yardımcıları."""
+"""MusicXML reading, generation, and pedal span extraction helpers."""
 
 import html as html_lib
 import xml.etree.ElementTree as ET
@@ -26,12 +26,12 @@ _DIV_XML_MAPPING: dict[int, tuple[str, bool]] = {
 
 
 def strip_xml_ns(tag: str) -> str:
-    """XML etiketinden ad alanı (namespace) önekini temizler."""
+    """Strips the namespace prefix from an XML tag."""
     return tag.split("}", 1)[1] if "}" in tag else tag
 
 
 def read_raw_musicxml_string(filepath: str) -> str:
-    """Düz (.xml/.musicxml) veya sıkıştırılmış (.mxl) MusicXML dosyasını metin olarak okur."""
+    """Reads an uncompressed (.xml/.musicxml) or compressed (.mxl) MusicXML file as text."""
     if filepath.lower().endswith(".mxl"):
         with zipfile.ZipFile(filepath, "r") as zf:
             xml_target: Optional[str] = None
@@ -55,7 +55,7 @@ def read_raw_musicxml_string(filepath: str) -> str:
 
 
 def div_to_xml_type_and_dot(div_val: int) -> tuple[int, str, bool]:
-    """Bölüm (division) süresini en yakın MusicXML nota tipine ve nokta durumuna eşler."""
+    """Maps a division duration to the nearest MusicXML note type and dotted flag."""
     if div_val in _DIV_XML_MAPPING:
         return div_val, _DIV_XML_MAPPING[div_val][0], _DIV_XML_MAPPING[div_val][1]
     best_d = min(_DIV_XML_MAPPING.keys(), key=lambda k: abs(k - div_val))
@@ -63,7 +63,7 @@ def div_to_xml_type_and_dot(div_val: int) -> tuple[int, str, bool]:
 
 
 def _group_steps_into_measures(steps: list[dict[str, Any]]) -> list[tuple[list[Any], int]]:
-    """Adım listesini 4/4 ölçü sınırlarına (16 division) göre gruplar."""
+    """Groups the step list into 4/4 measure boundaries (16 divisions)."""
     has_real_ql = any(st.get("ql") is not None for st in steps) and len(steps) > 1
     measures: list[tuple[list[Any], int]] = []
     curr_m: list[Any] = []
@@ -98,7 +98,7 @@ def _group_steps_into_measures(steps: list[dict[str, Any]]) -> list[tuple[list[A
 
 
 def _render_staff_notes_xml(m_items: list[Any], staff_num: int, voice_num: int) -> list[str]:
-    """Tek bir porte (sağ veya sol el) için ölçü içi nota/es XML satırlarını üretir."""
+    """Generates in-measure note/rest XML lines for a single staff (right or left hand)."""
     out: list[str] = []
     hand_key = "rh" if staff_num == 1 else "lh"
     for st, div_val, n_type, is_dotted in m_items:
@@ -121,7 +121,7 @@ def _render_staff_notes_xml(m_items: list[Any], staff_num: int, voice_num: int) 
 
 
 def steps_to_musicxml(title: str, steps: list[dict[str, Any]]) -> str:
-    """MIDI dosyaları ve egzersizler için çift porteli MusicXML dizgesi üretir."""
+    """Generates a grand-staff MusicXML string for MIDI files and exercises."""
     esc_title = html_lib.escape(str(title or "Exercise"))
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -154,7 +154,7 @@ def steps_to_musicxml(title: str, steps: list[dict[str, Any]]) -> str:
 
 
 def extract_pedal_spans_from_events(events: list[dict[str, Any]], total_dur: Optional[float] = None) -> list[dict[str, Any]]:
-    """CC 64/66/67 olaylarından pedal basılı kalma zaman aralıklarını çıkarır."""
+    """Extracts pedal hold time spans from CC 64/66/67 events."""
     if total_dur is None:
         total_dur = max((float(e["time"]) for e in events), default=1.0) + 0.5
     active_cc: dict[int, tuple[float, int]] = {}
@@ -177,7 +177,7 @@ def extract_pedal_spans_from_events(events: list[dict[str, Any]], total_dur: Opt
 
 
 def _parse_direction_pedal_events(elem: ET.Element, dir_sec: float) -> list[dict[str, Any]]:
-    """Tek bir XML <direction> elemanındaki pedal işaretlerini CC olaylarına çevirir."""
+    """Converts pedal markings inside a single XML <direction> element into CC events."""
     events: list[dict[str, Any]] = []
     for sub in elem.iter():
         stag = strip_xml_ns(sub.tag)
@@ -208,7 +208,7 @@ def _parse_direction_pedal_events(elem: ET.Element, dir_sec: float) -> list[dict
 def extract_xml_pedal_cc_with_m21_map(
     root_el: ET.Element, measure_ql_map: dict[int, float], ql_to_sec_fn: Callable[[float], float]
 ) -> list[dict[str, Any]]:
-    """MusicXML kök elemanından ölçü haritası yardımıyla pedal CC olaylarını çıkarır."""
+    """Extracts pedal CC events from a MusicXML root element using the measure map."""
     cc_events: list[dict[str, Any]] = []
     try:
         parts = [el for el in root_el if strip_xml_ns(el.tag) == "part"] or [root_el]

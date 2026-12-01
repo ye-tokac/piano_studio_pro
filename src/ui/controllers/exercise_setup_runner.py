@@ -1,4 +1,4 @@
-"""Gam, akor ve kulak eğitimi egzersiz kurulumu ve önizleme çalıştırıcısı."""
+"""Scale, chord, and ear training exercise setup and preview runner."""
 
 import random
 from typing import Any, List, Tuple
@@ -21,7 +21,7 @@ from src.utils.music_theory import CHORDS_DICT, NOTE_NAMES, SCALES_DICT, midi_to
 
 
 class ExerciseSetupRunner:
-    """Gam, akor ve kulak eğitimi soru/alıştırma kurulumu ve önizlemesini yürütür."""
+    """Runs scale, chord, and ear training question/exercise setup and previews."""
 
     def __init__(self, edu_ctrl: Any) -> None:
         self.edu = edu_ctrl

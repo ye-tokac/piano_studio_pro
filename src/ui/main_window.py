@@ -1,4 +1,4 @@
-"""Piano Studio Pro ana uygulama penceresi — ince koordinatör (Composition + Signal/Slot)."""
+"""Piano Studio Pro main application window — thin coordinator (Composition + Signal/Slot)."""
 
 import os
 import sys
@@ -53,16 +53,16 @@ IS_LINUX = sys.platform.startswith("linux")
 
 
 class PianoStudioPro(QMainWindow):
-    """Tüm servis, denetleyici ve görünümleri kompozisyonla birbirine bağlayan ana pencere."""
+    """Main window connecting all services, controllers, and views via composition."""
 
     def __init__(self, splash_ref: Any = None, start_hardware: bool = True) -> None:
         super().__init__()
         self.splash_ref = splash_ref
         self.start_hardware = start_hardware
-        self.setWindowTitle("Piano Studio Pro — Stüdyo & Akustik Piyano Tasarım Merkezi")
+        self.setWindowTitle("Piano Studio Pro — Studio & Acoustic Piano Design Center")
         self.resize(1380, 900)
         self.setMinimumSize(940, 620)
-        self._update_splash(5, "📁 Klasörler ve Kalıcı Ayarlar Yükleniyor...")
+        self._update_splash(5, "📁 Loading Folders and Persistent Settings...")
 
         for d in (
             CONFIG_DIR,
@@ -115,7 +115,7 @@ class PianoStudioPro(QMainWindow):
             try:
                 self.splash_ref.set_progress(pct, msg)
             except RuntimeError as exc:
-                logger.info(f"Açılış ekranı güncellemesi atlandı: {exc}")
+                logger.info(f"Splash screen update skipped: {exc}")
 
     def _init_services(self) -> None:
         self.custom_driver = MultiSamplePianoDriver(
@@ -205,7 +205,7 @@ class PianoStudioPro(QMainWindow):
         self.settings_store.save(self.global_settings)
 
     def set_language(self, lang_code: str) -> None:
-        """Aktif uygulama dilini günceller, ayarlara kaydeder ve tüm arayüzü canlı yeniler."""
+        """Updates the active application language, saves it to settings, and refreshes the entire UI live."""
         active_lang = set_i18n_language(lang_code)
         self.global_settings["language"] = active_lang
         self.save_global_settings()

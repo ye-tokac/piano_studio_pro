@@ -1,4 +1,4 @@
-"""Gömülü C++ Stereo Multi-Sample Piyano Motoru paketi."""
+"""Embedded C++ Stereo Multi-Sample Piano Engine package."""
 
 from src.audio.sampler.cpp_sampler_kernel import get_native_samplerate, get_or_compile_sampler_cpp
 from src.audio.sampler.driver import MultiSamplePianoDriver

@@ -1,4 +1,4 @@
-"""Şelale görünümünün (WaterfallView) ürettiği eylemleri ses/piyano/metrik katmanlarına uygulayan köprü."""
+"""Bridge applying actions emitted by WaterfallView to audio/piano/metrics layers."""
 
 from typing import Any, Callable, Dict
 
@@ -10,7 +10,7 @@ from src.utils.i18n import t
 
 
 class WaterfallActionBridge:
-    """WaterfallView'den gelen WaterfallActions nesnelerini yan etkilere çevirir."""
+    """Translates WaterfallActions objects from WaterfallView into side effects."""
 
     def __init__(
         self,

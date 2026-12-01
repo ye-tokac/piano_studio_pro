@@ -1,4 +1,4 @@
-"""A-B döngü arayüz senkronizasyonu, parça bazlı döngü profilleri ve tercih kaydedici."""
+"""A-B loop UI synchronization, per-piece loop profiles, and preference persistence controller."""
 
 from typing import Any, Callable, Dict
 
@@ -14,7 +14,7 @@ from src.utils.i18n import t
 
 
 class ABLoopUIController:
-    """Eğitim ve Şelale A-B döngü kontrolleri arasındaki iki yönlü senkronizasyonu yönetir."""
+    """Manages bidirectional synchronization between Education and Waterfall A-B loop controls."""
 
     def __init__(
         self,

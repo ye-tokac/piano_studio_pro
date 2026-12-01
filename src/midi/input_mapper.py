@@ -1,4 +1,4 @@
-"""PC klavye tuş eşleme, velocity kural motoru ve MIDI offset hesaplayıcısı."""
+"""PC keyboard key mapping, velocity rule engine, and MIDI offset calculator."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ def apply_midi_velocity_offsets(
     midi_note: int,
     current_vel: int,
 ) -> int:
-    """Aralık ve tekil nota MIDI velocity ofset kurallarını uygular."""
+    """Applies range and single-note MIDI velocity offset rules."""
     offset_total = 0
     rules = profile_data.get("midi_velocity_offsets", [])
     for rule in rules:
@@ -35,7 +35,7 @@ def calculate_pc_velocity(
     profile_data: dict[str, Any],
     midi_note: int,
 ) -> int:
-    """PC klavye girişi için kural tabanlı velocity ve opsiyonel humanize uygular."""
+    """Applies rule-based velocity and optional humanize for PC keyboard input."""
     base_vel = int(profile_data.get("default_velocity", 100))
     rules = profile_data.get("pc_velocity_rules", [])
     for rule in rules:
@@ -63,7 +63,7 @@ def resolve_key_to_midi_notes(
     base_keymap: dict[str, int],
     shift_active: bool = False,
 ) -> list[int]:
-    """Bir PC klavye tuş adını özel harita veya temel tuş haritası + oktav/transpoze ile MIDI notalarına çevirir."""
+    """Converts a PC keyboard key name into MIDI notes using a custom map or base keymap + octave/transpose."""
     custom = profile_data.get("custom_mapping", {})
     if key_name in custom:
         return [m for spn in custom[key_name] if (m := spn_to_midi(spn)) is not None]

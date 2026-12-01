@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""bitKlavier Grand (.wav klasörü) veya SFZ kütüphanelerinden kompakt `.pspk` paketi derler."""
+"""Builds a compact `.pspk` pack from bitKlavier Grand (.wav folder) or SFZ libraries."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ NOTE_BASE_SEMITONE: dict[str, int] = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a
 NOTE_NAMES: list[str] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 AUDIO_EXTS: tuple[str, ...] = (".wav", ".flac", ".ogg", ".aif", ".aiff")
 
-# bitKlavier Grand & genel adlandırma: A0v1.wav, C#4v12.wav, Db3_v08.wav, 60v5.wav
+# bitKlavier Grand & general naming: A0v1.wav, C#4v12.wav, Db3_v08.wav, 60v5.wav
 NOTE_VEL_RE = re.compile(
     r"(?:^|[_\-\s])([A-Ga-g][#bs]?)(-?\d)[_\-\s]*v(\d{1,3})(?:\D|$)"
 )
@@ -62,7 +62,7 @@ def parse_note_token(token: Optional[str]) -> Optional[int]:
 
 
 def parse_bitklavier_directory(root_dir: str) -> list[dict[str, Any]]:
-    """bitKlavier Grand (veya benzeri nota+velocity WAV klasörü) örneklerini indeksler."""
+    """Indexes bitKlavier Grand (or similar note+velocity WAV folder) samples."""
     entries: list[dict[str, Any]] = []
     root_abs = os.path.abspath(root_dir)
     for dirpath, dirnames, filenames in os.walk(root_abs):
@@ -99,7 +99,7 @@ def parse_bitklavier_directory(root_dir: str) -> list[dict[str, Any]]:
     min_rank = min(e["vel_rank"] for e in entries)
     span = max(1.0, max_rank - min_rank)
     for e in entries:
-        # 1..16 -> 0.08..0.98 arası normalize velocity merkezi
+        # Normalized velocity center between 0.08..0.98 from 1..16
         norm = (e["vel_rank"] - min_rank) / span
         e["vel_center"] = round(0.08 + 0.90 * norm, 4)
     return entries
@@ -139,7 +139,7 @@ def _resolve_sfz_sample(
 
 
 def parse_sfz_directory(root_dir: str, sfz_filter: str = "") -> list[dict[str, Any]]:
-    """Genel SFZ klasöründen nota/velocity bölgelerini ayrıştırır."""
+    """Parses note/velocity regions from a generic SFZ folder."""
     root_abs = os.path.abspath(root_dir)
     sfz_files, rel_map, base_map = _build_file_map(root_abs)
     if not sfz_files:
@@ -249,7 +249,7 @@ def select_target_notes_and_layers(
     num_layers: int = 4,
     semitone_step: int = 3,
 ) -> list[dict[str, Any]]:
-    """Kök notaları (minor-3rd veya mevcut nota aralığı) ve dengeli velocity katmanlarını seçer."""
+    """Selects root notes (minor-3rd or available note spacing) and balanced velocity layers."""
     by_note: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for e in entries:
         by_note[int(e["note"])].append(e)
@@ -258,7 +258,7 @@ def select_target_notes_and_layers(
     if not avail_notes:
         return []
 
-    # Eğer kaynak zaten seyrekse (ör. bitKlavier Grand 30 kök nota), hepsini koru
+    # If the source is already sparse (e.g. bitKlavier Grand 30 root notes), keep all of them
     if len(avail_notes) <= 36 or semitone_step <= 1:
         chosen_notes = avail_notes
     else:
@@ -275,7 +275,7 @@ def select_target_notes_and_layers(
         if len(cands) <= num_layers:
             picked = cands
         else:
-            # En yumuşak ve en sert katmanları dengeli temsil edecek eşit aralıklı seçim
+            # Evenly spaced selection to represent the softest and hardest layers cleanly
             idxs = np.linspace(0, len(cands) - 1, num_layers)
             picked_indices = sorted({int(round(i)) for i in idxs})
             picked = [cands[i] for i in picked_indices]
@@ -296,7 +296,7 @@ def select_target_notes_and_layers(
 
 
 def resample_stereo_fft(audio: np.ndarray, src_sr: int, dst_sr: int) -> np.ndarray:
-    """Stereo float32 dizisini FFT tabanlı bant-sınırlı yeniden örnekler."""
+    """Band-limited FFT-based resampling for a stereo float32 array."""
     if src_sr == dst_sr or len(audio) == 0:
         return audio.astype(np.float32, copy=False)
     n_src = audio.shape[0]
@@ -313,7 +313,7 @@ def resample_stereo_fft(audio: np.ndarray, src_sr: int, dst_sr: int) -> np.ndarr
 
 
 def target_tail_seconds(midi_note: int, tail_scale: float = 1.0) -> float:
-    """Nota bölgesine göre Steinway D uzun doğal piyano kuyruk süresi (saniye) döner."""
+    """Returns long natural Steinway D piano tail duration (seconds) based on note register."""
     if midi_note <= 40:
         base = 14.0
     elif midi_note <= 55:
@@ -333,13 +333,13 @@ def _encode_stereo_bytes(
     codec: str = "vorbis",
     vorbis_quality: float = 0.9,
 ) -> tuple[bytes, str]:
-    """Stereo float32 dizisini yüksek kaliteli OGG Vorbis veya kayıpsız FLAC baytlarına kodlar."""
+    """Encodes a stereo float32 array into high-quality OGG Vorbis or lossless FLAC bytes."""
     codec_low = codec.strip().lower()
     buf = io.BytesIO()
     if codec_low == "flac":
         sf.write(buf, stereo, target_sr, format="FLAC", subtype="PCM_16")
         return buf.getvalue(), ".flac"
-    # libsndfile OGG/VORBIS compression_level Vorbis kalitesine göre terstir:
+    # libsndfile OGG/VORBIS compression_level is inverted relative to Vorbis quality:
     # 0.0 -> q=1.0 (~500 kbps), 0.1 -> q=0.9 (~357 kbps), 1.0 -> q=0.0 (~80 kbps)
     comp_level = float(np.clip(1.0 - float(vorbis_quality), 0.0, 1.0))
     sf.write(buf, stereo, target_sr, format="OGG", subtype="VORBIS", compression_level=comp_level)
@@ -355,17 +355,17 @@ def process_clip_to_ogg_bytes(
     vorbis_quality: float = 0.9,
     gain_db: float = 0.0,
 ) -> bytes:
-    """Tek bir WAV/FLAC/OGG örneğini temizler, kırpar ve Stereo OGG Vorbis/FLAC baytlarına dönüştürür."""
+    """Cleans, trims, and converts a single WAV/FLAC/OGG sample into stereo OGG Vorbis/FLAC bytes."""
     data, sr = sf.read(src_path, dtype="float32", always_2d=True)
     if data.shape[1] == 1:
         stereo = np.column_stack((data[:, 0], data[:, 0])).astype(np.float32)
     else:
         stereo = np.ascontiguousarray(data[:, :2], dtype=np.float32)
 
-    # DC offset temizleme
+    # DC offset removal
     stereo -= np.mean(stereo, axis=0, keepdims=True)
 
-    # Başlangıç sessizliğini -62 dBFS eşiğinden 3 ms önce kırp (çekiç atağını tam koru)
+    # Trim leading silence 3 ms before the -62 dBFS threshold (preserve hammer attack fully)
     mono_abs = np.max(np.abs(stereo), axis=1)
     peak = float(np.max(mono_abs)) if len(mono_abs) else 0.0
     if peak > 1e-6:
@@ -382,7 +382,7 @@ def process_clip_to_ogg_bytes(
     if len(stereo) > max_samples:
         stereo = stereo[:max_samples].copy()
 
-    # Sondaki gereksiz tam sessizliği (-74 dBFS altı) kırp
+    # Trim trailing dead silence (below -74 dBFS)
     tail_thr = float(10.0 ** (-74.0 / 20.0))
     win = max(256, int(target_sr * 0.05))
     min_keep = min(len(stereo), int(target_sr * 0.6))
@@ -395,7 +395,7 @@ def process_clip_to_ogg_bytes(
     if end_idx < len(stereo):
         stereo = stereo[:end_idx].copy()
 
-    # Yumuşak fade-in (0.8 ms) ve doğal kuyruk fade-out (450 ms)
+    # Smooth fade-in (0.8 ms) and natural tail fade-out (450 ms)
     fade_in = min(len(stereo), max(8, int(target_sr * 0.0008)))
     if fade_in > 1:
         stereo[:fade_in] *= np.linspace(0.0, 1.0, fade_in, dtype=np.float32)[:, None]
@@ -405,11 +405,11 @@ def process_clip_to_ogg_bytes(
         ramp = 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, fade_out, dtype=np.float32)))
         stereo[-fade_out:] *= ramp[:, None]
 
-    # SFZ volume kalibrasyonu (dB -> lineer kazanç) güvenli tavandan hemen önce uygulanır
+    # SFZ volume calibration (dB -> linear gain) applied right before safety ceiling
     if abs(gain_db) > 1e-4:
         stereo *= float(10.0 ** (float(gain_db) / 20.0))
 
-    # Güvenli tavan (klip önleme)
+    # Safety ceiling (anti-clipping)
     max_val = float(np.max(np.abs(stereo))) if stereo.size else 0.0
     if max_val > 0.98:
         stereo *= 0.98 / max_val
@@ -419,7 +419,7 @@ def process_clip_to_ogg_bytes(
 
 
 def find_bitklavier_mechanics(root_dir: str) -> dict[str, Any]:
-    """bitKlavier Grand klasöründeki gerçek pedal (D/U) ve tuş bırakma (rel1..88) dosyalarını bulur."""
+    """Finds real pedal (D/U) and key-release (rel1..88) files in a bitKlavier Grand folder."""
     pedal_down: list[str] = []
     pedal_up: list[str] = []
     key_release: dict[int, str] = {}
@@ -450,7 +450,7 @@ def process_mech_to_ogg_bytes(
     codec: str = "vorbis",
     vorbis_quality: float = 0.9,
 ) -> bytes:
-    """Mekanik kaydı (pedal / hammer release) doğal uzunluğunu bozmadan Stereo OGG Vorbis/FLAC'a kodlar."""
+    """Encodes a mechanical recording (pedal / hammer release) into stereo OGG Vorbis/FLAC preserving natural length."""
     data, sr = sf.read(src_path, dtype="float32", always_2d=True)
     stereo = (
         np.column_stack((data[:, 0], data[:, 0])).astype(np.float32)
@@ -471,7 +471,7 @@ def process_mech_to_ogg_bytes(
         max_samples = int(max_sec * target_sr)
         if len(stereo) > max_samples:
             stereo = stereo[:max_samples].copy()
-    # Sadece sondaki tam sessizliği (-74 dBFS altı) temizle
+    # Trim only trailing dead silence (below -74 dBFS)
     tail_thr = float(10.0 ** (-74.0 / 20.0))
     win = max(256, int(target_sr * 0.05))
     min_keep = min(len(stereo), int(target_sr * 0.35))
@@ -506,9 +506,9 @@ def build_sample_pack(
     sfz_filter: str = "",
     gain_db: float = 0.0,
 ) -> dict[str, Any]:
-    """SFZ veya bitKlavier Grand klasöründen `.pspk` çoklu-örnek paketi üretir."""
+    """Builds a `.pspk` multi-sample pack from an SFZ or bitKlavier Grand folder."""
     if not os.path.isdir(source_dir):
-        raise FileNotFoundError(f"Kaynak klasör bulunamadı: {source_dir}")
+        raise FileNotFoundError(f"Source directory not found: {source_dir}")
 
     t0 = time.time()
     codec_low = codec.strip().lower()
@@ -519,11 +519,11 @@ def build_sample_pack(
         source_kind = "bitklavier_wav"
         entries = parse_bitklavier_directory(source_dir)
     if not entries:
-        raise RuntimeError(f"Klasörde desteklenen SFZ veya nota+velocity WAV örneği bulunamadı: {source_dir}")
+        raise RuntimeError(f"No supported SFZ or note+velocity WAV samples found in folder: {source_dir}")
 
     selected = select_target_notes_and_layers(entries, num_layers=num_layers, semitone_step=semitone_step)
     if not selected:
-        raise RuntimeError("Seçilecek geçerli örnek bulunamadı.")
+        raise RuntimeError("No valid samples found to select.")
 
     folder_name = os.path.basename(os.path.abspath(source_dir))
     is_bitklavier = source_kind == "bitklavier_wav" or "bitklavier" in folder_name.lower()
@@ -553,7 +553,7 @@ def build_sample_pack(
     manifest_samples: list[dict[str, Any]] = []
 
     print(
-        f"[PSPK] Kaynak: {source_dir} ({source_kind}, codec={codec_low}) -> {len(selected)} klip kodlanıyor..."
+        f"[PSPK] Source: {source_dir} ({source_kind}, codec={codec_low}) -> encoding {len(selected)} clips..."
     )
     with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_STORED) as zf:
         for idx, item in enumerate(selected, start=1):
@@ -578,7 +578,7 @@ def build_sample_pack(
                 "gain": 1.0,
             })
             if idx % 15 == 0 or idx == len(selected):
-                print(f"  [{idx}/{len(selected)}] {midi_name(note)} v{layer_idx} tamamlandı")
+                print(f"  [{idx}/{len(selected)}] {midi_name(note)} v{layer_idx} done")
 
         mech_found = find_bitklavier_mechanics(source_dir)
         mech_manifest: dict[str, Any] = {"pedal_down": [], "pedal_up": [], "key_release": {}}
@@ -640,7 +640,7 @@ def build_sample_pack(
 
     size_mb = os.path.getsize(out_path) / (1024.0 * 1024.0)
     elapsed = time.time() - t0
-    print(f"[PSPK] Tamamlandı: {out_path} ({size_mb:.2f} MB, {elapsed:.1f} sn)")
+    print(f"[PSPK] Completed: {out_path} ({size_mb:.2f} MB, {elapsed:.1f} s)")
     return {
         "out_path": out_path,
         "size_mb": round(size_mb, 2),
@@ -653,20 +653,20 @@ def build_sample_pack(
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="bitKlavier Grand / SFZ -> Piano Studio Pro (.pspk) derleyici")
-    parser.add_argument("--source", required=True, help="Kaynak bitKlavier WAV veya SFZ klasörü")
-    parser.add_argument("--out", default=DEFAULT_OUT_PATH, help=f"Çıktı .pspk yolu (varsayılan: {DEFAULT_OUT_PATH})")
-    parser.add_argument("--name", default="", help="Paket görünen adı")
-    parser.add_argument("--license", default="", help="Lisans bilgisi (ör. CC BY 4.0)")
-    parser.add_argument("--attribution", default="", help="Atıf metni")
-    parser.add_argument("--layers", type=int, default=8, help="Nota başına velocity katmanı (varsayılan: 8)")
-    parser.add_argument("--semitone-step", type=int, default=3, help="SFZ için kök nota aralığı (varsayılan: 3)")
-    parser.add_argument("--sr", type=int, default=44100, help="Hedef örneklem hızı Hz (varsayılan: 44100)")
-    parser.add_argument("--tail-scale", type=float, default=1.0, help="Kuyruk süresi çarpanı (varsayılan: 1.0)")
-    parser.add_argument("--codec", choices=["vorbis", "flac"], default="vorbis", help="Ses kodeği (varsayılan: vorbis)")
-    parser.add_argument("--vorbis-quality", type=float, default=0.9, help="Vorbis kalite seviyesi 0.0..1.0 (varsayılan: 0.9)")
-    parser.add_argument("--sfz-filter", default="", help="Çoklu SFZ klasöründe dosya adı alt dize filtresi (ör. 'Close')")
-    parser.add_argument("--gain-db", type=float, default=0.0, help="Tüm paket için ortak kazanç kalibrasyonu dB (varsayılan: 0.0)")
+    parser = argparse.ArgumentParser(description="bitKlavier Grand / SFZ -> Piano Studio Pro (.pspk) builder")
+    parser.add_argument("--source", required=True, help="Source bitKlavier WAV or SFZ folder")
+    parser.add_argument("--out", default=DEFAULT_OUT_PATH, help=f"Output .pspk path (default: {DEFAULT_OUT_PATH})")
+    parser.add_argument("--name", default="", help="Pack display name")
+    parser.add_argument("--license", default="", help="License info (e.g. CC BY 4.0)")
+    parser.add_argument("--attribution", default="", help="Attribution text")
+    parser.add_argument("--layers", type=int, default=8, help="Velocity layers per note (default: 8)")
+    parser.add_argument("--semitone-step", type=int, default=3, help="Root note interval for SFZ (default: 3)")
+    parser.add_argument("--sr", type=int, default=44100, help="Target sample rate in Hz (default: 44100)")
+    parser.add_argument("--tail-scale", type=float, default=1.0, help="Tail duration multiplier (default: 1.0)")
+    parser.add_argument("--codec", choices=["vorbis", "flac"], default="vorbis", help="Audio codec (default: vorbis)")
+    parser.add_argument("--vorbis-quality", type=float, default=0.9, help="Vorbis quality level 0.0..1.0 (default: 0.9)")
+    parser.add_argument("--sfz-filter", default="", help="Filename substring filter in multi-SFZ folder (e.g. 'Close')")
+    parser.add_argument("--gain-db", type=float, default=0.0, help="Global gain calibration in dB for the whole pack (default: 0.0)")
     args = parser.parse_args(argv)
     build_sample_pack(
         source_dir=args.source,

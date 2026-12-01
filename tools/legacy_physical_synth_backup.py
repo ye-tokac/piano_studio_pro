@@ -1,9 +1,9 @@
-"""YEDEK: Eski Fiziksel Piyano Sentezleyicisi, Piano in 162 V2 Hibrit Motoru ve Sentetik Mekanik Sesler.
+"""BACKUP: Legacy Physical Piano Synthesizer, Piano in 162 V2 Hybrid Engine, and Synthetic Mechanical Sounds.
 
-Bu dosya, Multi-Sample Piyano Motoruna gecis oncesinde projeden kaldirilan tum
-fiziksel sentezleyici modullerinin (faust_kernel_source, cpp_dsp, piano162,
-synth/* ve eski mekanik ses bankalari) tek dosyada birlestirilmis bagimsiz
-yedegidir. Calisma zamaninda uygulama tarafindan yuklenmez.
+This file is a standalone single-file backup of all physical synthesizer modules
+removed from the project prior to migrating to the Multi-Sample Piano Engine
+(faust_kernel_source, cpp_dsp, piano162, synth/*, and legacy mechanical sound banks).
+It is not loaded by the application at runtime.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ DEFAULT_ACOUSTIC_PARAMS: dict[str, int] = {
 
 
 # ============================================================================
-# [C++ Faust DSP Cekirdegi (Voice + Harp)] — kaynak: src/audio/faust_kernel_source.py
+# [C++ Faust DSP Kernel (Voice + Harp)] — source: src/audio/faust_kernel_source.py
 # ============================================================================
 
 FAUST_CPP_VOICE_AND_HARP_SOURCE: str = r"""
@@ -256,7 +256,7 @@ void process_sympathetic_harp_cpp(
 """
 
 # ============================================================================
-# [C++ Native DSP Koprusu + FDN & 64-Sample Limiter] — kaynak: src/audio/cpp_dsp.py
+# [C++ Native DSP Bridge + FDN & 64-Sample Limiter] — source: src/audio/cpp_dsp.py
 # ============================================================================
 
 _FAUST_CPP_FDN_LIMITER_SOURCE: str = r"""
@@ -354,7 +354,7 @@ FAUST_CPP_KERNEL_SOURCE: str = FAUST_CPP_VOICE_AND_HARP_SOURCE + _FAUST_CPP_FDN_
 
 
 def get_native_samplerate(device: Any = None) -> int:
-    """Seçili ses çıkış aygıtının doğal örneklem hızını (44.1/48/88.2/96 kHz) sorgular."""
+    """Queries the native sample rate (44.1/48/88.2/96 kHz) of the selected audio output device."""
     try:
         dev_arg = None if device in ("default", "", None) else device
         info = sd.query_devices(dev_arg, "output")
@@ -362,12 +362,12 @@ def get_native_samplerate(device: Any = None) -> int:
         if sr in (44100, 48000, 88200, 96000):
             return sr
     except Exception as exc:
-        logger.info(f"Ses aygıtı örneklem hızı okunamadı, varsayılan kullanılacak: {exc}")
+        logger.info(f"Could not read audio device sample rate, falling back to default: {exc}")
     return 48000 if IS_LINUX else 44100
 
 
 class _CppVoiceState(ctypes.Structure):
-    """C++ render_voices_cpp fonksiyonuna aktarılan polifonik ses durumu yapısı."""
+    """Polyphonic voice state struct passed to the C++ render_voices_cpp function."""
 
     _fields_ = [
         ("body", ctypes.POINTER(ctypes.c_float)),
@@ -402,7 +402,7 @@ _GLOBAL_CPP_COMPILE_TRIED: bool = False
 
 
 def _bind_cpp_dsp_signatures(lib: ctypes.CDLL) -> None:
-    """C++ paylaşımlı kütüphanesinin ctypes argüman ve dönüş tiplerini tanımlar."""
+    """Defines ctypes argument and return types for the C++ shared library."""
     c_flt_p = ctypes.POINTER(ctypes.c_float)
     c_int_p = ctypes.POINTER(ctypes.c_int32)
     lib.render_voices_cpp.argtypes = [
@@ -430,7 +430,7 @@ def _bind_cpp_dsp_signatures(lib: ctypes.CDLL) -> None:
 
 
 def _get_or_compile_cpp_dsp() -> Optional[ctypes.CDLL]:
-    """C++ DSP çekirdeğini gerektiğinde derler ve ctypes üzerinden yükler."""
+    """Compiles the C++ DSP kernel on demand and loads it via ctypes."""
     global _GLOBAL_CPP_DSP_LIB, _GLOBAL_CPP_COMPILE_TRIED
     if _GLOBAL_CPP_COMPILE_TRIED:
         return _GLOBAL_CPP_DSP_LIB
@@ -461,14 +461,14 @@ def _get_or_compile_cpp_dsp() -> Optional[ctypes.CDLL]:
         if os.path.exists(so_path):
             _GLOBAL_CPP_DSP_LIB = ctypes.CDLL(so_path)
             _bind_cpp_dsp_signatures(_GLOBAL_CPP_DSP_LIB)
-            logger.info("Faust/C++ Native DSP v5 (True 64-Sample Lookahead Limiter) yüklendi.")
+            logger.info("Faust/C++ Native DSP v5 (True 64-Sample Lookahead Limiter) loaded.")
     except Exception as exc:
-        logger.warn(f"C++ DSP v5 derlenemedi, NumPy yedek motoru kullanılacak: {exc}")
+        logger.warn(f"Failed to compile C++ DSP v5, falling back to NumPy engine: {exc}")
         _GLOBAL_CPP_DSP_LIB = None
     return _GLOBAL_CPP_DSP_LIB
 
 # ============================================================================
-# [Piano in 162 V2 Hibrit Motor] — kaynak: src/audio/piano162/hybrid_engine.py
+# [Piano in 162 V2 Hybrid Engine] — source: src/audio/piano162/hybrid_engine.py
 # ============================================================================
 
 MAX_PARTIALS: int = 48
@@ -476,7 +476,7 @@ RESIDUAL_SR: int = 44100
 
 
 def resample_fft(sig: np.ndarray, src_sr: int, dst_sr: int) -> np.ndarray:
-    """FFT tabanlı bant-sınırlı yeniden örnekleme."""
+    """FFT-based band-limited resampling."""
     if src_sr == dst_sr or len(sig) == 0:
         return np.asarray(sig, dtype=np.float32)
     n_src = len(sig)
@@ -490,7 +490,7 @@ def resample_fft(sig: np.ndarray, src_sr: int, dst_sr: int) -> np.ndarray:
 
 
 class Piano162HybridV2Engine:
-    """`piano162_v2_model.npz` dosyasından 48-harmonikli + 120ms atak artıklı dalga tablosu üretir."""
+    """Generates 48-harmonic + 120ms attack residual wavetables from `piano162_v2_model.npz`."""
 
     def __init__(self, npz_path: str) -> None:
         self.npz_path: str = os.path.abspath(npz_path)
@@ -513,13 +513,13 @@ class Piano162HybridV2Engine:
 
     @classmethod
     def load(cls, npz_path: str) -> Optional["Piano162HybridV2Engine"]:
-        """Verilen `.npz` model dosyasını güvenli şekilde yükler."""
+        """Safely loads the given `.npz` model file."""
         if not npz_path or not os.path.isfile(npz_path):
             return None
         try:
             return cls(npz_path)
         except Exception as exc:
-            logger.warn(f"Piano162 V2 model dosyası yüklenemedi ({npz_path}): {exc}")
+            logger.warn(f"Failed to load Piano162 V2 model file ({npz_path}): {exc}")
             return None
 
     def _get_residuals_for_sr(self, sr: int) -> tuple[np.ndarray, np.ndarray]:
@@ -557,7 +557,7 @@ class Piano162HybridV2Engine:
         sr: int,
         bright_param: float,
     ) -> tuple[float, float, float, float, float]:
-        """Gerçek Piano in 162 dinamik tepkisine göre soft/hard harmanlama ve filtre katsayıları."""
+        """Soft/hard blending and filter coefficients calibrated to real Piano in 162 dynamics."""
         v = float(np.clip(vel_norm, 0.01, 1.0))
         w_soft = float(max(0.04, (1.0 - (v ** 1.35)) * 1.05))
         w_hard = float(min(1.45, 1.38 * (v ** 1.85)))
@@ -662,8 +662,8 @@ class Piano162HybridV2Engine:
         sin_table: np.ndarray,
         acoustic_params: dict[str, Any],
     ) -> Optional[tuple[np.ndarray, np.ndarray, int, int]]:
-        """Tek bir nota için tam V2 Hibrit `(body_wave, bright_wave, loop_start, loop_end)` üretir."""
-        # perf-hotpath: 48 harmonikli dalga tablosu sentezi
+        """Generates a full V2 Hybrid `(body_wave, bright_wave, loop_start, loop_end)` for a single note."""
+        # perf-hotpath: 48-harmonic wavetable synthesis
         idx = self._idx(note)
         p = acoustic_params
         inharm_raw = float(p.get("detune_width", 50)) / 100.0
@@ -777,11 +777,11 @@ class Piano162HybridV2Engine:
         )
 
 # ============================================================================
-# [Stereo Sahne & Perspektif] — kaynak: src/audio/synth/stereo_field.py
+# [Stereo Stage & Perspective] — source: src/audio/synth/stereo_field.py
 # ============================================================================
 
 def get_signed_stereo_width(acoustic_params: dict[str, Any]) -> float:
-    """Perspektif işaretli stereo genişlik katsayısını döner."""
+    """Returns the perspective-signed stereo width coefficient."""
     width = float(np.clip(acoustic_params.get("stereo_width", 75) / 100.0, 0.0, 1.5))
     dir_sign = -1.0 if int(acoustic_params.get("stereo_perspective", 0)) == 1 else 1.0
     return float(width * dir_sign)
@@ -792,7 +792,7 @@ def compute_note_stereo_pan(
     note: int,
     is_mech: bool = False,
 ) -> tuple[float, float]:
-    """Nota veya tuş mekaniği için sabit-güçlü `(left_gain, right_gain)` pan değerlerini hesaplar."""
+    """Computes constant-power `(left_gain, right_gain)` pan values for a note or key mechanism."""
     width = float(np.clip(acoustic_params.get("stereo_width", 75) / 100.0, 0.0, 1.5))
     dir_sign = -1.0 if int(acoustic_params.get("stereo_perspective", 0)) == 1 else 1.0
 
@@ -817,7 +817,7 @@ def compute_note_stereo_pan(
 
 
 def compute_pedal_stereo_pan(acoustic_params: dict[str, Any], cc: int) -> tuple[float, float]:
-    """Pedal mekanik sesi (67: Sol, 66: Orta, 64: Sağ) için stereo pan hesaplar."""
+    """Computes stereo pan for pedal mechanical noise (67: Left, 66: Center, 64: Right)."""
     width = float(np.clip(acoustic_params.get("stereo_width", 75) / 100.0, 0.0, 1.5))
     mech_link = float(np.clip(acoustic_params.get("mech_stereo_link", 85) / 100.0, 0.0, 1.5))
     dir_sign = -1.0 if int(acoustic_params.get("stereo_perspective", 0)) == 1 else 1.0
@@ -829,7 +829,7 @@ def compute_pedal_stereo_pan(acoustic_params: dict[str, Any], cc: int) -> tuple[
     return float(0.88 * np.cos(angle)), float(0.88 * np.sin(angle))
 
 # ============================================================================
-# [NumPy FDN Reverb Yedegi] — kaynak: src/audio/synth/fdn_reverb.py
+# [NumPy FDN Reverb Fallback] — source: src/audio/synth/fdn_reverb.py
 # ============================================================================
 
 def apply_fdn_reverb(
@@ -843,7 +843,7 @@ def apply_fdn_reverb(
     rev_ptrs: list[int],
     rev_lp_hist: list[np.ndarray],
 ) -> tuple[np.ndarray, np.ndarray]:
-    """4-kanallı Hadamard FDN reverb uygular."""
+    """Applies 4-channel Hadamard FDN reverb."""
     if rev_amount <= 0.005:
         return mix_l, mix_r
     mono_in = (mix_l + mix_r) * 0.16
@@ -883,11 +883,11 @@ def apply_fdn_reverb(
     return mix_l + (d0 + d2) * (rev_amount * 0.25), mix_r + (d1 + d3) * (rev_amount * 0.25)
 
 # ============================================================================
-# [Ses Tahtasi IR & Sentetik Mekanik Ses Bankalari] — kaynak: src/audio/synth/dsp_tables.py
+# [Soundboard IR & Synthetic Mechanical Sound Banks] — source: src/audio/synth/dsp_tables.py
 # ============================================================================
 
 def convolve_with_soundboard(sig: np.ndarray, sb_ir_short: np.ndarray, wet: float = 0.55) -> np.ndarray:
-    """Kısa sinyali ses tahtası dürtü tepkisiyle RMS-dengelemeli konvolüsyondan geçirir."""
+    """Convolves a short signal with the soundboard impulse response with RMS compensation."""
     n = len(sig)
     if n == 0:
         return sig
@@ -902,7 +902,7 @@ def convolve_with_soundboard(sig: np.ndarray, sb_ir_short: np.ndarray, wet: floa
 
 
 def modal_wood_resonator(exc: np.ndarray, sr: int, modes: list[tuple[float, float, float]]) -> np.ndarray:
-    """Uyarma sinyalini mod frekans/bant-genişliği/kazanç üçlüleriyle ahşap rezonatörden geçirir."""
+    """Processes an excitation signal through a wooden resonator using (freq, bandwidth, gain) mode tuples."""
     n = len(exc)
     t = np.arange(n, dtype=np.float32) / float(sr)
     out = np.zeros(n, dtype=np.float32)
@@ -1033,7 +1033,7 @@ def build_dsp_tables(
     look_len: int,
     sin_table: Optional[np.ndarray] = None,
 ) -> dict[str, Any]:
-    """Verilen örnekleme hızı için tüm sentez, mekanik, sempatik arp ve FDN reverb tablolarını üretir."""
+    """Generates all synthesis, mechanical, sympathetic harp, and FDN reverb tables for the given sample rate."""
     env_step = 32
     raw_len = int(sr * 4.5)
     string_len = (raw_len // env_step) * env_step
@@ -1090,7 +1090,7 @@ def build_dsp_tables(
     }
 
 # ============================================================================
-# [Stulov Cekic & Kopru Rezonans Modeli] — kaynak: src/audio/synth/hammer_model.py
+# [Stulov Hammer & Bridge Resonance Model] — source: src/audio/synth/hammer_model.py
 # ============================================================================
 
 def synthesize_hammer_thump(
@@ -1106,7 +1106,7 @@ def synthesize_hammer_thump(
     body_wave: np.ndarray,
     bright_wave: np.ndarray,
 ) -> None:
-    """Stulov keçe darbesi + köprü/dubleks ahşap rezonansını dalga tablolarına ekler."""
+    """Adds Stulov felt impact + bridge/duplex wood resonance into the wavetables."""
     w_dur = 0.028
     w_len = min(driver.string_len, int(driver.sr * w_dur))
     tw = np.linspace(0.0, w_dur, w_len, endpoint=False, dtype=np.float32)
@@ -1166,15 +1166,15 @@ def synthesize_hammer_thump(
     bright_wave[:w_len] += wood_thump_hard * (thump_gain_base * 1.15 * bass_attack_boost)
 
 # ============================================================================
-# [Fiziksel Tel Dalga Tablosu Sentezleyici] — kaynak: src/audio/synth/string_synthesizer.py
+# [Physical String Wavetable Synthesizer] — source: src/audio/synth/string_synthesizer.py
 # ============================================================================
 
 def synthesize_physical_string_pair(
     driver: Any,
     note: int,
 ) -> tuple[np.ndarray, np.ndarray, int, int]:
-    """Saf fiziksel modelleme ile tek nota için `(body_wave, bright_wave, loop_start, loop_end)` üretir."""
-    # perf-hotpath: 72 harmonikli vektörel fiziksel tel sentezi
+    """Generates `(body_wave, bright_wave, loop_start, loop_end)` for a single note via pure physical modeling."""
+    # perf-hotpath: 72-harmonic vectorized physical string synthesis
     p = driver.acoustic_params
     bright_raw = p.get("brightness", 72) / 100.0
     sub_raw = p.get("sub_bass_boost", 88) / 100.0
@@ -1492,12 +1492,12 @@ def synthesize_physical_string_pair(
     )
 
 # ============================================================================
-# [Gercek Zamanli Komut Kuyrugu] — kaynak: src/audio/synth/command_processor.py
+# [Real-Time Command Queue] — source: src/audio/synth/command_processor.py
 # ============================================================================
 
 def process_commands(driver: Any) -> None:
-    """Kilit-serbest komut kuyruğunu gerçek zamanlı olarak işler."""
-    # perf-hotpath: gerçek zamanlı ses iş parçacığı komut döngüsü
+    """Processes the lock-free command queue in real time."""
+    # perf-hotpath: real-time audio thread command loop
     p = driver.acoustic_params
     sub_boost = p.get("sub_bass_boost", 88) / 100.0
     warmth = p.get("low_mid_warmth", 65) / 100.0
@@ -1694,12 +1694,12 @@ def process_commands(driver: Any) -> None:
                 b.fill(0.0)
 
 # ============================================================================
-# [Gercek Zamanli Ses Callback Cekirdegi] — kaynak: src/audio/synth/voice_engine.py
+# [Real-Time Audio Callback Core] — source: src/audio/synth/voice_engine.py
 # ============================================================================
 
 def audio_callback(driver: Any, outdata: np.ndarray, frames: int, time_info: Any, status: Any) -> None:
-    """Gerçek zamanlı ses geri-çağırımı (sıfır I/O, sıfır GUI, sıfır bloklayıcı kilit)."""
-    # perf-hotpath: gerçek zamanlı ses bloğu işleme
+    """Real-time audio callback (zero I/O, zero GUI, zero blocking locks)."""
+    # perf-hotpath: real-time audio block processing
     _ = (time_info, status)
     outdata.fill(0)
     process_commands(driver)
@@ -1977,7 +1977,7 @@ def _call_cpp_master_fdn_limiter(
     )
 
 # ============================================================================
-# [Cevrimdisi Offline WAV Isleyici] — kaynak: src/audio/synth/offline_renderer.py
+# [Offline WAV Renderer] — source: src/audio/synth/offline_renderer.py
 # ============================================================================
 
 def create_offline_driver(
@@ -1987,7 +1987,7 @@ def create_offline_driver(
     mute_strings: bool = False,
     mech_overrides: Optional[dict[str, Any]] = None,
 ) -> Any:
-    """Çevrimdışı WAV render için yalıtılmış geçici sentezleyici sürücüsü hazırlar."""
+    """Prepares an isolated temporary synthesizer driver for offline WAV rendering."""
     driver_cls = type(source_driver)
     temp = driver_cls(prewarm=False)
     temp.sr = source_driver.sr
@@ -2020,7 +2020,7 @@ def create_offline_driver(
 
 
 def dispatch_offline_event(driver: Any, ev: dict[str, Any]) -> None:
-    """Çevrimdışı render sırasında tek bir MIDI/parametre olayını sürücüye uygular."""
+    """Applies a single MIDI/parameter event to the driver during offline rendering."""
     ev_type = ev.get("type")
     if ev_type == "note_on":
         driver.note_on(ev["note"], ev["vel"])
@@ -2044,7 +2044,7 @@ def render_events_offline_to_wav(
     min_duration_sec: float = 0.25,
     trim_leading: bool = False,
 ) -> bool:
-    """MIDI olay dizisini gerçek zaman dışı bloklarla WAV dosyasına işler."""
+    """Renders a MIDI event sequence into a WAV file using non-real-time blocks."""
     if not events:
         return False
     sorted_ev = sorted(events, key=lambda x: x["time"])
@@ -2090,11 +2090,11 @@ def render_events_offline_to_wav(
     return True
 
 # ============================================================================
-# [CustomSynthAudioDriver Ana Surucu] — kaynak: src/audio/synth/driver.py
+# [CustomSynthAudioDriver Main Driver] — source: src/audio/synth/driver.py
 # ============================================================================
 
 class CustomSynthAudioDriver:
-    """C++/Faust DSP, Pedalboard Master Rack ve Piano162 V2 destekli piyano ses sürücüsü."""
+    """Piano audio driver backed by C++/Faust DSP, Pedalboard Master Rack, and Piano162 V2."""
 
     REALTIME_ONLY_PARAMS: set[str] = {
         "stereo_width", "stereo_perspective", "bass_mono_focus",
@@ -2162,7 +2162,7 @@ class CustomSynthAudioDriver:
                     self.hybrid_v2_engine = eng
                     self.hybrid_v2_path = cand
                     self.hybrid_v2_enabled = True
-                    logger.info(f"Piano in 162 V2 Hibrit Motor yüklendi: {cand}")
+                    logger.info(f"Piano in 162 V2 Hybrid Engine loaded: {cand}")
                     return
 
     def set_hybrid_v2_enabled(self, enabled: bool, rebuild: bool = True) -> None:
@@ -2317,10 +2317,10 @@ class CustomSynthAudioDriver:
             self.stream.start()
             self.active = True
             engine_tag = "Faust/C++ v5 True-Lookahead" if self.cpp_lib is not None else "NumPy Vector"
-            logger.info(f"Fiziksel Piyano Motoru [{engine_tag}] başlatıldı ({self.sr} Hz, Block: {self.blocksize}).")
+            logger.info(f"Physical Piano Engine [{engine_tag}] started ({self.sr} Hz, Block: {self.blocksize}).")
             return True
         except Exception as exc:
-            logger.error(f"Sürücü başlatılamadı: {exc}")
+            logger.error(f"Failed to start driver: {exc}")
             self.stream = None
             self.active = False
             return False
@@ -2332,7 +2332,7 @@ class CustomSynthAudioDriver:
                 self.stream.stop()
                 self.stream.close()
             except Exception as exc:
-                logger.info(f"Ses akışı kapatılırken uyarı: {exc}")
+                logger.info(f"Warning while closing audio stream: {exc}")
             self.stream = None
         self.cmd_queue.clear()
         self.voices.clear()

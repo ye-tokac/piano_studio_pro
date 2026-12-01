@@ -1,4 +1,4 @@
-"""Eğitim modu, parmak numarası ve süre çubuklu 88 tuş görsel piyano widget'ı."""
+"""88-key visual piano widget with education mode, finger numbers, and hold duration bars."""
 
 from typing import Any, Optional
 
@@ -12,7 +12,7 @@ WHITE_SEMITONES: set[int] = {0, 2, 4, 5, 7, 9, 11}
 
 
 class Piano88Widget(QWidget):
-    """88 tuşlu interaktif piyano klavyesi ve eğitim vurgulama bileşeni."""
+    """88-key interactive piano keyboard and education highlighting component."""
 
     note_clicked = pyqtSignal(int, bool)
     clicked_anywhere = pyqtSignal()
@@ -87,7 +87,7 @@ class Piano88Widget(QWidget):
         self.request_redraw()
 
     def _resolve_key_color_and_pen(self, midi_note: int, is_black: bool) -> tuple[QColor, QPen]:
-        """Tuşun aktif ve eğitim durumuna göre dolgu rengini ve kenarlık kalemini döndürür."""
+        """Returns the fill color and border pen based on the key's active and education state."""
         border_pen = QPen(QColor(10, 10, 10) if is_black else QColor(40, 40, 40), 1)
         if midi_note in self.edu_wrong_notes:
             return QColor(239, 71, 111), border_pen
@@ -112,7 +112,7 @@ class Piano88Widget(QWidget):
         self, painter: QPainter, midi_note: int, rect: QRectF, is_black: bool,
         font_normal: QFont, font_bold: QFont,
     ) -> None:
-        """Tuş üzerindeki süre dolum çubuğu, parmak rozeti ve nota adı etiketini çizer."""
+        """Draws the hold duration fill bar, finger badge, and note name label on a key."""
         prog = self.edu_hold_progress.get(midi_note, 0.0)
         if prog > 0.0 and midi_note not in self.edu_wrong_notes:
             pad = 1.0 if is_black else 1.5

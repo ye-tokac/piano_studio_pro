@@ -1,4 +1,4 @@
-"""Sol çalışma modu gezinti menüsü (Sidebar)."""
+"""Left workspace mode navigation menu (Sidebar)."""
 
 from typing import List
 
@@ -18,7 +18,7 @@ from src.utils.i18n import t
 
 
 class SidebarView(QFrame):
-    """4 ana çalışma alanı arasında geçiş sağlayan sol menü."""
+    """Left navigation menu switching between the 4 main workspaces."""
 
     workspace_selected = pyqtSignal(int)
     _ITEM_KEYS = ("sidebar.free_play", "sidebar.classic_edu", "sidebar.flow_mode", "sidebar.studio_settings")
@@ -60,7 +60,7 @@ class SidebarView(QFrame):
         self.retranslate_ui()
 
     def retranslate_ui(self) -> None:
-        """Sol menü başlık ve çalışma modu butonlarını aktif dile göre günceller."""
+        """Update sidebar header and workspace mode buttons for the active language."""
         self.lbl_sb_title.setText(t("sidebar.title"))
         self.btn_sidebar_pin.setText(t("common.pin"))
         for btn, key in zip(self.sidebar_buttons, self._ITEM_KEYS):
