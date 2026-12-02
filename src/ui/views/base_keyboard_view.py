@@ -4,6 +4,7 @@ from typing import Dict, Tuple
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
+    QAbstractSpinBox,
     QCheckBox,
     QComboBox,
     QFormLayout,
@@ -24,7 +25,7 @@ from PyQt6.QtWidgets import (
 )
 
 
-from src.utils.i18n import t
+from src.utils.i18n import available_languages, t
 
 
 class BaseKeyboardView(QWidget):
@@ -41,12 +42,17 @@ class BaseKeyboardView(QWidget):
     note_tolerance_changed = pyqtSignal(int)
     export_zip_requested = pyqtSignal()
     import_zip_requested = pyqtSignal()
+    scale_delta_requested = pyqtSignal(int)
+    scale_value_changed = pyqtSignal(int)
+    language_changed = pyqtSignal(str)
 
     def __init__(
         self,
         pc_keyboard_active: bool,
         pedals_cfg: Dict[str, Dict],
         note_tolerance_ms: int,
+        initial_scale_pct: int = 100,
+        initial_language: str = "tr",
         parent: QWidget = None,
     ) -> None:
         super().__init__(parent)
@@ -60,7 +66,11 @@ class BaseKeyboardView(QWidget):
         kb_splitter = QSplitter(Qt.Orientation.Horizontal)
         kb_splitter.setChildrenCollapsible(False)
         kb_splitter.addWidget(self._build_left_keymap_panel(pc_keyboard_active))
-        kb_splitter.addWidget(self._build_right_settings_panel(pedals_cfg, note_tolerance_ms))
+        kb_splitter.addWidget(
+            self._build_right_settings_panel(
+                pedals_cfg, note_tolerance_ms, initial_scale_pct, initial_language
+            )
+        )
         kb_splitter.setStretchFactor(0, 1)
         kb_splitter.setStretchFactor(1, 1)
         tab_layout.addWidget(kb_splitter)
@@ -110,7 +120,65 @@ class BaseKeyboardView(QWidget):
         left_vl.addLayout(hl_ctrl)
         return left_w
 
-    def _build_right_settings_panel(self, pedals_cfg: Dict[str, Dict], note_tolerance_ms: int) -> QScrollArea:
+    def _build_appearance_group(
+        self,
+        right_vl: QVBoxLayout,
+        initial_scale_pct: int,
+        initial_language: str,
+    ) -> None:
+        self.grp_appearance = QGroupBox()
+        fl_app = QFormLayout(self.grp_appearance)
+
+        hl_scale = QHBoxLayout()
+        hl_scale.setSpacing(4)
+        self.btn_scale_down = QPushButton("-")
+        self.btn_scale_down.setFixedWidth(28)
+        self.btn_scale_down.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_scale_down.clicked.connect(lambda: self.scale_delta_requested.emit(-5))
+        hl_scale.addWidget(self.btn_scale_down)
+
+        self.spn_ui_scale = QSpinBox()
+        self.spn_ui_scale.setRange(75, 145)
+        self.spn_ui_scale.setSingleStep(5)
+        self.spn_ui_scale.setSuffix(" %")
+        self.spn_ui_scale.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        self.spn_ui_scale.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.spn_ui_scale.setFixedWidth(68)
+        self.spn_ui_scale.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.spn_ui_scale.setValue(int(initial_scale_pct))
+        self.spn_ui_scale.valueChanged.connect(self.scale_value_changed.emit)
+        hl_scale.addWidget(self.spn_ui_scale)
+
+        self.btn_scale_up = QPushButton("+")
+        self.btn_scale_up.setFixedWidth(28)
+        self.btn_scale_up.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_scale_up.clicked.connect(lambda: self.scale_delta_requested.emit(5))
+        hl_scale.addWidget(self.btn_scale_up)
+        hl_scale.addStretch()
+
+        self.lbl_scale_row = QLabel()
+        fl_app.addRow(self.lbl_scale_row, hl_scale)
+
+        self.cmb_language = QComboBox()
+        self.cmb_language.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        for lang_code, lang_name in available_languages().items():
+            self.cmb_language.addItem(f"{lang_code.upper()} — {lang_name}", lang_code)
+            idx = self.cmb_language.count() - 1
+            self.cmb_language.setItemData(idx, lang_name, Qt.ItemDataRole.ToolTipRole)
+        self.set_language(initial_language)
+        self.cmb_language.currentIndexChanged.connect(self._on_language_index_changed)
+
+        self.lbl_lang_row = QLabel()
+        fl_app.addRow(self.lbl_lang_row, self.cmb_language)
+        right_vl.addWidget(self.grp_appearance)
+
+    def _build_right_settings_panel(
+        self,
+        pedals_cfg: Dict[str, Dict],
+        note_tolerance_ms: int,
+        initial_scale_pct: int,
+        initial_language: str,
+    ) -> QScrollArea:
         right_scroll = QScrollArea()
         right_scroll.setWidgetResizable(True)
         right_scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -119,6 +187,8 @@ class BaseKeyboardView(QWidget):
         right_w.setMinimumWidth(300)
         right_vl = QVBoxLayout(right_w)
         right_vl.setSpacing(10)
+
+        self._build_appearance_group(right_vl, initial_scale_pct, initial_language)
 
         self.grp_pedals = QGroupBox()
         vl_ped = QVBoxLayout(self.grp_pedals)
@@ -252,3 +322,22 @@ class BaseKeyboardView(QWidget):
         self.btn_export_zip.setToolTip(t("base_kb.export_zip_tip"))
         self.btn_import_zip.setText(t("base_kb.import_zip"))
         self.btn_import_zip.setToolTip(t("base_kb.import_zip_tip"))
+        self.grp_appearance.setTitle(t("base_kb.grp_appearance"))
+        self.lbl_scale_row.setText(t("base_kb.scale_row"))
+        self.lbl_lang_row.setText(t("base_kb.lang_row"))
+        self.cmb_language.setToolTip(t("language.tooltip"))
+
+    def set_language(self, lang_code: str) -> None:
+        """Set the language selector box to the given language code without emitting signals."""
+        idx = self.cmb_language.findData(str(lang_code or "").strip().lower())
+        if idx < 0:
+            idx = 0
+        self.cmb_language.blockSignals(True)
+        self.cmb_language.setCurrentIndex(idx)
+        self.cmb_language.setToolTip(t("language.tooltip"))
+        self.cmb_language.blockSignals(False)
+
+    def _on_language_index_changed(self, index: int) -> None:
+        lang_code = self.cmb_language.itemData(index)
+        if isinstance(lang_code, str) and lang_code:
+            self.language_changed.emit(lang_code)

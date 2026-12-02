@@ -11,10 +11,13 @@ from PyQt6.QtWidgets import QWidget
 class PedalIndicatorWidget(QWidget):
     """Visual indicator with education feedback for Sustain, Sostenuto, and Soft pedals."""
 
-    def __init__(self, title: str) -> None:
-        super().__init__()
+    def __init__(self, title: str, short_title: str = "", parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
         self.base_title: str = title
-        self.setMinimumSize(142, 30)
+        self.short_title: str = short_title or title
+        self._compact: bool = False
+        self._ui_scale: float = 1.0
+        self.setMinimumSize(94, 28)
         self.active: bool = False
         self.level: float = 0.0
         self.edu_target: bool = False
@@ -26,6 +29,18 @@ class PedalIndicatorWidget(QWidget):
 
     def setText(self, txt: str) -> None:
         self.base_title = txt
+        self.update()
+
+    def set_compact(self, compact: bool, scale: Optional[float] = None) -> None:
+        """Toggle compact short-label mode and update scaled minimum dimensions."""
+        self._compact = bool(compact)
+        if scale is not None:
+            self._ui_scale = max(0.75, float(scale))
+        s = self._ui_scale
+        if self._compact:
+            self.setMinimumSize(max(46, int(round(56 * s))), max(24, int(round(28 * s))))
+        else:
+            self.setMinimumSize(max(78, int(round(94 * s))), max(24, int(round(28 * s))))
         self.update()
 
     def setStyleSheet(self, _s: str) -> None:
@@ -105,11 +120,12 @@ class PedalIndicatorWidget(QWidget):
             if self.hold_progress > 0.45:
                 text_col = QColor(15, 20, 20)
 
-        label_str = self.base_title
+        display_title = self.short_title if self._compact else self.base_title
+        label_str = display_title
         if self.extra_text:
-            label_str = f"{self.base_title} {self.extra_text}"
+            label_str = f"{display_title} {self.extra_text}"
         elif self.active and 0.05 < self.level < 0.96:
-            label_str = f"{self.base_title} {int(self.level * 100)}%"
+            label_str = f"{display_title} {int(self.level * 100)}%"
 
         painter.setPen(text_col)
         painter.setFont(QFont("Sans", 8, QFont.Weight.Bold))

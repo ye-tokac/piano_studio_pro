@@ -46,7 +46,10 @@
     "metro_beat": "{beat}/{total}",
     "scale": "🔎 Scale:",
     "last_note_empty": "Last: --- | Vel: ---",
-    "live_chord_empty": "🎶 Chord: ---"
+    "live_chord_empty": "🎶 Chord: ---",
+    "scene_menu_tooltip": "Scene actions (Delete, Reset, Open folder)",
+    "delete_scene": "Delete Scene",
+    "open_folder": "Open Scenes Folder"
   },
   "sidebar": {
     "title": "🎛️ WORKSPACE",
@@ -296,13 +299,21 @@
     "export_zip": "📤 Export (.zip)",
     "export_zip_tip": "Back up all your profiles, pieces, recordings, and settings into a single .zip file",
     "import_zip": "📥 Import (.zip)",
-    "import_zip_tip": "Restore all data from a previously exported .zip archive"
+    "import_zip_tip": "Restore all data from a previously exported .zip archive",
+    "grp_appearance": "🎨 Appearance & Language",
+    "scale_row": "UI Scale:",
+    "lang_row": "Language:"
   },
   "ab_loop": {
     "title": "🔁 A-B Loop",
     "section_placeholder": "Section...",
     "speed_trainer": "🚀 +5% Speed Up",
-    "target_prefix": "Target: "
+    "target_prefix": "Target: ",
+    "marker_a": "🔁 A: Step {step}{tag}",
+    "marker_b": "B: Step {step} 🔁"
+  },
+  "ear": {
+    "hint_revealed": "💡 Hint Revealed: {notes}"
   },
   "edu": {
     "header": "🎼 Classical Training",

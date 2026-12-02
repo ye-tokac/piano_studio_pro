@@ -2,6 +2,8 @@
 
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
+from src.utils.i18n import get_language
+
 NOTE_NAMES: List[str] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 _FLAT_TO_SHARP: Dict[str, str] = {
@@ -55,6 +57,22 @@ INTERVAL_NAMES_TR: Dict[int, str] = {
     10: "Küçük Yedili (m7)",
     11: "Büyük Yedili (M7)",
     12: "Tam Sekizli (Oktav)",
+}
+
+INTERVAL_NAMES_EN: Dict[int, str] = {
+    0: "Unison",
+    1: "Minor 2nd (m2)",
+    2: "Major 2nd (M2)",
+    3: "Minor 3rd (m3)",
+    4: "Major 3rd (M3)",
+    5: "Perfect 4th (P4)",
+    6: "Tritone (TT)",
+    7: "Perfect 5th (P5)",
+    8: "Minor 6th (m6)",
+    9: "Major 6th (M6)",
+    10: "Minor 7th (m7)",
+    11: "Major 7th (M7)",
+    12: "Octave (P8)",
 }
 
 CHORD_RECOGNITION_TEMPLATES: List[Tuple[Set[int], str]] = [
@@ -160,12 +178,17 @@ def detect_live_chord(midi_notes: Iterable[int]) -> str:
     notes = sorted({int(n) for n in midi_notes if 0 <= int(n) <= 127})
     if not notes:
         return "---"
+    is_tr = get_language() == "tr"
     if len(notes) == 1:
-        return f"{midi_to_spn(notes[0])} (Tek Nota)"
+        single_lbl = "(Tek Nota)" if is_tr else "(Single Note)"
+        return f"{midi_to_spn(notes[0])} {single_lbl}"
     if len(notes) == 2:
         semi = abs(notes[1] - notes[0])
         iv_key = semi if semi <= 12 else (semi % 12)
-        iv_name = INTERVAL_NAMES_TR.get(iv_key, f"{semi} Yarım Ses")
+        if is_tr:
+            iv_name = INTERVAL_NAMES_TR.get(iv_key, f"{semi} Yarım Ses")
+        else:
+            iv_name = INTERVAL_NAMES_EN.get(iv_key, f"{semi} Semitones")
         return f"{midi_to_spn(notes[0])}-{midi_to_spn(notes[1])} [{iv_name}]"
 
     bass_pc = notes[0] % 12

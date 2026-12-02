@@ -45,8 +45,8 @@ class ProfileController:
         self._clear_focus_cb = clear_focus_cb
 
         self.profiles: List[str] = self.profile_repos["scene"].scan()
-        self.current_profile_name: str = "Varsayılan"
-        self.profile_data: Dict[str, Any] = self.load_profile("Varsayılan")
+        self.current_profile_name: str = "Default"
+        self.profile_data: Dict[str, Any] = self.load_profile("Default")
         self._updating_tables: bool = False
 
         self.top_bar: Any = None
@@ -76,7 +76,7 @@ class ProfileController:
         return prof
 
     def save_profile(self, name: str) -> None:
-        if not name or name == "Varsayılan":
+        if not name or name == "Default":
             return
         payload = {
             "driver_mode": self.global_settings.get("driver_mode", "multisample"),
@@ -96,7 +96,7 @@ class ProfileController:
 
     def delete_current_scene_profile(self) -> None:
         name = self.top_bar.cmb_profile.currentText()
-        if not name or name == "Varsayılan":
+        if not name or name == "Default":
             return
         self.profile_repos["scene"].delete(name)
         if name in self.profiles:
@@ -104,7 +104,7 @@ class ProfileController:
         idx = self.top_bar.cmb_profile.findText(name)
         if idx >= 0:
             self.top_bar.cmb_profile.removeItem(idx)
-        self.top_bar.cmb_profile.setCurrentText("Varsayılan")
+        self.top_bar.cmb_profile.setCurrentText("Default")
         self._clear_focus_cb()
 
     def open_profiles_folder(self) -> None:
@@ -166,7 +166,7 @@ class ProfileController:
         if not name:
             return
         self.current_profile_name = name
-        if name == "Varsayılan":
+        if name == "Default":
             self.profile_data = copy.deepcopy(DEFAULT_PROFILE)
         else:
             self.profile_data = self.load_profile(name)
@@ -180,15 +180,15 @@ class ProfileController:
         self._clear_focus_cb()
 
     def reset_current_if_default(self) -> None:
-        self.top_bar.cmb_profile.setCurrentText("Varsayılan")
+        self.top_bar.cmb_profile.setCurrentText("Default")
         self.profile_data = copy.deepcopy(DEFAULT_PROFILE)
         self.refresh_profile_ui()
         self._clear_focus_cb()
 
     def on_save_profile_clicked(self) -> None:
         name = self.top_bar.inp_new_profile.text().strip()
-        if not name or name == "Varsayılan":
-            QMessageBox.information(self.parent, "Info", "The 'Varsayılan' profile cannot be modified.\nEnter a new name and save.")
+        if not name or name == "Default":
+            QMessageBox.information(self.parent, "Info", "The 'Default' profile cannot be modified.\nEnter a new name and save.")
             return
         self.current_profile_name = name
         self.save_profile(name)

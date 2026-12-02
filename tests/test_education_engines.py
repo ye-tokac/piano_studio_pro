@@ -185,7 +185,7 @@ class TestScaleChordAndEarTraining(unittest.TestCase):
 
         sched_sim = build_ear_prompt_schedule(q_ch.notes, True)
         self.assertEqual(len(sched_sim), len(q_ch.notes) * 2)
-        self.assertIn("İpucu Açıldı", format_ear_hint_text([60, 64, 67]))
+        self.assertIn("Hint Revealed", format_ear_hint_text([60, 64, 67]))
 
 
 class TestClassicalEngine(unittest.TestCase):
@@ -255,7 +255,7 @@ class TestClassicalEngine(unittest.TestCase):
             streak=12,
             completed=3,
         )
-        self.assertIn("GENEL PERFORMANS NOTU: A", rep_txt)
+        self.assertIn("OVERALL PERFORMANCE GRADE: A", rep_txt)
 
 
 if __name__ == "__main__":

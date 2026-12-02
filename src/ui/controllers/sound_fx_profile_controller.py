@@ -62,7 +62,7 @@ class SoundFxProfileController:
             curr = rp.cmb_fx_profile.currentText()
             if curr and curr not in BUILTIN_FX_PRESETS:
                 name = curr
-        if not name or name == "Varsayılan":
+        if not name or name == "Default":
             QMessageBox.information(
                 self.parent, "Info", "Please enter a new FX profile name (e.g., Grand Cathedral, Lo-Fi Piano)."
             )
@@ -95,15 +95,15 @@ class SoundFxProfileController:
         idx = rp.cmb_fx_profile.findText(name)
         if idx >= 0:
             rp.cmb_fx_profile.removeItem(idx)
-        rp.cmb_fx_profile.setCurrentText("Varsayılan")
+        rp.cmb_fx_profile.setCurrentText("Default")
         self._clear_focus_cb()
 
     def reset_fx_params(self) -> None:
         rp = self.engine_view.routing_panel
         rp.cmb_fx_profile.blockSignals(True)
-        rp.cmb_fx_profile.setCurrentText("Varsayılan")
+        rp.cmb_fx_profile.setCurrentText("Default")
         rp.cmb_fx_profile.blockSignals(False)
-        self.global_settings["active_fx_profile"] = "Varsayılan"
+        self.global_settings["active_fx_profile"] = "Default"
         fx_p = self.global_settings.setdefault("pedalboard_fx_params", {})
         fx_p.clear()
         fx_p.update(DEFAULT_PEDALBOARD_FX_PARAMS)

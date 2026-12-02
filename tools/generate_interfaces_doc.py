@@ -18,16 +18,16 @@ ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT = ROOT_DIR / "INTERFACES.md"
 
 LAYER_ORDER: list[tuple[str, str]] = [
-    ("root", "Giriş Noktası, Bootstrap ve Cepheler"),
-    ("src/utils", "1. Yardımcılar, Sabitler ve UI Şemaları (`src/utils/`)"),
-    ("src/storage", "2. Kalıcılık ve Profil Depoları (`src/storage/`)"),
-    ("src/audio", "3. Ses ve DSP Motorları (`src/audio/`)"),
-    ("src/midi", "4. MIDI, Klavye Köprüsü ve Parça Ayrıştırıcı (`src/midi/`)"),
-    ("src/education", "5. Başsız Eğitim ve Şelale Motorları (`src/education/`)"),
-    ("src/ui/widgets", "6. Saf Görsel Bileşenler (`src/ui/widgets/`)"),
-    ("src/ui/views", "7. Görünümler ve `pyqtSignal` Sözleşmeleri (`src/ui/views/`)"),
-    ("src/ui/controllers", "8. Alan Denetleyicileri (`src/ui/controllers/`)"),
-    ("src/ui", "9. Ana Pencere, Chrome, Kablolama ve Oturum (`src/ui/`)"),
+    ("root", "Entry Point, Bootstrap & Facades"),
+    ("src/utils", "1. Utilities, Constants & UI Schemas (`src/utils/`)"),
+    ("src/storage", "2. Persistence & Profile Repositories (`src/storage/`)"),
+    ("src/audio", "3. Audio & DSP Engines (`src/audio/`)"),
+    ("src/midi", "4. MIDI, Keyboard Bridge & Score Parser (`src/midi/`)"),
+    ("src/education", "5. Headless Education & Waterfall Engines (`src/education/`)"),
+    ("src/ui/widgets", "6. Presentational Widgets (`src/ui/widgets/`)"),
+    ("src/ui/views", "7. Views & `pyqtSignal` Contracts (`src/ui/views/`)"),
+    ("src/ui/controllers", "8. Domain Controllers (`src/ui/controllers/`)"),
+    ("src/ui", "9. Main Window, Chrome, Wiring & Session (`src/ui/`)"),
 ]
 
 
@@ -222,17 +222,17 @@ def generate_interfaces_markdown() -> str:
         grouped[_classify_layer(rel)].append(path)
 
     out: list[str] = [
-        "# Piano Studio Pro — Modül ve Arayüz Sözleşmeleri (`INTERFACES.md`)",
+        "# Piano Studio Pro — Module & Interface Contracts (`INTERFACES.md`)",
         "",
-        "> Bu dosya [`tools/generate_interfaces_doc.py`](tools/generate_interfaces_doc.py) tarafından AST ile otomatik üretilmiştir. Elle düzenlemeyin.",
+        "> Auto-generated via AST by [`tools/generate_interfaces_doc.py`](tools/generate_interfaces_doc.py). Do not edit manually.",
         ">",
-        "> Yeniden üretmek için: `.venv/bin/python tools/generate_interfaces_doc.py`",
+        "> To regenerate: `.venv/bin/python tools/generate_interfaces_doc.py`",
         "",
-        "## Katman Bağımlılık Akışı (DAG)",
+        "## Layer Dependency Flow (DAG)",
         "",
         "`src/utils/` → `src/storage/` · `src/audio/` · `src/midi/` → `src/education/` → `src/ui/widgets/` → `src/ui/views/` → `src/ui/controllers/` → `src/ui/main_window.py`",
         "",
-        "## Modül Haritası (Hızlı İndeks)",
+        "## Module Map (Quick Index)",
         "",
     ]
 
@@ -261,22 +261,22 @@ def generate_interfaces_markdown() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="AST ile INTERFACES.md üretir veya güncelliğini denetler.")
-    parser.add_argument("--output", type=pathlib.Path, default=DEFAULT_OUTPUT, help="Çıktı Markdown dosya yolu")
-    parser.add_argument("--check", action="store_true", help="Dosya güncel değilse sıfır olmayan çıkış kodu döner")
+    parser = argparse.ArgumentParser(description="Generate or verify INTERFACES.md via AST inspection.")
+    parser.add_argument("--output", type=pathlib.Path, default=DEFAULT_OUTPUT, help="Output Markdown file path")
+    parser.add_argument("--check", action="store_true", help="Exit with non-zero status if file is out of date")
     args = parser.parse_args(argv)
 
     rendered = generate_interfaces_markdown()
     if args.check:
         current = args.output.read_text(encoding="utf-8") if args.output.exists() else ""
         if current != rendered:
-            print(f"[!] {args.output.name} güncel değil. Yeniden üretmek için: .venv/bin/python tools/generate_interfaces_doc.py")
+            print(f"[!] {args.output.name} is out of date. Regenerate with: .venv/bin/python tools/generate_interfaces_doc.py")
             return 1
-        print(f"[OK] {args.output.name} güncel.")
+        print(f"[OK] {args.output.name} is up to date.")
         return 0
 
     args.output.write_text(rendered, encoding="utf-8")
-    print(f"[OK] {args.output.relative_to(ROOT_DIR)} üretildi ({len(rendered.splitlines())} satır).")
+    print(f"[OK] Generated {args.output.relative_to(ROOT_DIR)} ({len(rendered.splitlines())} lines).")
     return 0
 
 

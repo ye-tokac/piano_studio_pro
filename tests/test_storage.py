@@ -44,11 +44,11 @@ class TestStorageLayer(unittest.TestCase):
             self.assertNotIn("sound", repos)
 
             fx_repo = repos["fx"]
-            self.assertTrue(fx_repo.is_protected("Konser Salonu (Concert Hall)"))
-            self.assertFalse(fx_repo.delete("Konser Salonu (Concert Hall)"))
+            self.assertTrue(fx_repo.is_protected("Concert Hall"))
+            self.assertFalse(fx_repo.delete("Concert Hall"))
             self.assertEqual(
-                fx_repo.load("Konser Salonu (Concert Hall)")["reverb_room_size"],
-                BUILTIN_FX_PRESETS["Konser Salonu (Concert Hall)"]["reverb_room_size"],
+                fx_repo.load("Concert Hall")["reverb_room_size"],
+                BUILTIN_FX_PRESETS["Concert Hall"]["reverb_room_size"],
             )
             self.assertTrue(fx_repo.save("Dark Room", {"reverb_room_size": 33}))
             self.assertIn("Dark Room", fx_repo.scan())

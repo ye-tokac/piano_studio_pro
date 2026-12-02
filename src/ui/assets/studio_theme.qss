@@ -84,3 +84,12 @@ QSplitter::handle:hover {
 }
 QSplitter::handle:horizontal { width: 6px; margin: 2px 1px; }
 QSplitter::handle:vertical { height: 6px; margin: 1px 2px; }
+QFrame#topBarGroup {
+    background-color: #252532;
+    border: 1px solid #353548;
+    border-radius: 6px;
+}
+QFrame#topBarGroup QLabel {
+    background-color: transparent;
+    border: none;
+}

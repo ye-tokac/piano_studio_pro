@@ -33,8 +33,8 @@ class TestMusicTheory(unittest.TestCase):
 
     def test_detect_live_chord(self) -> None:
         self.assertEqual(detect_live_chord([]), "---")
-        self.assertEqual(detect_live_chord([60]), "C4 (Tek Nota)")
-        self.assertEqual(detect_live_chord([60, 67]), "C4-G4 [Tam Beşli (P5)]")
+        self.assertEqual(detect_live_chord([60]), "C4 (Single Note)")
+        self.assertEqual(detect_live_chord([60, 67]), "C4-G4 [Perfect 5th (P5)]")
         self.assertEqual(detect_live_chord([60, 64, 67]), "C")
         self.assertEqual(detect_live_chord([64, 67, 72]), "C/E")
         self.assertEqual(detect_live_chord([57, 60, 64]), "Am")

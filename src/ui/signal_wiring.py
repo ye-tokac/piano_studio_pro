@@ -21,9 +21,6 @@ def _wire_top_and_sidebar(win: Any) -> None:
     tb.bpm_changed.connect(win.perf_ctrl.on_bpm_changed)
     tb.signature_changed.connect(win.perf_ctrl.on_sig_changed)
     tb.metronome_toggled.connect(win.perf_ctrl.toggle_metronome)
-    tb.scale_delta_requested.connect(win.chrome.adjust_ui_scale)
-    tb.scale_value_changed.connect(win.chrome.apply_ui_scale)
-    tb.language_changed.connect(win.set_language)
 
     win.sidebar_view.workspace_selected.connect(win.switch_workspace_mode)
     win.piano_widget.note_clicked.connect(lambda n, pressed: win.input_ctrl.trigger_note(n, pressed))
@@ -113,6 +110,9 @@ def _wire_profile_calib_and_keyboard(win: Any) -> None:
     bkv.note_tolerance_changed.connect(win.kb_backup_ctrl.save_note_tolerance)
     bkv.export_zip_requested.connect(win.kb_backup_ctrl.export_user_data_zip)
     bkv.import_zip_requested.connect(win.kb_backup_ctrl.import_user_data_zip)
+    bkv.scale_delta_requested.connect(win.chrome.adjust_ui_scale)
+    bkv.scale_value_changed.connect(win.chrome.apply_ui_scale)
+    bkv.language_changed.connect(win.set_language)
 
 
 def _wire_education_and_waterfall(win: Any) -> None:

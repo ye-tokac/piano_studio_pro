@@ -1,31 +1,31 @@
-# Piano Studio Pro — Modül ve Arayüz Sözleşmeleri (`INTERFACES.md`)
+# Piano Studio Pro — Module & Interface Contracts (`INTERFACES.md`)
 
-> Bu dosya [`tools/generate_interfaces_doc.py`](tools/generate_interfaces_doc.py) tarafından AST ile otomatik üretilmiştir. Elle düzenlemeyin.
+> Auto-generated via AST by [`tools/generate_interfaces_doc.py`](tools/generate_interfaces_doc.py). Do not edit manually.
 >
-> Yeniden üretmek için: `.venv/bin/python tools/generate_interfaces_doc.py`
+> To regenerate: `.venv/bin/python tools/generate_interfaces_doc.py`
 
-## Katman Bağımlılık Akışı (DAG)
+## Layer Dependency Flow (DAG)
 
 `src/utils/` → `src/storage/` · `src/audio/` · `src/midi/` → `src/education/` → `src/ui/widgets/` → `src/ui/views/` → `src/ui/controllers/` → `src/ui/main_window.py`
 
-## Modül Haritası (Hızlı İndeks)
+## Module Map (Quick Index)
 
-**Giriş Noktası, Bootstrap ve Cepheler**
+**Entry Point, Bootstrap & Facades**
 - `piano_studio_pro.py`: Thin application entry point for Piano Studio Pro.
 - `src/bootstrap.py`: Cross-platform 'uv'/venv environment bootstrapper and QtWebEngine configuration.
 
-**1. Yardımcılar, Sabitler ve UI Şemaları (`src/utils/`)**
+**1. Utilities, Constants & UI Schemas (`src/utils/`)**
 - `src/utils/edu_options.py`: Canonical key <-> i18n mappings and QComboBox helpers for education mode selectors.
 - `src/utils/i18n.py`: PyQt6-independent application-wide internationalization (i18n) manager.
 - `src/utils/logger.py`: Session logging, Sentry integration, and detailed crash reporting tools.
 - `src/utils/music_theory.py`: Scientific pitch notation (SPN), scales, intervals, and live chord detection.
 
-**2. Kalıcılık ve Profil Depoları (`src/storage/`)**
+**2. Persistence & Profile Repositories (`src/storage/`)**
 - `src/storage/backup_service.py`: Service for exporting and importing user data as ZIP archives.
 - `src/storage/profile_repository.py`: Generic JSON repository layer for scene, sound, FX, and calibration profiles.
 - `src/storage/settings_store.py`: Persistence manager for application-wide settings (global_settings.json).
 
-**3. Ses ve DSP Motorları (`src/audio/`)**
+**3. Audio & DSP Engines (`src/audio/`)**
 - `src/audio/engine_router.py`: Audio output scanning, PipeWire/PulseAudio routing, and sfizz process manager (PyQt6-independent).
 - `src/audio/metronome.py`: PyQt6-independent metronome audio engine generating real-time click sounds.
 - `src/audio/pedalboard_rack.py`: Spotify Pedalboard Studio Effect Chain (shared DSP for Physical Piano Engine and SFZ).
@@ -37,7 +37,7 @@
 - `src/audio/sampler/voice_engine.py`: Multi-Sample piano engine real-time command processor and audio callback kernel.
 - `src/audio/sfizz_bridge.py`: Bridge that captures SFZ Engine (sfizz_jack) audio and routes it through the Pedalboard effect chain.
 
-**4. MIDI, Klavye Köprüsü ve Parça Ayrıştırıcı (`src/midi/`)**
+**4. MIDI, Keyboard Bridge & Score Parser (`src/midi/`)**
 - `src/midi/input_mapper.py`: PC keyboard key mapping, velocity rule engine, and MIDI offset calculator.
 - `src/midi/keyboard_bridge.py`: Cross-platform (Linux evdev & Windows pynput) background hardware keyboard listener.
 - `src/midi/midi_io.py`: rtmidi input/output port management and thread-safe raw MIDI transmission.
@@ -48,7 +48,7 @@
 - `src/midi/sequencer.py`: Timeline-based MIDI/MusicXML event player (SequencerPlayer).
 - `src/midi/velocity_curve.py`: 5-point, 6-segment sloped MIDI velocity curve mathematical model.
 
-**5. Başsız Eğitim ve Şelale Motorları (`src/education/`)**
+**5. Headless Education & Waterfall Engines (`src/education/`)**
 - `src/education/ab_loop_manager.py`: A-B loop range calculation, Speed Trainer, and per-piece profile management.
 - `src/education/auto_hand_scheduler.py`: Scheduler separating auto-hand note release timers from step advance timers.
 - `src/education/classical_engine.py`: Classical education (waiting / flowing accompaniment) step, window, and pedal calculation engine.
@@ -60,7 +60,7 @@
 - `src/education/waterfall_engine.py`: UI-independent timing and state machine for the Waterfall education mode.
 - `src/education/waterfall_types.py`: Waterfall engine data models and note-bar builder.
 
-**6. Saf Görsel Bileşenler (`src/ui/widgets/`)**
+**6. Presentational Widgets (`src/ui/widgets/`)**
 - `src/ui/widgets/fx_graphs.py`: Interactive Pedalboard EQ, Compressor, and 2D XY Pad graph control widgets.
 - `src/ui/widgets/notation_widget.py`: PyQt6-WebEngine + OpenSheetMusicDisplay dynamic sheet music widget (zero reverse studio dependency).
 - `src/ui/widgets/overlays.py`: Loading overlay (AsyncLoadingOverlay), startup splash screen, and dockable slide panel (DockableSlidePanel).
@@ -70,7 +70,7 @@
 - `src/ui/widgets/velocity_curve_graph.py`: Interactive MIDI Velocity Graph Widget with 5 Control Points and 6 Segment Slopes.
 - `src/ui/widgets/waterfall_canvas.py`: Synthesia-style Waterfall / Falling Notes drawing canvas.
 
-**7. Görünümler ve `pyqtSignal` Sözleşmeleri (`src/ui/views/`)**
+**7. Views & `pyqtSignal` Contracts (`src/ui/views/`)**
 - `src/ui/views/ab_loop_panel.py`: A-B loop and speed trainer control group box for the classic education view.
 - `src/ui/views/base_keyboard_view.py`: Base PC keyboard mapping, three-pedal settings, note tolerance, and ZIP backup view.
 - `src/ui/views/education_view.py`: Classic education, dynamic notation, A-B loop, and ear training view.
@@ -82,11 +82,11 @@
 - `src/ui/views/profile_velocity_view.py`: Velocity rules and per-profile custom key/chord mapping tab view.
 - `src/ui/views/sampler_settings_panel.py`: Multi-Sample piano engine real-time tone, envelope, and stereo perspective settings panel.
 - `src/ui/views/sidebar.py`: Left workspace mode navigation menu (Sidebar).
-- `src/ui/views/top_bar.py`: Top status, scene profile, metronome, UI scale, and 3-pedal indicator bar.
+- `src/ui/views/top_bar.py`: Top status, scene profile, metronome, live telemetry, and 3-pedal indicator bar.
 - `src/ui/views/waterfall_toolbar.py`: Top toolbar, A-B loop bar, and timeline progress bar for the Waterfall view.
 - `src/ui/views/waterfall_view.py`: Waterfall flow and rhythm practice view (zero reverse dependencies).
 
-**8. Alan Denetleyicileri (`src/ui/controllers/`)**
+**8. Domain Controllers (`src/ui/controllers/`)**
 - `src/ui/controllers/ab_loop_ui_controller.py`: A-B loop UI synchronization, per-piece loop profiles, and preference persistence controller.
 - `src/ui/controllers/audio_controller.py`: Audio engine routing, Multi-Sample sound pack, SFZ bridge, and real-time FX controller.
 - `src/ui/controllers/calibration_controller.py`: MIDI calibration profiles, 5-level velocity capture, and velocity curve controller.
@@ -104,14 +104,14 @@
 - `src/ui/controllers/sound_fx_profile_controller.py`: Multi-Sample parameter reset and Pedalboard FX profile/preset management controller.
 - `src/ui/controllers/waterfall_bridge.py`: Bridge applying actions emitted by WaterfallView to audio/piano/metrics layers.
 
-**9. Ana Pencere, Chrome, Kablolama ve Oturum (`src/ui/`)**
+**9. Main Window, Chrome, Wiring & Session (`src/ui/`)**
 - `src/ui/main_window.py`: Piano Studio Pro main application window — thin coordinator (Composition + Signal/Slot).
 - `src/ui/session_persistence.py`: Session UI state and splitter geometry save/restore manager.
 - `src/ui/signal_wiring.py`: Wiring module connecting all view signals in the main window to their respective controllers.
 - `src/ui/studio_assembler.py`: Controller, view, and splitter setup factory for PianoStudioPro.
 - `src/ui/window_chrome.py`: Window chrome: fullscreen, keyboard hiding, edge slide-out, UI scaling, and double-click reset.
 
-## Giriş Noktası, Bootstrap ve Cepheler
+## Entry Point, Bootstrap & Facades
 
 ### `piano_studio_pro.py`
 > Thin application entry point for Piano Studio Pro.
@@ -127,7 +127,7 @@
 - `find_or_install_uv(base_dir: str) -> str`
 - `ensure_uv_virtualenv(base_dir: str) -> None`
 
-## 1. Yardımcılar, Sabitler ve UI Şemaları (`src/utils/`)
+## 1. Utilities, Constants & UI Schemas (`src/utils/`)
 
 ### `src/utils/edu_options.py`
 > Canonical key <-> i18n mappings and QComboBox helpers for education mode selectors.
@@ -187,7 +187,7 @@
 - `spn_to_midi(spn_str: str) -> Optional[int]`
 - `detect_live_chord(midi_notes: Iterable[int]) -> str`
 
-## 2. Kalıcılık ve Profil Depoları (`src/storage/`)
+## 2. Persistence & Profile Repositories (`src/storage/`)
 
 ### `src/storage/backup_service.py`
 > Service for exporting and importing user data as ZIP archives.
@@ -232,7 +232,7 @@
   - `load() -> dict[str, Any]`
   - `save(settings: dict[str, Any]) -> bool`
 
-## 3. Ses ve DSP Motorları (`src/audio/`)
+## 3. Audio & DSP Engines (`src/audio/`)
 
 ### `src/audio/engine_router.py`
 > Audio output scanning, PipeWire/PulseAudio routing, and sfizz process manager (PyQt6-independent).
@@ -368,7 +368,7 @@
   - `stop() -> None`
   - `shutdown() -> None`
 
-## 4. MIDI, Klavye Köprüsü ve Parça Ayrıştırıcı (`src/midi/`)
+## 4. MIDI, Keyboard Bridge & Score Parser (`src/midi/`)
 
 ### `src/midi/input_mapper.py`
 > PC keyboard key mapping, velocity rule engine, and MIDI offset calculator.
@@ -485,7 +485,7 @@
   - `recompute_lut() -> np.ndarray`
   - `map_velocity(raw_velocity: int) -> int`
 
-## 5. Başsız Eğitim ve Şelale Motorları (`src/education/`)
+## 5. Headless Education & Waterfall Engines (`src/education/`)
 
 ### `src/education/ab_loop_manager.py`
 > A-B loop range calculation, Speed Trainer, and per-piece profile management.
@@ -619,7 +619,7 @@
 - `make_hit_record(is_correct: bool, user_vel: int, target_vel: int, timing_delta_ms: Optional[float] = None, status_prefix: str = '') -> Dict[str, object]`
 - `build_waterfall_note_bars(piece_data: Optional[dict]) -> Tuple[List[dict], float]`
 
-## 6. Saf Görsel Bileşenler (`src/ui/widgets/`)
+## 6. Presentational Widgets (`src/ui/widgets/`)
 
 ### `src/ui/widgets/fx_graphs.py`
 > Interactive Pedalboard EQ, Compressor, and 2D XY Pad graph control widgets.
@@ -706,8 +706,9 @@
 #### `class PedalIndicatorWidget(QWidget)`
 *Visual indicator with education feedback for Sustain, Sostenuto, and Soft pedals.*
 - **Methods:**
-  - `__init__(title: str) -> None`
+  - `__init__(title: str, short_title: str = '', parent: Optional[QWidget] = None) -> None`
   - `setText(txt: str) -> None`
+  - `set_compact(compact: bool, scale: Optional[float] = None) -> None`
   - `setStyleSheet(_s: str) -> None`
   - `reset_edu() -> None`
   - `set_pedal_state(active: bool, level: Optional[float] = None) -> None`
@@ -777,7 +778,7 @@
   - `mousePressEvent(event: Any) -> None`
   - `wheelEvent(event: Any) -> None`
 
-## 7. Görünümler ve `pyqtSignal` Sözleşmeleri (`src/ui/views/`)
+## 7. Views & `pyqtSignal` Contracts (`src/ui/views/`)
 
 ### `src/ui/views/ab_loop_panel.py`
 > A-B loop and speed trainer control group box for the classic education view.
@@ -794,10 +795,11 @@
 
 #### `class BaseKeyboardView(QWidget)`
 *General PC keyboard mapping, 3-pedal settings, note tolerance, and data backup tab.*
-- **Signals:** `pc_active_changed(int)`, `base_map_item_edited(QTableWidgetItem)`, `pick_base_key_requested()`, `add_or_update_base_requested()`, `delete_base_requested()`, `reset_base_requested()`, `pedal_ui_changed(str)`, `assign_pedal_key_requested(str, QPushButton)`, `note_tolerance_changed(int)`, `export_zip_requested()`, `import_zip_requested()`
+- **Signals:** `pc_active_changed(int)`, `base_map_item_edited(QTableWidgetItem)`, `pick_base_key_requested()`, `add_or_update_base_requested()`, `delete_base_requested()`, `reset_base_requested()`, `pedal_ui_changed(str)`, `assign_pedal_key_requested(str, QPushButton)`, `note_tolerance_changed(int)`, `export_zip_requested()`, `import_zip_requested()`, `scale_delta_requested(int)`, `scale_value_changed(int)`, `language_changed(str)`
 - **Methods:**
-  - `__init__(pc_keyboard_active: bool, pedals_cfg: Dict[str, Dict], note_tolerance_ms: int, parent: QWidget = None) -> None`
+  - `__init__(pc_keyboard_active: bool, pedals_cfg: Dict[str, Dict], note_tolerance_ms: int, initial_scale_pct: int = 100, initial_language: str = 'tr', parent: QWidget = None) -> None`
   - `retranslate_ui() -> None`
+  - `set_language(lang_code: str) -> None`
 
 ### `src/ui/views/education_view.py`
 > Classic education, dynamic notation, A-B loop, and ear training view.
@@ -895,15 +897,18 @@
   - `retranslate_ui() -> None`
 
 ### `src/ui/views/top_bar.py`
-> Top status, scene profile, metronome, UI scale, and 3-pedal indicator bar.
+> Top status, scene profile, metronome, live telemetry, and 3-pedal indicator bar.
 
 #### `class TopBarView(QWidget)`
-*Scene profile selector, metronome, UI scale, last note/chord readout, and 3 pedal indicators.*
-- **Signals:** `profile_changed(str)`, `save_profile_requested()`, `delete_profile_requested()`, `reset_default_requested()`, `open_profiles_folder_requested()`, `bpm_changed(int)`, `signature_changed(str)`, `metronome_toggled(bool)`, `scale_delta_requested(int)`, `scale_value_changed(int)`, `language_changed(str)`
+*Scene profile selector, metronome, last note/chord readout, and responsive 3-pedal indicators.*
+- **Signals:** `profile_changed(str)`, `save_profile_requested()`, `delete_profile_requested()`, `reset_default_requested()`, `open_profiles_folder_requested()`, `bpm_changed(int)`, `signature_changed(str)`, `metronome_toggled(bool)`
 - **Methods:**
-  - `__init__(profiles: List[str], initial_scale_pct: int = 100, initial_language: str = 'tr', parent: QWidget = None) -> None`
+  - `__init__(profiles: List[str], initial_scale_pct: int = 100, parent: Optional[QWidget] = None) -> None`
+  - `set_metronome_active(active: bool) -> None`
+  - `update_scale(scale: float) -> None`
+  - `apply_responsive_layout(width: Optional[int] = None) -> None`
+  - `resizeEvent(event: QResizeEvent) -> None`
   - `retranslate_ui() -> None`
-  - `set_language(lang_code: str) -> None`
 
 ### `src/ui/views/waterfall_toolbar.py`
 > Top toolbar, A-B loop bar, and timeline progress bar for the Waterfall view.
@@ -939,7 +944,7 @@
   - `on_user_note_event(midi_note: int, pressed: bool, user_vel: int = 85) -> None`
   - `on_user_pedal_event(_p_type: str, is_down: bool) -> None`
 
-## 8. Alan Denetleyicileri (`src/ui/controllers/`)
+## 8. Domain Controllers (`src/ui/controllers/`)
 
 ### `src/ui/controllers/ab_loop_ui_controller.py`
 > A-B loop UI synchronization, per-piece loop profiles, and preference persistence controller.
@@ -1255,7 +1260,7 @@
   - `on_waterfall_piece_completed() -> None`
   - `show_performance_report_dialog() -> None`
 
-## 9. Ana Pencere, Chrome, Kablolama ve Oturum (`src/ui/`)
+## 9. Main Window, Chrome, Wiring & Session (`src/ui/`)
 
 ### `src/ui/main_window.py`
 > Piano Studio Pro main application window — thin coordinator (Composition + Signal/Slot).

@@ -297,7 +297,7 @@ class InputController(QObject):
         cmb.clear()
         ports = self.midi_io.get_input_ports(callback=self.midi_in_callback)
         cmb.addItems(ports)
-        saved = self.global_settings.get("midi_in_port_name", "Yok")
+        saved = self.global_settings.get("midi_in_port_name", "None")
         if saved in ports:
             cmb.setCurrentText(saved)
         cmb.blockSignals(False)

@@ -44,7 +44,7 @@ class TestABLoopManager(unittest.TestCase):
         self.assertTrue(en)
         self.assertEqual((ql_a, ql_b), (1.0, 3.0))
         self.assertIn("Hard Passage", lbl_a)
-        self.assertIn("Adım 4", lbl_b)
+        self.assertIn("Step 4", lbl_b)
 
         en_off, *_ = build_notation_ab_highlight(False, True, self.piece["steps"], 2, 4)
         self.assertFalse(en_off)

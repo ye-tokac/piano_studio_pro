@@ -77,7 +77,7 @@ class PianoStudioPro(QMainWindow):
         self.settings_store = SettingsStore(CONFIG_DIR)
         self.profile_repos = build_default_profile_repositories(CONFIG_DIR)
         self.global_settings = self.settings_store.load()
-        active_lang = set_i18n_language(str(self.global_settings.get("language", "tr")))
+        active_lang = set_i18n_language(str(self.global_settings.get("language", "en")))
         self.global_settings["language"] = active_lang
         self.setWindowTitle(t("app.title"))
 
@@ -147,7 +147,6 @@ class PianoStudioPro(QMainWindow):
         self.top_bar = TopBarView(
             self.profile_ctrl.profiles,
             int(self.global_settings.get("ui_scale_pct", 100)),
-            initial_language=get_language(),
         )
         main_layout.addWidget(self.top_bar)
 
@@ -210,8 +209,8 @@ class PianoStudioPro(QMainWindow):
         self.global_settings["language"] = active_lang
         self.save_global_settings()
         retranslate_studio_views(self)
-        if hasattr(self, "top_bar") and self.top_bar is not None:
-            self.top_bar.set_language(active_lang)
+        if hasattr(self, "base_kb_view") and self.base_kb_view is not None:
+            self.base_kb_view.set_language(active_lang)
         self.clear_all_focus()
 
     def save_splitter_states(self) -> None:

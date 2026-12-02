@@ -95,8 +95,9 @@ class WindowChromeManager:
             return
         self._defaults_registered = True
 
+        bkv = getattr(self.window, "base_kb_view", None)
         explicit_defaults = {
-            self.top_bar.spn_ui_scale if self.top_bar else None: 100,
+            bkv.spn_ui_scale if bkv else None: 100,
             self.top_bar.spn_bpm if self.top_bar else None: 120,
             self.top_bar.cmb_signature if self.top_bar else None: "4/4",
             self.performance_view.spn_octave if self.performance_view else None: DEFAULT_PROFILE["octave"],
@@ -199,8 +200,9 @@ class WindowChromeManager:
     def adjust_ui_scale(self, delta: int) -> None:
         cur = int(self.global_settings.get("ui_scale_pct", 100))
         new_pct = int(np.clip(cur + delta, 75, 145))
-        if self.top_bar is not None:
-            self.top_bar.spn_ui_scale.setValue(new_pct)
+        bkv = getattr(self.window, "base_kb_view", None)
+        if bkv is not None:
+            bkv.spn_ui_scale.setValue(new_pct)
         else:
             self.apply_ui_scale(new_pct)
 
@@ -248,8 +250,7 @@ class WindowChromeManager:
             )
 
         if self.top_bar is not None:
-            for pw in self.top_bar.lbl_pedals.values():
-                pw.setMinimumSize(max(96, int(round(130 * s))), max(24, int(round(29 * s))))
+            self.top_bar.update_scale(s)
 
         if self.piano_group is not None and self.piano_widget is not None:
             self.piano_widget.setMinimumHeight(max(85, int(round(105 * s))))

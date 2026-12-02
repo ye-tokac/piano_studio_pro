@@ -46,7 +46,10 @@
     "metro_beat": "{beat}/{total}",
     "scale": "🔎 Ölçek:",
     "last_note_empty": "Son: --- | Vel: ---",
-    "live_chord_empty": "🎶 Akor: ---"
+    "live_chord_empty": "🎶 Akor: ---",
+    "scene_menu_tooltip": "Sahne işlemleri (Sil, Sıfırla, Klasörü Aç)",
+    "delete_scene": "Sahneyi Sil",
+    "open_folder": "Sahne Klasörünü Aç"
   },
   "sidebar": {
     "title": "🎛️ ÇALIŞMA MODU",
@@ -296,13 +299,21 @@
     "export_zip": "📤 Dışa Aktar (.zip)",
     "export_zip_tip": "Tüm profillerinizi, parçalarınızı, kayıtlarınızı ve ayarlarınızı tek bir .zip dosyasında yedekler",
     "import_zip": "📥 İçe Aktar (.zip)",
-    "import_zip_tip": "Daha önce yedeklediğiniz .zip arşivindeki tüm verileri geri yükler"
+    "import_zip_tip": "Daha önce yedeklediğiniz .zip arşivindeki tüm verileri geri yükler",
+    "grp_appearance": "🎨 Görünüm & Dil",
+    "scale_row": "Arayüz Ölçeği:",
+    "lang_row": "Dil:"
   },
   "ab_loop": {
     "title": "🔁 A-B Döngüsü",
     "section_placeholder": "Bölge...",
     "speed_trainer": "🚀 +%5 Hızlan",
-    "target_prefix": "Hedef: "
+    "target_prefix": "Hedef: ",
+    "marker_a": "🔁 A: Adım {step}{tag}",
+    "marker_b": "B: Adım {step} 🔁"
+  },
+  "ear": {
+    "hint_revealed": "💡 İpucu Açıldı: {notes}"
   },
   "edu": {
     "header": "🎼 Klasik Eğitim",

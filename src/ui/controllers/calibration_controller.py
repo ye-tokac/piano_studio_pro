@@ -31,7 +31,7 @@ class CalibrationController:
 
         self.calib_profiles: List[str] = self.calib_repo.scan()
         self.current_calib_profile_name: str = str(
-            self.global_settings.get("active_calibration_profile", "Varsayılan")
+            self.global_settings.get("active_calibration_profile", "Default")
         )
         self.calib_profile_data: Dict[str, Any] = self.calib_repo.load(self.current_calib_profile_name)
         self.calibration_step: Optional[str] = None
@@ -70,7 +70,7 @@ class CalibrationController:
 
     def save_new_calib_profile(self) -> None:
         name = self.view.inp_new_calib_profile.text().strip()
-        if not name or name == "Varsayılan":
+        if not name or name == "Default":
             QMessageBox.information(self.parent, "Info", "Please enter a new and distinct calibration profile name.")
             return
         self.view.calib_graph.export_to_profile_dict(self.calib_profile_data)
@@ -85,7 +85,7 @@ class CalibrationController:
     def delete_calib_profile(self) -> None:
         name = self.view.cmb_calib_profile.currentText()
         if self.calib_repo.is_protected(name):
-            QMessageBox.warning(self.parent, "Warning", "The 'Varsayılan' profile cannot be deleted.")
+            QMessageBox.warning(self.parent, "Warning", "The 'Default' profile cannot be deleted.")
             return
         if self.calib_repo.delete(name):
             if name in self.calib_profiles:
@@ -93,7 +93,7 @@ class CalibrationController:
             idx = self.view.cmb_calib_profile.findText(name)
             if idx >= 0:
                 self.view.cmb_calib_profile.removeItem(idx)
-            self.view.cmb_calib_profile.setCurrentText("Varsayılan")
+            self.view.cmb_calib_profile.setCurrentText("Default")
         self._clear_focus_cb()
 
     def apply_calib_preset(self, preset_code: str) -> None:

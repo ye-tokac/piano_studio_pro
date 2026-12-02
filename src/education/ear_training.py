@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import random
 from typing import List, Optional, Tuple
 
+from src.utils.i18n import t
 from src.utils.music_theory import CHORDS_DICT, midi_to_spn
 
 EAR_TRAINING_CHORD_POOL: Tuple[str, ...] = (
@@ -115,4 +116,4 @@ def build_ear_prompt_schedule(
 def format_ear_hint_text(notes: List[int]) -> str:
     """Build ear-training hint text."""
     spn_s = " + ".join(midi_to_spn(n) for n in notes)
-    return f"💡 İpucu Açıldı: {spn_s}"
+    return t("ear.hint_revealed", notes=spn_s)

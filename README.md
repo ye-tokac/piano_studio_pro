@@ -1,70 +1,75 @@
 # Piano Studio Pro
 
-> **TR:** Linux ve Windows 11 için C++ stereo multi-sample ses motoruna, Pedalboard efekt zincirine, OpenSheetMusicDisplay notasyonuna ve Şelale (Waterfall) + Klasik eğitim modlarına sahip açık kaynaklı piyano stüdyosu ve eğitim uygulaması.
->
-> **EN:** Open-source desktop piano studio and learning suite for Linux and Windows 11, featuring a C++ stereo multi-sample audio engine, Pedalboard FX rack, OpenSheetMusicDisplay notation, and Waterfall + Classical practice modes.
+Open-source desktop piano studio and learning suite for **Linux** and **Windows 11**, featuring a C++ stereo multi-sample audio engine, Pedalboard FX rack, OpenSheetMusicDisplay notation, and Waterfall + Classical practice modes.
 
 ---
 
-## Özellikler / Features
+## Features
 
-- **Stereo Multi-Sample Piyano Motoru / Audio Engine:** `ctypes` + C++ 4-nokta Hermite interpolasyonlu stereo sample motoru, gerçek pedal/tuş-bırakma (key-off) mekaniği ve Spotify `pedalboard` stüdyo FX zinciri (EQ, Kompresör, Reverb, Limiter).
-- **Çoklu Ses Paketi Desteği / Dual Sample Packs:** **bitKlavier Grand PianoBar** ve **Accurate Salamander Grand Piano** (`.pspk`) paketleri arasında uygulama içinden anlık geçiş.
-- **Klasik Eğitim & Dinamik Notasyon / Classical Practice & Notation:** PyQt6-WebEngine + OpenSheetMusicDisplay ile parmak numaralı MusicXML/MIDI takibi, beklemeli/akıcı modlar, A-B döngüsü, hız artırıcı (Speed Trainer) ve kulak eğitimi.
-- **Şelale (Waterfall) Modu:** Synthesia benzeri düşen nota akışı, otomatik el eşliği ve performans karnesi.
-- **MIDI & Klavye Desteği / Input & Calibration:** `python-rtmidi` donanım MIDI desteği, 5 kademeli MIDI velocity kalibrasyon eğrisi ve Linux (`evdev`) / Windows (`pynput`) PC klavyesi köprüsü.
-- **Kayıt & Dışa Aktarım / Recording & Export:** SMF (`.mid`) kayıt/oynatma ve çevrimdışı WAV dışa aktarımı.
+- **Stereo Multi-Sample Audio Engine:** `ctypes` + C++ 4-point Hermite-interpolated stereo sample engine (with automatic NumPy fallback when no C++ compiler is installed), realistic damper/sustain and key-release mechanics, and a Spotify `pedalboard` studio FX rack (EQ, Compressor, Drive, Chorus, Delay, Reverb, Limiter).
+- **Dual Sample Pack Support:** Instant in-app switching between **bitKlavier Grand PianoBar** and **Accurate Salamander Grand Piano** (`.pspk`) packs.
+- **Classical Practice & Dynamic Notation:** `PyQt6-WebEngine` + OpenSheetMusicDisplay sheet music viewer with fingerings, MusicXML/MIDI tracking, step-by-step waiting & flowing modes, A-B loop, Speed Trainer, and ear training.
+- **Waterfall Mode:** Synthesia-style falling-note practice with auto-hand accompaniment and performance scoring.
+- **MIDI & PC Keyboard Support:** Hardware MIDI I/O via `python-rtmidi`, 5-point MIDI velocity calibration curve, and cross-platform PC keyboard bridge (`evdev` on Linux, `pynput` on Windows).
+- **Recording & Export:** Standard MIDI File (`.mid`) recording/playback and offline WAV rendering.
+- **Live Multilingual UI:** Instant switching between **English** (default) and **Turkish**.
 
 ---
 
-## Kurulum ve Çalıştırma / Installation & Running
+## Installation & Running
 
-### Gereksinimler / Requirements
+### Requirements
 - Python 3.10+
-- Linux veya Windows 11
-- İnternet bağlantısı (ilk çalıştırmada `uv` ve Python bağımlılıklarını otomatik kurmak için)
+- Linux or Windows 11
+- Internet connection on first launch (to automatically bootstrap `uv` and Python dependencies, and to load OpenSheetMusicDisplay if not cached locally)
+- Optional: `g++` or `clang++` for compiling the native C++ DSP kernel (falls back automatically to NumPy if unavailable)
 
-### Başlatma / Launch
+### Quick Start
 ```bash
-git clone https://github.com/<KULLANICI_ADINIZ>/piano_studio_pro.git
+git clone https://github.com/<YOUR_USERNAME>/piano_studio_pro.git
 cd piano_studio_pro
 python3 piano_studio_pro.py
 ```
 
-İlk çalıştırmada [`src/bootstrap.py`](src/bootstrap.py) otomatik olarak `uv` paket yöneticisini ve `.venv` sanal ortamını kurup tüm bağımlılıkları (`PyQt6`, `PyQt6-WebEngine`, `sounddevice`, `pedalboard`, `music21`, `python-rtmidi`, vb.) yükleyecektir.
+On first launch, [`src/bootstrap.py`](src/bootstrap.py) automatically installs `uv`, creates `.venv`, and installs all required runtime dependencies (`PyQt6`, `PyQt6-WebEngine`, `sounddevice`, `soundfile`, `numpy`, `mido`, `music21`, `pedalboard`, `python-rtmidi`, etc.). When a C++ compiler is available, [`src/audio/sampler/cpp_sampler_kernel.py`](src/audio/sampler/cpp_sampler_kernel.py) compiles the native DSP kernel automatically at startup.
 
 ---
 
-## Ses Paketleri Kurulumu / Audio Sample Packs (Önemli / Important)
+## Audio Sample Packs (`.pspk`)
 
-Büyük ikili dosyaları depodan uzak tutmak için piyano ses paketleri (`.pspk`) **GitHub Releases** sayfasında paylaşılmaktadır.
+To keep large binary sample packs out of Git, `.pspk` packs are distributed separately:
 
-1. Bu deponun sağ tarafındaki **Releases** bölümüne gidin.
-2. Aşağıdaki `.pspk` ses paketlerini indirip proje içindeki `data/` klasörüne kopyalayın:
-   - `data/piano_multisample_pack.pspk` — **bitKlavier Grand PianoBar** (Varsayılan / Default)
-   - `data/accurate_salamander.pspk` — **Accurate Salamander Grand Piano** (Alternatif / Alternative)
-3. Uygulamayı başlattıktan sonra **Ses Motoru & Efekt Stüdyosu** sekmesindeki ses paketi listesinden dilediğiniz paketi seçebilirsiniz.
+### Option 1: Download from GitHub Releases
+1. Open the **Releases** section of this repository.
+2. Download the sample packs and place them in the `data/` directory:
+   - `data/piano_multisample_pack.pspk` — **bitKlavier Grand PianoBar** (Default)
+   - `data/accurate_salamander.pspk` — **Accurate Salamander Grand Piano** (Alternative)
+3. Launch the app and choose your preferred pack in the **Sound Engine & FX Studio** tab.
 
-> **EN:** Download `piano_multisample_pack.pspk` (bitKlavier Grand PianoBar) and `accurate_salamander.pspk` (Accurate Salamander Grand Piano) from the **Releases** page and place both files into the `data/` directory before launching.
+### Option 2: Build Locally
+You can fetch the bitKlavier Grand samples and build `data/piano_multisample_pack.pspk` locally:
+```bash
+.venv/bin/python tools/fetch_bitklavier.py --build
+```
 
 ---
 
-## Geliştirme ve Testler / Development & Tests
+## Architecture & Testing
+
+The codebase follows a strict unidirectional layered architecture (DAG), documented in [`INTERFACES.md`](INTERFACES.md).
 
 ```bash
-# Mimari kuralları, DAG sınırlarını, ses ve arayüz testlerini çalıştırın:
+# Run unit, architectural boundary, DAG, audio, and headless Qt wiring tests:
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v
 
-# INTERFACES.md sözleşme senkronizasyonunu kontrol edin:
+# Verify INTERFACES.md is in sync with the codebase:
 .venv/bin/python tools/generate_interfaces_doc.py --check
 ```
 
-Proje mimarisi ve katman sınırları hakkında ayrıntılı bilgi için [`AGENTS.md`](AGENTS.md) ve [`INTERFACES.md`](INTERFACES.md) dosyalarına bakabilirsiniz.
-
 ---
 
-## Lisans ve Atıflar / License & Attributions
+## License & Attributions
 
-- **Kaynak Kod / Source Code:** [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE)
+- **Source Code:** [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE)
 - **bitKlavier Grand PianoBar:** CC BY 4.0
 - **Salamander Grand Piano:** Alexander Holm — CC BY 3.0

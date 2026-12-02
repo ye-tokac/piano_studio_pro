@@ -6,7 +6,7 @@ import json
 import pathlib
 from typing import Any, Callable
 
-DEFAULT_LANGUAGE: str = "tr"
+DEFAULT_LANGUAGE: str = "en"
 SUPPORTED_LANGUAGES: dict[str, str] = {
     "tr": "Türkçe",
     "en": "English",

@@ -18,30 +18,30 @@ from src.utils.constants import (
 )
 from src.utils.logger import logger
 
-DEFAULT_PROFILE_NAME: str = "Varsayılan"
+DEFAULT_PROFILE_NAME: str = "Default"
 
 BUILTIN_FX_PRESETS: dict[str, dict[str, int]] = {
     DEFAULT_PROFILE_NAME: DEFAULT_PEDALBOARD_FX_PARAMS.copy(),
-    "Konser Salonu (Concert Hall)": {
+    "Concert Hall": {
         **DEFAULT_PEDALBOARD_FX_PARAMS,
         "reverb_enable": 1, "reverb_room_size": 78, "reverb_damping": 38,
         "reverb_wet_level": 36, "reverb_dry_level": 88, "reverb_width": 100,
         "eq_low_shelf_db": 22, "eq_high_shelf_db": 18, "comp_threshold_db": -20, "comp_ratio": 22,
     },
-    "Yakın Stüdyo (Intimate Dry)": {
+    "Intimate Studio (Dry)": {
         **DEFAULT_PEDALBOARD_FX_PARAMS,
         "reverb_enable": 1, "reverb_room_size": 18, "reverb_damping": 68,
         "reverb_wet_level": 10, "reverb_dry_level": 98,
         "comp_enable": 1, "comp_threshold_db": -22, "comp_ratio": 32,
         "eq_low_mid_db": 18, "eq_high_mid_db": 12,
     },
-    "Sıcak Vintage Tube": {
+    "Warm Vintage Tube": {
         **DEFAULT_PEDALBOARD_FX_PARAMS,
         "drive_enable": 1, "drive_db": 65, "drive_mix": 28,
         "chorus_enable": 1, "chorus_rate_hz": 65, "chorus_depth": 18, "chorus_mix": 16,
         "eq_high_shelf_db": -25, "eq_low_shelf_db": 25, "eq_lpf_hz": 12500,
     },
-    "Sinematik Ambient Shimmer": {
+    "Cinematic Ambient Shimmer": {
         **DEFAULT_PEDALBOARD_FX_PARAMS,
         "reverb_enable": 1, "reverb_room_size": 92, "reverb_damping": 25,
         "reverb_wet_level": 52, "reverb_dry_level": 78,

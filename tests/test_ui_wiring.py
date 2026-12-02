@@ -104,14 +104,15 @@ class TestUiWiringHeadless(unittest.TestCase):
         self.assertFalse(self.win.piano_group.isHidden())
 
     def test_top_bar_ui_scale_wiring(self) -> None:
-        initial = self.win.top_bar.spn_ui_scale.value()
-        self.win.top_bar.scale_delta_requested.emit(10)
+        bkv = self.win.base_kb_view
+        initial = bkv.spn_ui_scale.value()
+        bkv.scale_delta_requested.emit(10)
         self.app.processEvents()
         expected = min(145, initial + 10)
-        self.assertEqual(self.win.top_bar.spn_ui_scale.value(), expected)
+        self.assertEqual(bkv.spn_ui_scale.value(), expected)
         self.assertEqual(self.win.global_settings["ui_scale_pct"], expected)
 
-        self.win.top_bar.scale_value_changed.emit(100)
+        bkv.scale_value_changed.emit(100)
         self.app.processEvents()
         self.assertEqual(self.win.global_settings["ui_scale_pct"], 100)
 
@@ -316,17 +317,14 @@ class TestUiWiringHeadless(unittest.TestCase):
     def test_live_language_switch_retranslates_views(self) -> None:
         win = self.win
         try:
-            en_idx = win.top_bar.cmb_language.findData("en")
-            self.assertGreaterEqual(en_idx, 0)
-            win.top_bar.cmb_language.setCurrentIndex(en_idx)
-            self.app.processEvents()
-
             self.assertEqual(win.global_settings["language"], "en")
             self.assertIn("Studio & Acoustic Piano", win.windowTitle())
             self.assertEqual(win.piano_group.title(), "88-Key Piano (A0 - C8)")
             self.assertIn("Free Play", win.sidebar_view.sidebar_buttons[0].text())
             self.assertIn("Velocity", win.tabs.tabText(0))
-            self.assertIn("Metronome", win.top_bar.btn_metro_toggle.text())
+            self.assertIn("Metronome", win.top_bar.btn_metro_toggle.toolTip())
+            self.assertIn("Delete Scene", win.top_bar.act_delete_scene.text())
+            self.assertIn("Appearance & Language", win.base_kb_view.grp_appearance.title())
             self.assertIn("Load Piece", win.waterfall_view.toolbar.btn_load.text())
             self.assertIn("Sound Engine", win.engine_view.routing_panel.grp_engine.title())
             self.assertIn("Enable Computer Keyboard", win.base_kb_view.chk_pc_active.text())
@@ -353,11 +351,18 @@ class TestUiWiringHeadless(unittest.TestCase):
             self.assertIn("Root Position", ev.cmb_edu_dir.itemText(0))
             ev.cmb_edu_mode.setCurrentIndex(0)
             self.app.processEvents()
-        finally:
-            win.set_language("tr")
+
+            tr_idx = win.base_kb_view.cmb_language.findData("tr")
+            self.assertGreaterEqual(tr_idx, 0)
+            win.base_kb_view.cmb_language.setCurrentIndex(tr_idx)
             self.app.processEvents()
-        self.assertIn("Stüdyo & Akustik Piyano", win.windowTitle())
-        self.assertIn("Serbest Çalım", win.sidebar_view.sidebar_buttons[0].text())
+            self.assertIn("Stüdyo & Akustik Piyano", win.windowTitle())
+            self.assertIn("Serbest Çalım", win.sidebar_view.sidebar_buttons[0].text())
+        finally:
+            win.set_language("en")
+            self.app.processEvents()
+        self.assertIn("Studio & Acoustic Piano", win.windowTitle())
+        self.assertIn("Free Play", win.sidebar_view.sidebar_buttons[0].text())
 
     def test_top_bar_scene_add_popup_and_metronome_wiring(self) -> None:
         win = self.win
@@ -404,6 +409,36 @@ class TestUiWiringHeadless(unittest.TestCase):
             tb.spn_bpm.setValue(orig_bpm)
             tb.cmb_signature.setCurrentText(orig_sig)
             self.app.processEvents()
+
+        # Scene overflow menu actions & responsive tier switching
+        del_emitted: list[bool] = []
+        rst_emitted: list[bool] = []
+        fld_emitted: list[bool] = []
+        tb.delete_profile_requested.connect(lambda: del_emitted.append(True))
+        tb.reset_default_requested.connect(lambda: rst_emitted.append(True))
+        tb.open_profiles_folder_requested.connect(lambda: fld_emitted.append(True))
+        with (
+            patch("src.ui.controllers.profile_controller.QMessageBox.warning"),
+            patch("src.ui.controllers.profile_controller.QMessageBox.information"),
+            patch("src.ui.controllers.profile_controller.subprocess.Popen"),
+        ):
+            tb.act_delete_scene.trigger()
+            tb.act_reset_default.trigger()
+            tb.act_open_folder.trigger()
+        self.assertEqual(len(del_emitted), 1)
+        self.assertEqual(len(rst_emitted), 1)
+        self.assertEqual(len(fld_emitted), 1)
+
+        tb.apply_responsive_layout(950)
+        self.assertEqual(tb._responsive_tier, "narrow")
+        self.assertTrue(tb.lbl_scene.isHidden())
+        self.assertEqual(tb.btn_metro_toggle.text(), "🥁")
+        self.assertTrue(tb.lbl_pedals["sustain"]._compact)
+
+        tb.apply_responsive_layout(1300)
+        self.assertEqual(tb._responsive_tier, "wide")
+        self.assertFalse(tb.lbl_scene.isHidden())
+        self.assertFalse(tb.lbl_pedals["sustain"]._compact)
 
 
 if __name__ == "__main__":

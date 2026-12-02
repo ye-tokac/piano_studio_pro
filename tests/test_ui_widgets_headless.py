@@ -55,10 +55,17 @@ class TestUiWidgetsHeadless(unittest.TestCase):
         kb.set_note_state(60, 0, False)
         self.assertNotIn(60, kb.active_notes)
 
-        ped = PedalIndicatorWidget("SUSTAIN")
+        ped = PedalIndicatorWidget("UNA CORDA", "UC")
         ped.set_pedal_state(True, 0.75)
         self.assertTrue(ped.active)
         self.assertAlmostEqual(ped.level, 0.75, places=3)
+        full_min_w = ped.minimumWidth()
+        ped.set_compact(True, 1.0)
+        self.assertTrue(ped._compact)
+        self.assertLess(ped.minimumWidth(), full_min_w)
+        ped.set_compact(False, 1.0)
+        self.assertFalse(ped._compact)
+        self.assertEqual(ped.minimumWidth(), full_min_w)
 
     def test_waterfall_canvas_and_fx_graphs_instantiate(self) -> None:
         kb = Piano88Widget()

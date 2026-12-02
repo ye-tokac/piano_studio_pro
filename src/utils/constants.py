@@ -124,15 +124,15 @@ DEFAULT_PEDALBOARD_FX_PARAMS: dict[str, int] = {
 }
 
 DEFAULT_GLOBAL_SETTINGS: dict = {
-    "language": "tr",
+    "language": "en",
     "driver_mode": "multisample",
     "global_audio_output": "default",
     "midi_port_name": "Virtual (Carla)",
-    "midi_in_port_name": "Yok",
+    "midi_in_port_name": "None",
     "sfz_path": "",
     "sample_pack_path": "",
-    "active_calibration_profile": "Varsayılan",
-    "active_fx_profile": "Varsayılan",
+    "active_calibration_profile": "Default",
+    "active_fx_profile": "Default",
     "ui_scale_pct": 100,
     "notation_zoom_pct": 92,
     "notation_horizontal": False,
@@ -150,7 +150,7 @@ DEFAULT_GLOBAL_SETTINGS: dict = {
     "waterfall_target_tempo": 100,
     "active_workspace_idx": 0,
     "active_settings_tab_idx": 0,
-    "active_profile_name": "Varsayılan",
+    "active_profile_name": "Default",
     "last_piece_path": "",
     "last_selected_recording": "",
     "perf_bpm": 120,

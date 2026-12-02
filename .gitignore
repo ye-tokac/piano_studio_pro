@@ -42,3 +42,7 @@ data/calibration_profiles/
 data/pieces/
 data/recordings/
 data/*.json
+
+# Local developer/agent notes
+AGENTS.md
+DURUM.md

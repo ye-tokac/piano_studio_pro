@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+from src.utils.i18n import t
+
 
 @dataclass
 class ABLoopState:
@@ -71,7 +73,7 @@ def build_notation_ab_highlight(
     ql_a = float(steps[idx_a].get("ql", 0.0))
     ql_b = float(steps[idx_b].get("ql", ql_a))
     p_tag = f" ({profile_name})" if (profile_name and not profile_name.startswith("—")) else ""
-    return True, ql_a, ql_b, f"🔁 A: Adım {idx_a + 1}{p_tag}", f"B: Adım {idx_b + 1} 🔁"
+    return True, ql_a, ql_b, t("ab_loop.marker_a", step=idx_a + 1, tag=p_tag), t("ab_loop.marker_b", step=idx_b + 1)
 
 
 class ABLoopManager:

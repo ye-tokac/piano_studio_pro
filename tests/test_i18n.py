@@ -20,13 +20,13 @@ class TestI18nManager(unittest.TestCase):
         self.assertIn("tr", mgr.available_languages())
         self.assertIn("en", mgr.available_languages())
 
-        tr_title = mgr.t("app.title")
-        self.assertIn("Stüdyo", tr_title)
-
-        self.assertEqual(mgr.set_language("en"), "en")
         en_title = mgr.t("app.title")
         self.assertIn("Studio", en_title)
-        self.assertNotEqual(tr_title, en_title)
+
+        self.assertEqual(mgr.set_language("tr"), "tr")
+        tr_title = mgr.t("app.title")
+        self.assertIn("Stüdyo", tr_title)
+        self.assertNotEqual(en_title, tr_title)
 
     def test_invalid_language_falls_back_to_default(self) -> None:
         mgr = I18nManager()
@@ -41,7 +41,6 @@ class TestI18nManager(unittest.TestCase):
                 json.dumps(
                     {
                         "greet": "Merhaba {name}",
-                        "only_tr": "Sadece Türkçe",
                     },
                     ensure_ascii=False,
                 ),
@@ -51,6 +50,7 @@ class TestI18nManager(unittest.TestCase):
                 json.dumps(
                     {
                         "greet": "Hello {name}",
+                        "only_en": "Only English",
                     },
                     ensure_ascii=False,
                 ),
@@ -58,11 +58,11 @@ class TestI18nManager(unittest.TestCase):
             )
 
             mgr = I18nManager(locales_dir=locales)
-            mgr.set_language("en")
-            self.assertEqual(mgr.t("greet", name="Piano"), "Hello Piano")
-            self.assertEqual(mgr.t("only_tr"), "Sadece Türkçe")
+            mgr.set_language("tr")
+            self.assertEqual(mgr.t("greet", name="Piano"), "Merhaba Piano")
+            self.assertEqual(mgr.t("only_en"), "Only English")
             self.assertEqual(mgr.t("missing.key"), "missing.key")
-            self.assertEqual(mgr.t("greet", wrong_param="X"), "Hello {name}")
+            self.assertEqual(mgr.t("greet", wrong_param="X"), "Merhaba {name}")
 
     def test_language_change_listeners(self) -> None:
         mgr = I18nManager()
@@ -72,15 +72,15 @@ class TestI18nManager(unittest.TestCase):
             events.append(lang)
 
         mgr.subscribe(on_change)
-        mgr.set_language("tr")
+        mgr.set_language("en")
         self.assertEqual(events, [])
 
-        mgr.set_language("en")
-        self.assertEqual(events, ["en"])
+        mgr.set_language("tr")
+        self.assertEqual(events, ["tr"])
 
         mgr.unsubscribe(on_change)
-        mgr.set_language("tr")
-        self.assertEqual(events, ["en"])
+        mgr.set_language("en")
+        self.assertEqual(events, ["tr"])
 
     def test_settings_store_persists_language(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

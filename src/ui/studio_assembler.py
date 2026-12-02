@@ -31,7 +31,7 @@ from src.ui.views.waterfall_view import WaterfallView
 from src.ui.widgets.overlays import AsyncLoadingOverlay, DockableSlidePanel
 from src.ui.window_chrome import WindowChromeManager
 from src.utils.constants import DEFAULT_PEDALBOARD_FX_PARAMS, DEFAULT_SAMPLER_PARAMS
-from src.utils.i18n import t
+from src.utils.i18n import get_language, t
 
 
 def build_studio_controllers(win: Any) -> None:
@@ -225,7 +225,7 @@ def build_workspace_views(win: Any) -> None:
         sfz_path=gs.get("sfz_path", ""),
         midi_ports=win.midi_io.get_output_ports() if win.start_hardware else [],
         fx_profiles=win.profile_repos["fx"].scan(),
-        active_fx_profile=gs.get("active_fx_profile", "Varsayılan"),
+        active_fx_profile=gs.get("active_fx_profile", "Default"),
         sampler_params=gs.setdefault("sampler_params", DEFAULT_SAMPLER_PARAMS.copy()),
         fx_params=gs.setdefault("pedalboard_fx_params", DEFAULT_PEDALBOARD_FX_PARAMS.copy()),
     )
@@ -233,6 +233,8 @@ def build_workspace_views(win: Any) -> None:
         pc_keyboard_active=bool(gs.get("pc_keyboard_active", True)),
         pedals_cfg=gs["pedals"],
         note_tolerance_ms=win.kb_backup_ctrl.get_note_press_tolerance_ms(),
+        initial_scale_pct=int(gs.get("ui_scale_pct", 100)),
+        initial_language=get_language(),
     )
 
     win.tabs.addTab(win.profile_vel_view, t("tabs.profile_vel"))

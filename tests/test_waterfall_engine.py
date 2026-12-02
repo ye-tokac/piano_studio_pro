@@ -84,14 +84,14 @@ class TestWaterfallEngine(unittest.TestCase):
         right_act = self.engine.on_user_note_event(60, True, 82, cfg, pedals)
         self.assertTrue(right_act.hit_record["is_correct"])
         self.assertTrue(self.engine.waiting_for_user)
-        self.assertIn("pedala da basın", right_act.status_text)
+        self.assertIn("Press pedal to continue", right_act.status_text)
 
         # Pressing sustain pedal completes the step
         pedals["sustain"] = True
         ped_act = self.engine.on_user_pedal_event(True, cfg, pedals)
         self.assertFalse(self.engine.waiting_for_user)
         self.assertEqual(self.engine.step_idx, 1)
-        self.assertIn("Tamamlandı", ped_act.status_text)
+        self.assertIn("Completed", ped_act.status_text)
 
     def test_flowing_mode_and_hit_detection(self) -> None:
         self.engine.prepare_resume_if_ended()

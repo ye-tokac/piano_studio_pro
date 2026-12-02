@@ -112,7 +112,7 @@ class SessionPersistenceManager:
     ) -> None:
         try:
             gs = self.global_settings
-            saved_prof = gs.get("active_profile_name", "Varsayılan")
+            saved_prof = gs.get("active_profile_name", "Default")
             if saved_prof in profiles:
                 top_bar.cmb_profile.setCurrentText(saved_prof)
 

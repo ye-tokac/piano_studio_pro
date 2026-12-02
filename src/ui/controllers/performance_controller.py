@@ -103,11 +103,11 @@ class PerformanceController:
             self.metronome.bpm = tb.spn_bpm.value()
             self.metronome.start()
             self.metro_ui_timer.start(40)
-            tb.btn_metro_toggle.setText(t("top_bar.metro_stop"))
+            tb.set_metronome_active(True)
         else:
             self.metro_ui_timer.stop()
             self.metronome.stop()
-            tb.btn_metro_toggle.setText(t("top_bar.metro_start"))
+            tb.set_metronome_active(False)
             tb.lbl_metro_beat.setText(t("top_bar.metro_beat_empty"))
         self._clear_focus_cb()
 

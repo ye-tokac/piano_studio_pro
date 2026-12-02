@@ -34,7 +34,7 @@ class MidiIOManager:
             self.midi_out = None
 
     def get_output_ports(self) -> list[str]:
-        ports = ["Virtual (Carla - PianoStudio_Out)"] if IS_LINUX else ["Yok (Dahili Sürücü)"]
+        ports = ["Virtual (Carla - PianoStudio_Out)"] if IS_LINUX else ["None (Internal Driver)"]
         if self.midi_out is not None:
             try:
                 ports.extend(self.midi_out.get_ports())
@@ -48,7 +48,7 @@ class MidiIOManager:
         try:
             if self.midi_out.is_port_open():
                 self.midi_out.close_port()
-            if not port_text.startswith("Virtual") and not port_text.startswith("Yok"):
+            if not port_text.startswith("Virtual") and not port_text.startswith("None") and not port_text.startswith("Yok"):
                 ports = self.midi_out.get_ports()
                 if port_text in ports:
                     self.midi_out.open_port(ports.index(port_text))
@@ -74,7 +74,7 @@ class MidiIOManager:
             except Exception as exc:
                 logger.info(f"Could not initialize MIDI input driver: {exc}")
                 self.midi_in = None
-        ports = ["Yok"]
+        ports = ["None"]
         if self.midi_in is not None:
             try:
                 ports.extend(self.midi_in.get_ports())
@@ -87,7 +87,7 @@ class MidiIOManager:
             return
         try:
             self.midi_in.close_port()
-            if port_name and port_name != "Yok":
+            if port_name and port_name not in ("None", "Yok"):
                 ports = self.midi_in.get_ports()
                 if port_name in ports:
                     self.midi_in.open_port(ports.index(port_name))
