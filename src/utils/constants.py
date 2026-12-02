@@ -42,7 +42,7 @@ RECORDINGS_DIR: str = os.path.join(CONFIG_DIR, "recordings")
 PIECES_DIR: str = os.path.join(CONFIG_DIR, "pieces")
 LOG_FILE_PATH: str = os.path.join(CONFIG_DIR, "last_session.log")
 SFIZZ_LOG_PATH: str = os.path.join(CONFIG_DIR, "sfizz_engine.log")
-DEFAULT_SAMPLE_PACK_PATH: str = os.path.join(BASE_DIR, "data", "piano_multisample_pack.pspk")
+DEFAULT_SAMPLE_PACK_PATH: str = os.path.join(BASE_DIR, "data", "bitklavier_grand.pspk")
 
 for _directory in (
     PROFILES_DIR,

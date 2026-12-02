@@ -19,7 +19,7 @@ import numpy as np
 import soundfile as sf
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_OUT_PATH = os.path.join(BASE_DIR, "data", "piano_multisample_pack.pspk")
+DEFAULT_OUT_PATH = os.path.join(BASE_DIR, "data", "bitklavier_grand.pspk")
 
 NOTE_BASE_SEMITONE: dict[str, int] = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}
 NOTE_NAMES: list[str] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]

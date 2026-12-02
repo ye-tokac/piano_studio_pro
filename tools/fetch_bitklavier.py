@@ -8,7 +8,7 @@ Features:
 - Optional `--include-mech` downloads real pedal and key-release (hammer release) mechanics.
 - Uses `aria2c` with 8 parallel connections (`-x 8 -s 8 -c`) if available; otherwise
   accelerates with Python `ThreadPoolExecutor` + HTTP Range (resume support).
-- When `--build` is given, immediately builds `data/piano_multisample_pack.pspk` after downloading.
+- When `--build` is given, immediately builds `data/bitklavier_grand.pspk` after downloading.
 """
 
 from __future__ import annotations

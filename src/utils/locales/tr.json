@@ -148,7 +148,7 @@
     "pack_status": "{icon} {name} ({roots} kök nota × {layers} katman{lic})",
     "pack_attrib": "📜 Atıf & Lisans: {attrib}",
     "pack_license": "📜 Lisans: {lic}",
-    "pack_waiting": "⏳ Ses paketi bekleniyor (data/piano_multisample_pack.pspk). Hazır olduğunuzda tools/fetch_bitklavier.py veya tools/build_sample_pack.py ile oluşturabilirsiniz.",
+    "pack_waiting": "⏳ Ses paketi bekleniyor (data/bitklavier_grand.pspk). Hazır olduğunuzda tools/fetch_bitklavier.py veya tools/build_sample_pack.py ile oluşturabilirsiniz.",
     "btn_licenses": "📜 Lisanslar & Atıflar"
   },
   "sampler": {
@@ -489,7 +489,7 @@
     "no_active_pack": "Şu anda yüklü bir .pspk ses paketi yok.",
     "samples_group": "Ses Örneği Kütüphanesi Atıfları",
     "bitklavier_desc": "<b>The bitKlavier Grand (Steinway D)</b> — Dan Trueman &amp; Princeton University<br>Lisans: <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a> · Çoklu-örnek <code>.pspk</code> formatına dönüştürülmüştür.",
-    "salamander_desc": "<b>Salamander Grand Piano</b> — Alexander Holm<br>Lisans: <a href=\"https://creativecommons.org/licenses/by/3.0/\">CC BY 3.0</a> · Çoklu-örnek <code>.pspk</code> formatına dönüştürülmüştür.",
+    "salamander_desc": "<b>Accurate-Salamander Grand Piano V6.2e (Yamaha C5)</b> — Alexander Holm, Chisato Yamauchi &amp; Koji Narikawa<br>Lisans: <a href=\"https://creativecommons.org/licenses/by/3.0/\">CC BY 3.0</a> · Çoklu-örnek <code>.pspk</code> formatına dönüştürülmüştür.",
     "libs_group": "Açık Kaynak Kütüphaneler ve Teknolojiler",
     "libs_body": "• PyQt6 & PyQt6-WebEngine (GPL v3)\n• OpenSheetMusicDisplay & VexFlow (BSD-3-Clause / MIT)\n• Spotify Pedalboard (GPL v3)\n• music21 (BSD-3-Clause)\n• NumPy, SoundFile, python-sounddevice, python-rtmidi, mido",
     "close": "Kapat"

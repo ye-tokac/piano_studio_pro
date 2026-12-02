@@ -16,7 +16,8 @@ import soundfile as sf
 from src.utils.constants import BASE_DIR, CONFIG_DIR
 from src.utils.logger import logger
 
-DEFAULT_PACK_FILENAME: str = "piano_multisample_pack.pspk"
+DEFAULT_PACK_FILENAME: str = "bitklavier_grand.pspk"
+LEGACY_PACK_FILENAME: str = "piano_multisample_pack.pspk"
 INT16_SCALE: float = 32767.0
 
 
@@ -33,15 +34,15 @@ class SampleClip:
 
 
 def find_default_sample_pack() -> str:
-    """Checks the default `.pspk` pack locations in order."""
-    candidates = (
-        os.path.join(BASE_DIR, "data", DEFAULT_PACK_FILENAME),
-        os.path.join(CONFIG_DIR, DEFAULT_PACK_FILENAME),
-        os.path.join(BASE_DIR, DEFAULT_PACK_FILENAME),
-    )
-    for cand in candidates:
-        if os.path.isfile(cand):
-            return cand
+    """Checks the default `.pspk` pack locations in order (including legacy filename fallback)."""
+    for filename in (DEFAULT_PACK_FILENAME, LEGACY_PACK_FILENAME):
+        for cand in (
+            os.path.join(BASE_DIR, "data", filename),
+            os.path.join(CONFIG_DIR, filename),
+            os.path.join(BASE_DIR, filename),
+        ):
+            if os.path.isfile(cand):
+                return cand
     return ""
 
 

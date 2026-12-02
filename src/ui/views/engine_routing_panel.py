@@ -124,7 +124,7 @@ class EngineRoutingPanel(QWidget):
 
         hl_path = QHBoxLayout()
         self.inp_pack_path = QLineEdit(sample_pack_path or str(pack_status.get("path", "")))
-        self.inp_pack_path.setPlaceholderText("data/piano_multisample_pack.pspk")
+        self.inp_pack_path.setPlaceholderText("data/bitklavier_grand.pspk")
         self.inp_pack_path.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.btn_browse_pack = QPushButton()
         self.btn_browse_pack.setFocusPolicy(Qt.FocusPolicy.NoFocus)

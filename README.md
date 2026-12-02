@@ -42,14 +42,23 @@ To keep large binary sample packs out of Git, `.pspk` packs are distributed sepa
 ### Option 1: Download from GitHub Releases
 1. Open the **Releases** section of this repository.
 2. Download the sample packs and place them in the `data/` directory:
-   - `data/piano_multisample_pack.pspk` — **bitKlavier Grand PianoBar** (Default)
-   - `data/accurate_salamander.pspk` — **Accurate Salamander Grand Piano** (Alternative)
+   - `data/bitklavier_grand.pspk` — **The bitKlavier Grand (Steinway D)** (Default)
+   - `data/accurate_salamander.pspk` — **Accurate-Salamander Grand Piano V6.2e (Yamaha C5)** (Alternative)
 3. Launch the app and choose your preferred pack in the **Sound Engine & FX Studio** tab.
 
 ### Option 2: Build Locally
-You can fetch the bitKlavier Grand samples and build `data/piano_multisample_pack.pspk` locally:
+- **The bitKlavier Grand** (downloads from Archive.org and builds `data/bitklavier_grand.pspk`):
 ```bash
 .venv/bin/python tools/fetch_bitklavier.py --build
+```
+- **Accurate-Salamander Grand Piano** (builds `data/accurate_salamander.pspk` from a local SFZ folder):
+```bash
+.venv/bin/python tools/build_sample_pack.py \
+  --source /path/to/AccurateSalamanderGrandPianoV6.2e \
+  --out data/accurate_salamander.pspk \
+  --name "Accurate-Salamander Grand Piano V6.2e (Yamaha C5)" \
+  --license "CC BY 3.0" \
+  --attribution "Accurate-Salamander Grand Piano V6.2e (Yamaha C5) — Alexander Holm, Chisato Yamauchi & Koji Narikawa (CC BY 3.0)"
 ```
 
 ---
@@ -71,5 +80,5 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v
 ## License & Attributions
 
 - **Source Code:** [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE)
-- **bitKlavier Grand PianoBar:** CC BY 4.0
-- **Salamander Grand Piano:** Alexander Holm — CC BY 3.0
+- **The bitKlavier Grand (Steinway D):** Dan Trueman & Princeton University — CC BY 4.0
+- **Accurate-Salamander Grand Piano V6.2e (Yamaha C5):** Alexander Holm, Chisato Yamauchi & Koji Narikawa — CC BY 3.0
