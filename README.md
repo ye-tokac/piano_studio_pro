@@ -26,7 +26,7 @@ Open-source desktop piano studio and learning suite for **Linux** and **Windows 
 
 ### Quick Start
 ```bash
-git clone https://github.com/<YOUR_USERNAME>/piano_studio_pro.git
+git clone https://github.com/ye-tokac/piano_studio_pro.git
 cd piano_studio_pro
 python3 piano_studio_pro.py
 ```
