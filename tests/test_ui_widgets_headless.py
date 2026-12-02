@@ -10,6 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QApplication
 
+from src.ui.widgets.about_dialog import AboutLicensesDialog
 from src.ui.widgets.fx_graphs import (
     InteractiveCompressorGraphWidget,
     InteractiveEQGraphWidget,
@@ -99,6 +100,26 @@ class TestUiWidgetsHeadless(unittest.TestCase):
         sld.setValue(220)
         self.assertEqual(changes[-1], 220)
         self.assertEqual(lbl.text(), "220 %")
+
+    def test_about_licenses_dialog_headless(self) -> None:
+        dlg_empty = AboutLicensesDialog(pack_status=None)
+        self.assertIn("AGPL-3.0", dlg_empty.lbl_app_meta.text())
+        self.assertIn("ye-tokac/piano_studio_pro", dlg_empty.lbl_app_meta.text())
+        self.assertIn("CC BY 4.0", dlg_empty.lbl_bitklavier.text())
+        self.assertIn("CC BY 3.0", dlg_empty.lbl_salamander.text())
+        self.assertIn("No .pspk", dlg_empty.lbl_active_pack.text())
+
+        dlg_loaded = AboutLicensesDialog(
+            pack_status={
+                "loaded": True,
+                "name": "The bitKlavier Grand (Steinway D)",
+                "license": "CC BY 4.0",
+                "attribution": "Dan Trueman & Princeton University",
+            }
+        )
+        self.assertIn("The bitKlavier Grand", dlg_loaded.lbl_active_pack.text())
+        self.assertIn("Dan Trueman", dlg_loaded.lbl_active_pack.text())
+        self.assertIn("CC BY 4.0", dlg_loaded.lbl_active_pack.text())
 
 
 if __name__ == "__main__":

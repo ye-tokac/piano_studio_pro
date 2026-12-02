@@ -56,7 +56,8 @@
     "free_play": "🎹 Free Play",
     "classic_edu": "🎼 Classical Training",
     "flow_mode": "🎮 Flow Mode",
-    "studio_settings": "🎧 Studio & Settings"
+    "studio_settings": "🎧 Studio & Settings",
+    "about": "ℹ About & Licenses"
   },
   "tabs": {
     "profile_vel": "Velocity & Profile Mappings",
@@ -147,7 +148,8 @@
     "pack_status": "{icon} {name} ({roots} root notes × {layers} layers{lic})",
     "pack_attrib": "📜 Attribution & License: {attrib}",
     "pack_license": "📜 License: {lic}",
-    "pack_waiting": "⏳ Waiting for sound pack (data/piano_multisample_pack.pspk). You can build it with tools/fetch_bitklavier.py or tools/build_sample_pack.py."
+    "pack_waiting": "⏳ Waiting for sound pack (data/piano_multisample_pack.pspk). You can build it with tools/fetch_bitklavier.py or tools/build_sample_pack.py.",
+    "btn_licenses": "📜 Licenses & Attributions"
   },
   "sampler": {
     "main_group": "🎹 Multi-Sample Piano — Real-Time Tone & Envelope",
@@ -477,5 +479,19 @@
     "need_pedal": "🦶 Press pedal to continue: {pedals}",
     "wrong_note": "❌ Wrong Note: {note}",
     "step_done": "✅ Pedal and Note Completed!"
+  },
+  "about": {
+    "title": "About & Licenses — Piano Studio Pro",
+    "subtitle": "Open-source desktop piano studio & learning suite for Linux and Windows 11.",
+    "app_license_label": "Application License:",
+    "repo_label": "Source Code:",
+    "active_pack_group": "Active Sound Pack",
+    "no_active_pack": "No .pspk sample pack is currently loaded.",
+    "samples_group": "Audio Sample Library Attributions",
+    "bitklavier_desc": "<b>The bitKlavier Grand (Steinway D)</b> — Dan Trueman &amp; Princeton University<br>License: <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a> · Repackaged into multi-sample <code>.pspk</code> format (trimmed/encoded).",
+    "salamander_desc": "<b>Salamander Grand Piano</b> — Alexander Holm<br>License: <a href=\"https://creativecommons.org/licenses/by/3.0/\">CC BY 3.0</a> · Repackaged into multi-sample <code>.pspk</code> format (encoded).",
+    "libs_group": "Open-Source Libraries & Technologies",
+    "libs_body": "• PyQt6 & PyQt6-WebEngine (GPL v3)\n• OpenSheetMusicDisplay & VexFlow (BSD-3-Clause / MIT)\n• Spotify Pedalboard (GPL v3)\n• music21 (BSD-3-Clause)\n• NumPy, SoundFile, python-sounddevice, python-rtmidi, mido",
+    "close": "Close"
   }
 }

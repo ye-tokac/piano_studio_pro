@@ -23,6 +23,8 @@ def _wire_top_and_sidebar(win: Any) -> None:
     tb.metronome_toggled.connect(win.perf_ctrl.toggle_metronome)
 
     win.sidebar_view.workspace_selected.connect(win.switch_workspace_mode)
+    win.sidebar_view.about_requested.connect(win.show_about_dialog)
+    win.engine_view.routing_panel.about_requested.connect(win.show_about_dialog)
     win.piano_widget.note_clicked.connect(lambda n, pressed: win.input_ctrl.trigger_note(n, pressed))
     win.piano_widget.clicked_anywhere.connect(win.clear_all_focus)
 

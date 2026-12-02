@@ -61,6 +61,7 @@
 - `src/education/waterfall_types.py`: Waterfall engine data models and note-bar builder.
 
 **6. Presentational Widgets (`src/ui/widgets/`)**
+- `src/ui/widgets/about_dialog.py`: Presentational About, Licenses & Attributions dialog.
 - `src/ui/widgets/fx_graphs.py`: Interactive Pedalboard EQ, Compressor, and 2D XY Pad graph control widgets.
 - `src/ui/widgets/notation_widget.py`: PyQt6-WebEngine + OpenSheetMusicDisplay dynamic sheet music widget (zero reverse studio dependency).
 - `src/ui/widgets/overlays.py`: Loading overlay (AsyncLoadingOverlay), startup splash screen, and dockable slide panel (DockableSlidePanel).
@@ -621,6 +622,14 @@
 
 ## 6. Presentational Widgets (`src/ui/widgets/`)
 
+### `src/ui/widgets/about_dialog.py`
+> Presentational About, Licenses & Attributions dialog.
+
+#### `class AboutLicensesDialog(QDialog)`
+*Modal dialog displaying application license, sound pack attributions, and library credits.*
+- **Methods:**
+  - `__init__(pack_status: Optional[Dict[str, Any]] = None, parent: Optional[QWidget] = None) -> None`
+
 ### `src/ui/widgets/fx_graphs.py`
 > Interactive Pedalboard EQ, Compressor, and 2D XY Pad graph control widgets.
 
@@ -817,7 +826,7 @@
 
 #### `class EngineRoutingPanel(QWidget)`
 *Audio engine driver selection, output device, .pspk pack, SFZ, and FX profile controls.*
-- **Signals:** `driver_selected(str)`, `audio_target_changed()`, `refresh_audio_targets_requested()`, `sample_pack_selected(str)`, `browse_sample_pack_requested()`, `reload_sample_pack_requested()`, `browse_sfz_requested()`, `midi_out_port_changed(str)`, `export_88_wav_requested()`, `fx_profile_changed(str)`, `save_fx_profile_requested()`, `delete_fx_profile_requested()`, `reset_fx_requested()`
+- **Signals:** `driver_selected(str)`, `audio_target_changed()`, `refresh_audio_targets_requested()`, `sample_pack_selected(str)`, `browse_sample_pack_requested()`, `reload_sample_pack_requested()`, `browse_sfz_requested()`, `midi_out_port_changed(str)`, `export_88_wav_requested()`, `fx_profile_changed(str)`, `save_fx_profile_requested()`, `about_requested()`, `delete_fx_profile_requested()`, `reset_fx_requested()`
 - **Methods:**
   - `__init__(sample_pack_path: str, pack_status: Dict[str, Any], sfz_path: str, midi_ports: List[str], fx_profiles: List[str], active_fx_profile: str, parent: QWidget = None) -> None`
   - `set_available_sample_packs(packs: List[Dict[str, Any]], active_path: str = '') -> None`
@@ -891,7 +900,7 @@
 
 #### `class SidebarView(QFrame)`
 *Left navigation menu switching between the 4 main workspaces.*
-- **Signals:** `workspace_selected(int)`
+- **Signals:** `workspace_selected(int)`, `about_requested()`
 - **Methods:**
   - `__init__(parent: QWidget = None) -> None`
   - `retranslate_ui() -> None`
@@ -1286,6 +1295,7 @@
   - `wheelEvent(event: Any) -> None`
   - `mousePressEvent(event: Any) -> None`
   - `show_evdev_warning() -> None`
+  - `show_about_dialog() -> None`
   - `closeEvent(event: Any) -> None`
 
 ### `src/ui/session_persistence.py`

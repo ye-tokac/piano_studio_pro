@@ -36,6 +36,7 @@ class EngineRoutingPanel(QWidget):
     export_88_wav_requested = pyqtSignal()
     fx_profile_changed = pyqtSignal(str)
     save_fx_profile_requested = pyqtSignal()
+    about_requested = pyqtSignal()
     delete_fx_profile_requested = pyqtSignal()
     reset_fx_requested = pyqtSignal()
 
@@ -143,6 +144,14 @@ class EngineRoutingPanel(QWidget):
             "border-radius: 4px; padding: 5px 7px; font-size: 11px;"
         )
         vl_pk.addWidget(self.lbl_pack_attribution)
+        self.btn_licenses = QPushButton()
+        self.btn_licenses.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_licenses.setStyleSheet(
+            "font-size: 11px; padding: 4px 8px; color: #93c5fd; "
+            "background-color: #161b26; border: 1px solid #2b3548; border-radius: 4px;"
+        )
+        self.btn_licenses.clicked.connect(self.about_requested.emit)
+        vl_pk.addWidget(self.btn_licenses)
         self.update_pack_status(pack_status)
 
         hl_btns = QHBoxLayout()
@@ -203,7 +212,8 @@ class EngineRoutingPanel(QWidget):
             self.lbl_pack_status.setStyleSheet("color: #06d6a0; font-size: 11px; font-weight: bold;")
             attrib = str(status.get("attribution", "") or "").strip()
             if attrib:
-                self.lbl_pack_attribution.setText(t("engine.pack_attrib", attrib=attrib))
+                full_attrib = f"{attrib} ({lic})" if (lic and lic not in attrib) else attrib
+                self.lbl_pack_attribution.setText(t("engine.pack_attrib", attrib=full_attrib))
                 self.lbl_pack_attribution.setVisible(True)
             elif lic:
                 self.lbl_pack_attribution.setText(t("engine.pack_license", lic=lic))
@@ -266,6 +276,7 @@ class EngineRoutingPanel(QWidget):
         self.grp_pack.setTitle(t("engine.pack_group"))
         self.lbl_pack_library.setText(t("engine.library"))
         self.btn_browse_pack.setText(t("engine.browse_pack"))
+        self.btn_licenses.setText(t("engine.btn_licenses"))
         self.btn_reload_pack.setText(t("engine.reload_pack"))
         self.btn_export_88.setText(t("engine.export_88"))
         self.grp_fx_prof.setTitle(t("engine.fx_prof_group"))

@@ -35,6 +35,7 @@ from src.ui.studio_assembler import (
 )
 from src.ui.views.sidebar import SidebarView
 from src.ui.views.top_bar import TopBarView
+from src.ui.widgets.about_dialog import AboutLicensesDialog
 from src.ui.widgets.piano_keyboard import Piano88Widget
 from src.utils.constants import (
     CALIB_PROFILES_DIR,
@@ -353,6 +354,14 @@ class PianoStudioPro(QMainWindow):
     def show_evdev_warning(self) -> None:
         if IS_LINUX:
             QMessageBox.warning(self, t("app.evdev_title"), t("app.evdev_body"))
+
+    def show_about_dialog(self) -> None:
+        """Open the About, Licenses & Attributions dialog."""
+        dlg = AboutLicensesDialog(
+            pack_status=self.custom_driver.get_pack_status(),
+            parent=self,
+        )
+        dlg.exec()
 
     def closeEvent(self, event: Any) -> None:
         self.save_all_ui_state_to_settings()
